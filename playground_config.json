@@ -1,0 +1,91 @@
+{
+  "schema": [
+    {
+      "name": "playerBaseHealth",
+      "type": "number",
+      "label": "Hero Base Health",
+      "default": 135,
+      "min": 80,
+      "max": 260,
+      "step": 10
+    },
+    {
+      "name": "playerMoveSpeed",
+      "type": "number",
+      "label": "Hero Move Speed",
+      "default": 5.8,
+      "min": 4.0,
+      "max": 10.5,
+      "step": 0.4
+    },
+    {
+      "name": "enemyDamageScale",
+      "type": "number",
+      "label": "Enemy Damage Scale",
+      "default": 1.15,
+      "min": 0.5,
+      "max": 2.0,
+      "step": 0.1
+    },
+    {
+      "name": "goldMultiplier",
+      "type": "number",
+      "label": "Gold Reward Multiplier",
+      "default": 1.0,
+      "min": 0.5,
+      "max": 3.0,
+      "step": 0.25
+    },
+    {
+      "name": "beeChaosChance",
+      "type": "number",
+      "label": "Fireball-to-Bees Chance",
+      "default": 0.45,
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05
+    },
+    {
+      "name": "specialCooldownSec",
+      "type": "number",
+      "label": "Special Move Cooldown (s)",
+      "default": 8.5,
+      "min": 4.0,
+      "max": 14.0,
+      "step": 0.5
+    },
+    {
+      "name": "wrathDamageBonus",
+      "type": "number",
+      "label": "Max Wrath Damage Bonus",
+      "default": 0.55,
+      "min": 0.2,
+      "max": 1.2,
+      "step": 0.05
+    },
+    {
+      "name": "enableAllyCompanion",
+      "type": "boolean",
+      "label": "AI Ally in Horde & Boss Stages",
+      "default": true
+    },
+    {
+      "name": "defaultQuality",
+      "type": "select",
+      "label": "Default Graphics Quality",
+      "default": "Auto",
+      "options": ["Auto", "Potato", "Balanced", "High"]
+    }
+  ],
+  "values": {
+    "playerBaseHealth": 135,
+    "playerMoveSpeed": 5.8,
+    "enemyDamageScale": 1.15,
+    "goldMultiplier": 1.0,
+    "beeChaosChance": 0.45,
+    "specialCooldownSec": 8.5,
+    "wrathDamageBonus": 0.55,
+    "enableAllyCompanion": true,
+    "defaultQuality": "Auto"
+  }
+}

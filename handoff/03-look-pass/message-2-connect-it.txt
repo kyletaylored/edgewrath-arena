@@ -1,0 +1,41 @@
+Thanks. Now make exactly the edits below and nothing else. This is a precise code update: keep each file's existing formatting, don't run a formatter, and don't refactor, rename, or "improve" anything beyond what's listed. When you're done, list each file you changed.
+
+**1. `Game.tsx`.** Three edits:
+
+a) Delete this import line (the composer now lives in `lookdev.tsx`):
+
+```ts
+import {Bloom, EffectComposer} from '@react-three/postprocessing';
+```
+
+b) Directly above the line `import {QualityMonitor, useQuality} from './quality';` add:
+
+```ts
+import {PostEffects, SceneEnvironment} from './lookdev';
+```
+
+c) Inside the `<Canvas>` in the exported `Game` component:
+- Right after the `<hemisphereLight ... />` element (the one using `hemiIntensity`), add `<SceneEnvironment />` on its own line.
+- Replace the whole `{quality.bloom && ( ... <EffectComposer ...> ... </EffectComposer> )}` block (including its comment line) with `<PostEffects />` on its own line. Keep `<QualityMonitor />` right after it.
+
+**2. `components/ColosseumEnvironment.tsx`.** Two edits:
+
+a) Directly below the line `import {getConfig} from '../constants';` add:
+
+```ts
+import {FlameGlow} from '../lookdev';
+```
+
+b) In `function ArenaBrazier`, right after the `<pointLight ... />` element and before the closing `</group>`, add:
+
+```tsx
+      <FlameGlow position={[0, 2.0, 0]} groundY={0} size={2.6} poolSize={5.5} />
+```
+
+**3. `constants.ts`.** In the `CONFIG` object, change only these three `value` numbers (the new reflected lighting adds brightness, so the flat fill lights come down):
+
+- `ambientIntensity`: `1.6` → `0.3`
+- `hemiIntensity`: `1.2` → `0.45`
+- `sunIntensity`: `3.6` → `2.4`
+
+That's the full change. Don't touch any other file or code.

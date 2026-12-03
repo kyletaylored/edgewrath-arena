@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Local tooling
+.claude/worktrees/
+.claude/settings.local.json
+.codegraph/
+graphify-out/
+
+# Secrets and local config
+.env
+.env.*
+
+# OS and editor noise
+.DS_Store
+*.log
+
+# Handoff scratch: files downloaded from Playground are only kept long enough to diff
+# (git history now covers that), and screenshots stay out of the repo.
+handoff/**/returned/
+handoff/**/*.tar.gz
+handoff/**/*.png
+handoff/**/*.jpg
+handoff/**/*.jpeg
+handoff/**/*.webp

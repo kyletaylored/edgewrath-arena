@@ -1,0 +1,88 @@
+--- /private/tmp/claude-502/-Users-kyle-taylor-Downloads-edgewrath-arena/00216525-3827-4e68-b0be-fe89e4a440f0/scratchpad/Game.pre04.tsx	2026-12-03 14:31:55
++++ Game.tsx	2026-12-03 14:31:55
+@@ -39,6 +39,7 @@
+     getConfig,
+ } from './constants';
+ import { type InputSnapshot, useInput } from './input';
++import { CrowdRenderer, type CrowdHandle, isCrowdKind, SpatialGrid } from './crowd';
+ import { PostEffects, SceneEnvironment } from './lookdev';
+ import { QualityMonitor, useQuality } from './quality';
+ import {
+@@ -60,14 +61,16 @@
+ const _sunForward = new THREE.Vector3();
+ const _dummyObj = new THREE.Object3D();
+ const _tmpColor = new THREE.Color();
++/** Neighbour lookup for enemy separation, rebuilt every frame. */
++const _enemyGrid = new SpatialGrid(2.5);
+ 
+ const PLAYER_SPAWN_POS: [number, number, number] = [0, 0, 8];
+ const SUN_FOCUS_DISTANCE = 10;
+ const SUN_OFFSET: readonly [number, number, number] = [14, 26, 16];
+ const SUN_SHADOW_EXTENT = 26;
+-const MAX_PROJ = 120;
++const MAX_PROJ = 200;
+ const MAX_BEES = 48;
+-const MAX_PARTICLES = 140;
++const MAX_PARTICLES = 320;
+ const MAX_RINGS = 10;
+ 
+ // ============================================================================
+@@ -377,6 +380,7 @@
+     const beeMeshRef = useRef<THREE.InstancedMesh>(null);
+     const partMeshRef = useRef<THREE.InstancedMesh>(null);
+     const ringRefs = useRef<Array<THREE.Mesh | null>>([]);
++    const crowdRef = useRef<CrowdHandle>(null);
+ 
+     // Central Mutable Simulation State (zero React re-renders in useFrame!)
+     const simRef = useRef({
+@@ -856,8 +860,10 @@
+                     gameAudio.playChiptuneExplosion();
+                     spawnRing(e.x, e.z, 7.5, '#fbbf24', 0.65, false);
+                 }
+-                // Remove dead enemy from React descriptors
+-                setEnemyDescs((prev) => prev.filter((item) => item.id !== e.id));
++                // Remove dead enemy from React descriptors (crowd enemies aren't React-rendered)
++                if (!isCrowdKind(e.kind)) {
++                    setEnemyDescs((prev) => prev.filter((item) => item.id !== e.id));
++                }
+             }
+         },
+         [heroStats.critChance, heroStats.damageMult, loadout.classId, onAddGold, setGameState, spawnParticles, spawnRing],
+@@ -1509,6 +1515,7 @@
+         const assistSpeedMult = assistOnRef.current ? 0.85 : 1.0;
+         const assistTelegraphMult = assistOnRef.current ? 1.22 : 1.0;
+         let aliveCount = 0;
++        _enemyGrid.rebuild(sim.enemies);
+ 
+         for (let i = 0; i < sim.enemies.length; i++) {
+             const e = sim.enemies[i];
+@@ -1646,7 +1653,9 @@
+                 // Soft separation from other enemies
+                 let sepX = 0;
+                 let sepZ = 0;
+-                for (let j = 0; j < sim.enemies.length; j++) {
++                const near = _enemyGrid.near(e.x, e.z, e.radius + _enemyGrid.largestRadius + 0.35);
++                for (let n = 0; n < near.length; n++) {
++                    const j = near[n];
+                     if (i === j || !sim.enemies[j].alive) continue;
+                     const o = sim.enemies[j];
+                     const sx = e.x - o.x;
+@@ -1762,6 +1771,8 @@
+             }
+         }
+ 
++        crowdRef.current?.sync(sim.enemies, dt);
++
+         // -----------------------------------------------------------------------
+         // 5. Update Projectiles + Bee-Morphing Magic!
+         // -----------------------------------------------------------------------
+@@ -2146,7 +2157,8 @@
+             )}
+ 
+             {/* Enemies (Skeletons, Goblins, Brutes, 1v1 Rival Champions, Giant Dragon Boss) */}
+-            {enemyDescs.map((desc) => (
++            <CrowdRenderer handleRef={crowdRef} />
++            {enemyDescs.filter((desc) => !isCrowdKind(desc.kind)).map((desc) => (
+                 <EnemyVisual
+                     key={desc.id}
+                     desc={desc}

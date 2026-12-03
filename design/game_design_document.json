@@ -1,0 +1,111 @@
+{
+  "title": "EdgeWrath Arena",
+  "language": [
+    "en"
+  ],
+  "hook": "Wield absurd dual-hand fantasy chaos",
+  "game_overview": "Pick from 6 fantasy classes, dual-wield silly gear like staves and pistols, duel rivals, fight goblin hordes, and slay a giant dragon for gold.",
+  "artstyle": "3d-cartoon",
+  "genre": "rpg",
+  "winning_condition": "Conquer all ten escalating arena rounds—including 1v1 rival hero duels, skeleton and goblin hordes with your AI ally, and the Giant Ember Dragon boss—to become Arena Champion.",
+  "losing_condition": "The hero's health drops to zero during an arena battle.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "landscape",
+    "portrait"
+  ],
+  "input_methods": [
+    "touch",
+    "mouse",
+    "keyboard"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": false,
+  "mobile_playable": true,
+  "content_descriptors": [
+    "violence"
+  ],
+  "controls": [
+    {
+      "input": "W / A / S / D or Arrow Keys / Touch: Left-thumb floating stick (analog XY)",
+      "action": "Move your fantasy hero omnidirectionally across the 3D colosseum floor."
+    },
+    {
+      "input": "J or Left Mouse Click / Touch: Right-thumb Left-Hand Attack (hold/tap)",
+      "action": "Fire or swing whatever weapon is equipped in your hero's Left Hand."
+    },
+    {
+      "input": "K or Right Mouse Click / Touch: Right-thumb Right-Hand Attack (tap)",
+      "action": "Fire or swing whatever weapon is equipped in your hero's Right Hand."
+    },
+    {
+      "input": "Spacebar or E / Touch: Right-thumb Hero Move (tap)",
+      "action": "Trigger your class special move (Rage Slam, Sonic Encore, Smite Shield, Shadow Blink, Bee-Fireball Nova, or Chi Palm)."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Touch Controls Plan",
+      "content": "Left thumb uses a floating analog stick (XY movement) rendered as an HTML DOM sibling overlay outside the 3D canvas. Right thumb provides at most one held control (Left-Hand Attack) plus two momentary tap buttons (Right-Hand Attack and Hero Special Move). Keyboard and mouse remain active every frame on all devices.",
+      "summary": "Left-thumb floating analog stick and three compact right-thumb combat buttons outside the 3D canvas."
+    },
+    {
+      "title": "Design Pillars",
+      "content": "1. Six Playable Fantasy Classes: Choose Barbarian, Bard, Paladin, Rogue, Wizard, or Monk—each with a unique passive perk, silhouette, and signature special move. 2. Mix-and-Match Dual Wielding: Equip any melee, magic, or firearm item in either hand—such as a Wizard carrying a Magic Staff in one hand and a Flintlock Pistol in the other. 3. Silly RPG Progression: Spend earned gold between rounds on absurd armor like Dad Jeans of Fortitude, bee-morphing fireballs, and unlockable combat moves.",
+      "summary": "Six distinct fantasy classes, dual-hand weapon freedom, and slapstick RPG loot."
+    },
+    {
+      "title": "Core Loop",
+      "content": "Choose from 6 hero classes (Barbarian, Bard, Paladin, Rogue, Wizard, Monk), set your saved Hero Name, and pick dual-hand starting weapons -> Battle through 10 escalating, deliberately paced arena stages alternating between AI-ally horde waves and 1v1 duels against rival AI champions -> Earn balanced gold and points on victory -> Save and spend gold across rounds in the Armory Shop on silly armor, dual-hand weapons, and moves -> Slay the Giant Ember Dragon in Stage 10 to win and lock in your leaderboard standing.",
+      "summary": "Pick a hero class & saved username, conquer 10 tactical arena rounds, spend earned gold steadily, and climb the leaderboard."
+    },
+    {
+      "title": "Core Mechanics",
+      "content": "1. Independent Dual-Hand Combat: Left and right hands have separate weapons, cooldowns, and projectiles/arcs (e.g., Battle Axe, Runic Staff, Flintlock Pistol, Bee-Fireball Wand, Battle Lute, Twin Dagger). 2. Six Class Mechanics: Barbarian builds Wrath when fighting (scaling size, crimson glow, and damage + Rage Slam); Bard plays buffing shockwaves that speed up hero and AI ally (+ Sonic Encore); Paladin brings high armor and golden aura (+ Radiant Smite Shield); Rogue moves ultra-fast with high crit chance (+ Shadow Blink Strike); Wizard charges Wild Magic where fireballs morph into homing 3D bee swarms (+ Bee-Fireball Nova); Monk attacks rapidly with combo strikes and knockback (+ Chi Hurricane Palm). 3. AI Ally & Rival Duels: Wave rounds deploy an AI Companion to fight beside you, while duel stages pit you 1v1 against rival AI champions. 4. Armory & Move Unlocks: Buy silly armor (Dad Jeans of Fortitude, Tin Foil Crown, Swift Sandals) and upgradeable combat moves.",
+      "summary": "6 unique class playstyles, independent dual-hand combat, bee-fireball chaos, and Armory upgrades."
+    },
+    {
+      "title": "3D Camera & Movement Alignment",
+      "content": "3D Coordinate System: Standard Three.js right-handed space (+Y Up, +X Right, -Z Forward). Camera Perspective: Elevated third-person angled follow camera with smooth damping, widening slightly during boss raids and portrait aspect ratios so the entire battle stays readable. Asset Orientation: All humanoid heroes, skeletons, goblins, weapons, and the giant dragon are authored facing -Z with feet grounded cleanly at Y=0. Movement Physics: Kinematic/Rapier-bounded 3D arena locomotion with smooth angular turning, knockback impulses, and solid circular colosseum wall colliders.",
+      "summary": "Elevated third-person action-RPG arena camera with smooth -Z forward alignment."
+    },
+    {
+      "title": "3D Scene & Environment Structure",
+      "content": "3D Scene Separation: A bright sunlit golden-hour fantasy colosseum framed on the back and sides by procedural stone arches, tiered spectator seating, tournament banners, and glowing braziers, with a sleek low front cutaway rim along the camera-facing edge so the player is always 100% visible while still physically bounded by solid perimeter colliders. Ground & Boundaries: Thick tiered sandstone cobblestone floor with central rune medallion. Hazard Affordance: Enemy melee telegraphs, rival spells, and dragon fire-breath zones project glowing crimson/amber ground rings. UI & HUD: Compact top Tailwind HUD pills plus a saved-username Standings Leaderboard integrated with the Playground network API.",
+      "summary": "Sunlit golden-hour amphitheater colosseum with a clear front cutaway rim so the player is never obscured."
+    },
+    {
+      "title": "Characters & Enemies",
+      "content": "Player Hero (6 Classes): Articulated 3D humanoid selectable as Barbarian, Bard, Paladin, Rogue, Wizard, or Monk—each with distinctive class outfits, headgear/accents, visible silly armor pieces (like stonewashed blue Dad Jeans of Fortitude), and live 3D weapons in both hands. AI Ally: Stalwart Squire companion who fights alongside the hero during horde and dragon stages. Enemies: Rattlebone Skeletons (melee rushers), Sneaky Goblins (fast darting flankers), Rival Arena Champions (1v1 AI duelists representing competing classes), and the Giant Ember Dragon boss (towering winged 3D drake with sweeping fire breath and slam shockwaves).",
+      "summary": "6 customizable hero classes, AI ally, rival champions, skeletons, goblins, and a giant dragon."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "Glowing red ground rings telegraph dragon breath and heavy slams before impact. Soft directional auto-aim snaps ranged staff bolts, pistol shots, and bee-fireballs toward nearby threats in your facing cone so dual-wielding feels crisp on both keyboard and touch. Floating health bars above bosses and rivals communicate battle progress clearly.",
+      "summary": "Telegraphed attack rings, auto-target aim assist toward nearest foe, and clear wave banners."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation Juice: Weapon wind-ups, hero squash-and-stretch on dodges, and class-colored charge rings. State Change Juice: Wearing Dad Jeans of Fortitude visibly swaps hero pants to blue denim; Barbarian Wrath swells the hero with a crimson rage aura; Bard notes ripple outward; Paladin golden shields shimmer; Rogue leaves dash afterimages; Wizard bee-fireballs burst into buzzing 3D yellow-and-black bees; Monk fists flare with golden chi rings. Impact Juice: Micro hit-stop on crits, scaled camera shake on dragon slams and pistol blasts, gold coin bursts on kills, and layered procedural SFX.",
+      "summary": "Class-specific aura FX, bee-swarm explosions, weapon trails, hit-stop, and camera shake."
+    },
+    {
+      "title": "Social Mechanics & Audience",
+      "content": "Designed for fans of tactical fantasy action-RPGs and comedic loot games. Players save their custom Hero Name to track their rank across runs in an in-game Arena Standings board synchronized with the Playground network leaderboard API.",
+      "summary": "Single-player fantasy RPG brawler with saved player username, personal standings board, and Playground leaderboard API."
+    },
+    {
+      "title": "Accessibility",
+      "content": "High-contrast telegraph rings for enemy attacks, a Pause-menu Assist toggle for auto-firing the primary hand, readable typography, and full portrait/landscape mobile adaptation.",
+      "summary": "Clear color-coded telegraphs, optional auto-aim assist toggle, and responsive layouts."
+    },
+    {
+      "title": "Structural Integrity",
+      "content": "Start Screen with 6-Class Hero Creator, Saved Username, Dual-Hand Selector & Standings Leaderboard -> 3D Arena Battle -> Post-Round Gold Armory Shop -> 10 Escalating Stages culminating in the Giant Ember Dragon -> Victory / Game Over Screens with live rank readout, instant retry, and Playground save/resume integration.",
+      "summary": "Hero Creator Start Screen with Username & Standings, 10-Stage Campaign with Balanced Armory Shop, Pause Menu, and Save/Resume."
+    }
+  ]
+}
