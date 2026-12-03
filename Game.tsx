@@ -41,6 +41,17 @@ import {
 import {type InputSnapshot, useInput} from './input';
 import {CrowdRenderer, type CrowdHandle, isCrowdKind, SpatialGrid} from './crowd';
 import {PostEffects, SceneEnvironment} from './lookdev';
+import {
+  onSurvivorKill,
+  resetSurvivor,
+  survivorAutoAim,
+  survivorDamageScale,
+  survivorHoldsWaves,
+  updateSurvivor,
+  useSurvivorUi,
+  withSurvivorStats,
+} from './survivor';
+import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
 import {QualityMonitor, useQuality} from './quality';
 import {
   type HeroClassId,
@@ -329,7 +340,7 @@ function Scene({
     Math.min(ARENA_STAGES.length - 1, (gameState.level || 1) - 1),
   );
   const stageDef = ARENA_STAGES[stageIdx];
-  const heroStats = useMemo(() => computeHeroStats(loadout), [loadout]);
+  const heroStats = useMemo(() => withSurvivorStats(computeHeroStats(loadout)), [loadout]);
 
   // Player RigidBody + Visual Group Refs
   const playerBodyRef = useRef<RapierRigidBody>(null);
@@ -781,6 +792,7 @@ function Scene({
     allyRef.current.hp = allyRef.current.maxHp;
     allyRef.current.respawnTimer = 0;
 
+    resetSurvivor(stageDef);
     spawnWave(0);
   }, [allyEnabled, heroStats.hasSquireUpgrade, heroStats.maxHp, spawnWave, stageDef]);
 
@@ -854,6 +866,7 @@ function Scene({
         setGameState((prev) => ({...prev, score: prev.score + e.scoreValue}));
         gameAudio.playCoinPickup();
         spawnParticles(e.x, 1.3, e.z, '#fbbf24', 16, 6.5, 0.24);
+        onSurvivorKill(e);
         if (e.kind === 'dragon' || e.kind === 'rival') {
           sim.shakeTime = 0.4;
           sim.shakeAmp = 0.55;
@@ -1334,6 +1347,9 @@ function Scene({
       return;
     }
 
+    // Survivor loop: crystals, spawning, and a full stop while the upgrade card is open.
+    if (updateSurvivor(sim, dt, arenaR)) return;
+
     // Timers & cooldowns
     sim.leftCd = Math.max(0, sim.leftCd - dt);
     sim.rightCd = Math.max(0, sim.rightCd - dt);
@@ -1434,10 +1450,15 @@ function Scene({
     const wantSpecial = specialEdge || (touch.taps.special ?? 0) > 0;
     if ((touch.taps.special ?? 0) > 0) touch.taps.special = 0;
 
-    if (wantLeft && sim.leftCd <= 0) {
+    // Auto-fire each hand at the nearest enemy in its weapon's range.
+    const autoLeft =
+      !wantLeft && sim.leftCd <= 0 && survivorAutoAim(sim, WEAPONS[loadout.leftWeapon].range + 0.5);
+    const autoRight =
+      !wantRight && sim.rightCd <= 0 && survivorAutoAim(sim, WEAPONS[loadout.rightWeapon].range + 0.5);
+    if ((wantLeft || autoLeft) && sim.leftCd <= 0) {
       fireHandWeapon('left', loadout.leftWeapon, touch.usingTouch);
     }
-    if (wantRight && sim.rightCd <= 0) {
+    if ((wantRight || autoRight) && sim.rightCd <= 0) {
       fireHandWeapon('right', loadout.rightWeapon, touch.usingTouch);
     }
     if (wantSpecial) {
@@ -1749,7 +1770,7 @@ function Scene({
               ally.hp = Math.max(0, ally.hp - dmg);
               if (ally.hp <= 0) ally.respawnTimer = 6.0;
             } else {
-              damagePlayer(dmg);
+              damagePlayer(dmg * survivorDamageScale(e));
             }
           }
         }
@@ -2019,7 +2040,7 @@ function Scene({
     // -----------------------------------------------------------------------
     // 8. Check Wave / Stage Completion
     // -----------------------------------------------------------------------
-    if (aliveCount === 0 && !sim.stageDone) {
+    if (aliveCount === 0 && !sim.stageDone && !survivorHoldsWaves()) {
       if (sim.waveIndex + 1 < stageDef.waves.length) {
         sim.waveTransitionTimer += dt;
         if (sim.waveTransitionTimer >= 1.1) {
@@ -2158,6 +2179,7 @@ function Scene({
 
       {/* Enemies (Skeletons, Goblins, Brutes, 1v1 Rival Champions, Giant Dragon Boss) */}
       <CrowdRenderer handleRef={crowdRef} />
+      <SurvivorPickups />
       {enemyDescs.filter((desc) => !isCrowdKind(desc.kind)).map((desc) => (
         <EnemyVisual
           key={desc.id}
@@ -2374,6 +2396,7 @@ export function Game({
   const [webGlAvailable, setWebGlAvailable] = useState(canCreateWebGLContext);
   const bgColor = getConfig('backgroundColor');
   const {preset: quality} = useQuality();
+  const survivorUi = useSurvivorUi();
 
   const createGlRenderer = useCallback(
     (defaultProps: Record<string, unknown>) => {
@@ -2438,7 +2461,7 @@ export function Game({
                 gravity={[0, getConfig('gravity'), 0]}
                 timeStep={1 / 60}
                 interpolate={false}
-                paused={isPaused || gameState.status !== 'PLAYING'}>
+                paused={isPaused || gameState.status !== 'PLAYING' || survivorUi.offer !== null}>
                 <Scene
                   gameState={gameState}
                   setGameState={setGameState}
@@ -2463,6 +2486,7 @@ export function Game({
       ) : (
         <WebGlUnavailableFallback />
       )}
+      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused} />
     </div>
   );
 }

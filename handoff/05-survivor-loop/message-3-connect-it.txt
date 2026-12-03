@@ -1,0 +1,124 @@
+Thanks. Now make exactly the edits below to `Game.tsx` and nothing else. This is a precise code update: don't refactor, rename, or "improve" anything beyond what's listed, and don't touch any other file. Together they add the survivor loop: auto-fire, XP crystals, level-up upgrade cards, and a survival timer with continuous spawning in horde stages. When you're done, list what you changed.
+
+**1. Imports.** Directly below the line `import {PostEffects, SceneEnvironment} from './lookdev';` add:
+
+```ts
+import {
+  onSurvivorKill,
+  resetSurvivor,
+  survivorAutoAim,
+  survivorDamageScale,
+  survivorHoldsWaves,
+  updateSurvivor,
+  useSurvivorUi,
+  withSurvivorStats,
+} from './survivor';
+import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
+```
+
+**2. Hero stats.** In the `Scene` component, change:
+
+```ts
+  const heroStats = useMemo(() => computeHeroStats(loadout), [loadout]);
+```
+
+to:
+
+```ts
+  const heroStats = useMemo(() => withSurvivorStats(computeHeroStats(loadout)), [loadout]);
+```
+
+**3. Reset on stage start.** In the "Initialize stage on mount / stage change" `useEffect`, directly above its `spawnWave(0);` line, add:
+
+```ts
+    resetSurvivor(stageDef);
+```
+
+**4. XP drops.** In `damageEnemy`, directly below the line `spawnParticles(e.x, 1.3, e.z, '#fbbf24', 16, 6.5, 0.24);` (inside the `if (e.hp <= 0)` block), add:
+
+```ts
+        onSurvivorKill(e);
+```
+
+**5. Survivor update each frame.** In the main `useFrame`, find the early-return block for non-playing states (it ends with `return;` and `}`), directly followed by the comment `// Timers & cooldowns`. Between that closing `}` and the `// Timers & cooldowns` comment, add:
+
+```ts
+
+    // Survivor loop: crystals, spawning, and a full stop while the upgrade card is open.
+    if (updateSurvivor(sim, dt, arenaR)) return;
+```
+
+**6. Auto-fire.** In section "2. Dual-Hand Combat & Special Move Inputs", replace the line:
+
+```ts
+    if (wantLeft && sim.leftCd <= 0) {
+```
+
+with:
+
+```ts
+    // Auto-fire each hand at the nearest enemy in its weapon's range.
+    const autoLeft =
+      !wantLeft && sim.leftCd <= 0 && survivorAutoAim(sim, WEAPONS[loadout.leftWeapon].range + 0.5);
+    const autoRight =
+      !wantRight && sim.rightCd <= 0 && survivorAutoAim(sim, WEAPONS[loadout.rightWeapon].range + 0.5);
+    if ((wantLeft || autoLeft) && sim.leftCd <= 0) {
+```
+
+and replace the line `    if (wantRight && sim.rightCd <= 0) {` with:
+
+```ts
+    if ((wantRight || autoRight) && sim.rightCd <= 0) {
+```
+
+**7. Softer horde hits.** In section 4, in the basic melee attack branch, replace the line:
+
+```ts
+              damagePlayer(dmg);
+```
+
+with:
+
+```ts
+              damagePlayer(dmg * survivorDamageScale(e));
+```
+
+**8. Hold waves during the timer.** In section "8. Check Wave / Stage Completion", replace:
+
+```ts
+    if (aliveCount === 0 && !sim.stageDone) {
+```
+
+with:
+
+```ts
+    if (aliveCount === 0 && !sim.stageDone && !survivorHoldsWaves()) {
+```
+
+**9. Render the crystals.** In the `Scene` JSX, directly below the line `<CrowdRenderer handleRef={crowdRef} />` add:
+
+```tsx
+      <SurvivorPickups />
+```
+
+**10. Overlay and pause in the `Game` component.** In the exported `Game` component:
+
+a) Directly below the line `const {preset: quality} = useQuality();` add:
+
+```ts
+  const survivorUi = useSurvivorUi();
+```
+
+b) On the `<Physics ...>` element, change `paused={isPaused || gameState.status !== 'PLAYING'}>` to:
+
+```tsx
+                paused={isPaused || gameState.status !== 'PLAYING' || survivorUi.offer !== null}>
+```
+
+c) In the returned JSX, directly above the final closing `</div>` of the `canvas-wrapper` div (after the `{webGlAvailable ? ( ... ) : ( <WebGlUnavailableFallback /> )}` block), add:
+
+```tsx
+      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused} />
+```
+
+That's the full change.
