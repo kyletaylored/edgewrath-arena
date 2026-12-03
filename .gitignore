@@ -13,6 +13,12 @@ graphify-out/
 # Secrets and local config
 .env
 .env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
 
 # OS and editor noise
 .DS_Store

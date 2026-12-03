@@ -1,0 +1,321 @@
+{
+  "source": "docs/art-brief.md",
+  "default_model": "gemini-3.1-flash-image-preview",
+  "aspect_ratio": "16:9",
+  "image_size": "2K",
+  "style_lock": "Strictly avoid realistic or photorealistic rendering, gritty textures, fabric patterns, fur strands, scratches, rust, blood, gore, horror, text, labels, logos, watermarks, busy backgrounds, dramatic lighting, motion blur, long flowing capes, long hair, thin spindly limbs, anime proportions, sexualized outfits, or cropped feet.",
+  "batches": {
+    "1": "Pipeline validation",
+    "2": "Core heroes",
+    "3": "Base-body derivatives (need Batch 2 PNGs as references)",
+    "4": "Remaining horde, ally, weapons, bosses and arena life"
+  },
+  "characters": [
+    {
+      "id": "skeleton_bone_guard",
+      "name": "Skeleton (Bone Guard)",
+      "batch": 1,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Goofy cartoon skeleton soldier, the basic melee grunt: big round skull with a dented iron half-helm, glowing red dot eyes in dark sockets, thick ivory bones, three chunky rib arcs, a round wooden shield with an iron rim and center boss, a short broad sword, posture slightly hunched and eager; must read clearly as a silhouette at 40 pixels tall. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: bone #efe6d2, joints #d6c9ab, iron #a3a9b2, shield wood #7a4a24, glowing eyes #ff5a3c. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "ignis_rex",
+      "name": "Ignis Rex, Giant Dragon",
+      "batch": 1,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Final boss: a huge chunky round-bellied cartoon dragon, about five times a hero's height, stubby legs, big head with a glowing furnace mouth that telegraphs fire breath, small wings, a ridge of rounded spikes down the back, menacing but lovable. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: ember red #b91c1c, belly gold #f59e0b, glow #ff9933. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "hero_barbarian",
+      "name": "Hero: Barbarian",
+      "batch": 2,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Player hero, the Barbarian, loud, cheerful rage (tagline: Madder = Bigger & Stronger!): broad shoulders, fur collar, horned helm, leather straps, holding the Berserker Cleaver, a huge simple cleaver. All heroes share one body plan with the same height and proportions so armor and weapons swap between them. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: clothes #991b1b, pants #451a03, accent #ef4444, skin #e8b48a. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "hero_wizard",
+      "name": "Hero: Wizard",
+      "batch": 2,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Player hero, the Wizard, chaotic genius (tagline: Staff, Pistol & Bee-Fireballs!): tall floppy pointed hat with a moon emblem, star-trimmed robe that stops at the knee, a staff with a beehive-shaped orb in one hand and a fantasy flintlock pistol in the other. All heroes share one body plan with the same height and proportions so armor and weapons swap between them. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: clothes #4c1d95, pants #1e1b4b, accent #c084fc, skin #f5cfa8. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "hero_bard",
+      "name": "Hero: Bard",
+      "batch": 2,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Player hero, the Bard, rock-star showoff (tagline: Shred Lutes & Buff Allies!): feathered cap, puffy-sleeved doublet, the Shredder Lute held like an electric guitar. All heroes share one body plan with the same height and proportions so armor and weapons swap between them. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: clothes #be185d, pants #312e81, accent #f472b6, skin #f3c6a5. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "hero_paladin",
+      "name": "Hero: Paladin",
+      "batch": 2,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Player hero, the Paladin, earnest and overconfident (tagline: Shiny Tank of Radiant Bonks!): rounded polished plate armor, great helm with a plume, tabard with a sun emblem, holding the Bonk Mace of Justice. All heroes share one body plan with the same height and proportions so armor and weapons swap between them. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: clothes #1d4ed8, pants #1e293b, accent #facc15, skin #e5b893. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "hero_rogue",
+      "name": "Hero: Rogue",
+      "batch": 2,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Player hero, the Rogue, smug speedster (tagline: Zoom Fast, Crit Hard!): deep hood and face scarf showing only the eyes, lean build, belt of pouches, holding the Sneaky Shiv dagger. All heroes share one body plan with the same height and proportions so armor and weapons swap between them. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: clothes #065f46, pants #0f172a, accent #34d399, skin #d9a47c. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "hero_monk",
+      "name": "Hero: Monk",
+      "batch": 2,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Player hero, the Monk, calm until punching (tagline: Turbo Chi Flurry & Knockback!): shaved head with a topknot, wrapped forearms, sash, wide stance, glowing Chi Knuckles. All heroes share one body plan with the same height and proportions so armor and weapons swap between them. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: clothes saffron #ea8a1a, pants #7c2d12, accent #fde68a, skin #e0ad82. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "armor_dad_jeans",
+      "name": "Armor: Dad Jeans of Fortitude",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. The Barbarian hero from the reference image, same body, face and proportions, now wearing the comedy armor item 'Dad Jeans of Fortitude': stonewashed blue jeans with a big brass belt buckle; the item must be obvious from a 45-degree top-down view. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: denim #3b6ea5, light wash #8fb3d9, brass #c8962e. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_barbarian.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "armor_tin_foil_crown",
+      "name": "Armor: Tin Foil Crown of Focus",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. The Barbarian hero from the reference image, same body, face and proportions, now wearing the comedy armor item 'Tin Foil Crown of Focus': a crinkly silver tin-foil crown with a few points; the item must be obvious from a 45-degree top-down view. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: foil #d4d8de, shadow #9aa1ab, gold trim #fbbf24. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_barbarian.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "armor_socks_sandals",
+      "name": "Armor: Socks & Sandals of Speed",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. The Barbarian hero from the reference image, same body, face and proportions, now wearing the comedy armor item 'Socks & Sandals of Speed': brown leather sandals worn over bright white crew socks; the item must be obvious from a 45-degree top-down view. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: socks #f8fafc, sandal leather #6b4423, strap #3b2416. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_barbarian.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "armor_bathrobe",
+      "name": "Armor: Cozy Bathrobe of Doom",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. The Barbarian hero from the reference image, same body, face and proportions, now wearing the comedy armor item 'Cozy Bathrobe of Doom': a fluffy pastel bathrobe with a belt tie and arcane runes on the cuffs; the item must be obvious from a 45-degree top-down view. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: robe #f9c6d9, belt #c084fc, runes #7dd3fc. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_barbarian.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "rival_sir_grog",
+      "name": "Rival: Sir Grog the Grumpy",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Sir Grog the Grumpy, a rival champion based on the Barbarian body at 1.18x scale: permanent scowl, bushy eyebrows, battered horned helm with one horn snapped, patched furs; keep the reference hero's body plan but give a unique color scheme and signature accessory so it never looks like a recolored player. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: dark green #14532d, rust #9a3412, fur #78716c, skin #e8b48a. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_barbarian.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "rival_lute_lord_pip",
+      "name": "Rival: Lute-Lord Pip",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Lute-Lord Pip, a rival gunslinger bard based on the Bard body at 1.18x scale: wide-brimmed feathered hat, bandolier, lute slung on the back, fantasy flintlock in hand; keep the reference hero's body plan but give a unique color scheme and signature accessory so it never looks like a recolored player. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: teal #0f766e, gold #fbbf24, leather #3b2416, skin #f3c6a5. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_bard.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "rival_dame_aurelia",
+      "name": "Rival: Dame Aurelia the Gleaming",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Dame Aurelia the Gleaming, a rival champion based on the Paladin body at 1.18x scale: mirror-polished white-gold armor with sparkle highlights, winged helm, kite shield with a sun emblem; keep the reference hero's body plan but give a unique color scheme and signature accessory so it never looks like a recolored player. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: white #f8fafc, gold #facc15, steel #a3a9b2. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_paladin.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "rival_arch_vex",
+      "name": "Rival: Arch-Vex the Gun-Mage",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Arch-Vex the Gun-Mage, a villain wizard rival based on the Wizard body at 1.18x scale: tall crooked hat, high collar, monocle, staff plus fantasy pistol, lovable villain; keep the reference hero's body plan but give a unique color scheme and signature accessory so it never looks like a recolored player. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: black #111827, toxic green glow #22c55e, purple #4c1d95. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_wizard.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "rival_viper_step_zane",
+      "name": "Rival: Viper-Step Zane",
+      "batch": 3,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Viper-Step Zane, a rival rogue based on the Rogue body at 1.18x scale: hood shaped like a cobra hood, twin daggers, snake-scale shapes as separate plates, fast dash stance; keep the reference hero's body plan but give a unique color scheme and signature accessory so it never looks like a recolored player. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: deep purple #4c1d95, venom green #84cc16, black #0f172a. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [
+        "assets/characters/hero_rogue.png"
+      ],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "goblin",
+      "name": "Goblin",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Fast weak swarmer: small, hunched, mischievous goblin with a huge round head, enormous pointed ears angled out, glowing yellow eyes under heavy brows, a long pointy nose, a ragged tunic with a thick leather belt and brass buckle, bare green feet, a small wooden club with a knob. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: skin #6b8f2a, darker skin #4f6b1f, tunic #8a5a2b, leather #3b2416, glowing eyes #ffd34d. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "goblin_brute",
+      "name": "Goblin Brute",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Slow tough bruiser: a goblin about twice as wide, massive shoulders and arms, small legs, lower tusks, an iron shoulder plate on one side, a giant club with iron studs, grumpy dim-witted expression. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: skin #55731f, tunic #7c2d12, iron #6b7280, tusks #f5f0e1, glowing eyes #ffd34d. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "skeleton_archer",
+      "name": "Skeleton Archer (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed ranged horde enemy: cartoon skeleton with a hood instead of a helm, a quiver of arrows and a big simple bow, keeps its distance. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: bone #efe6d2, hood #57534e, bow wood #6b4423, glowing eyes #ff5a3c. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "bat_imp",
+      "name": "Bat Imp (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed swarm enemy: tiny round-bodied flying imp with oversized bat wings and a cheeky grin. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: purple #6d28d9, wing membrane #a78bfa, glowing eyes #facc15. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "pumpkin_bomber",
+      "name": "Pumpkin Bomber (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed exploding enemy: a running pumpkin-head creature with a lit fuse for a stem and stubby legs, bursts into confetti, not gore. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: orange #ea580c, stem #3f6212, fuse spark #fde047. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "shield_bearer",
+      "name": "Shield Bearer (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed blocking enemy: stocky skeleton hidden behind a huge tower shield, only its glowing eyes and feet visible from the front. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: bone #efe6d2, shield wood #7a4a24, iron #a3a9b2, glowing eyes #ff5a3c. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    },
+    {
+      "id": "ally_sir_bumbles",
+      "name": "Ally: Sir Bumbles",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. AI squire sidekick shown in two versions side by side: a short, round, loyal squire in slightly-too-big armor, bucket helm with a visor that keeps slipping, small round shield, short sword, earnest wide eyes; left version standard dented steel armor with a blue tabard, right version the Golden Squire upgrade in polished gold with white trim and a tiny plume. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: steel #a3a9b2, blue tabard #0369a1, gold #facc15, white #f8fafc. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "medium"
+    },
+    {
+      "id": "weapons_sheet",
+      "name": "Weapons sheet",
+      "batch": 4,
+      "prompt": "Prop and item model sheet for a stylized 3D fantasy arena game. Ten oversized, simple fantasy weapons shown side by side at the same scale: Berserker Cleaver, Bee-Fireball Staff (staff with a beehive-shaped orb), Boomstick Pistol (fantasy flintlock with a flared barrel), Shredder Lute, Sneaky Shiv, Bonk Mace of Justice, Chi Knuckles, Swarm Scepter of Bees, Pocket Dragon Cannon (small cannon with a dragon-head muzzle), Comically Large Blade (a sword taller than a person). Chunky toy-like proportions, built from simple rounded shapes (spheres, capsules, cylinders, cones, boxes), smooth solid-color surfaces like painted vinyl, soft studio lighting, colors: steel #a3a9b2, brass #c8962e, wood #6b4423, leather #3b2416, magic glow #c084fc. All ten weapons in a neat row, each shown from the side, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "boss_bone_colossus",
+      "name": "Boss: Bone Colossus (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed boss, about three to six times a hero's height: a giant made of stacked cartoon skeletons with arms of skulls and a glowing core in the chest that telegraphs its slam; menacing but lovable, with a clear tell for its big attack. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: bone #efe6d2, joints #d6c9ab, core glow #60a5fa. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "boss_goblin_king",
+      "name": "Boss: Goblin King on a War-Pig (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed boss, about three to six times a hero's height: a tiny crowned goblin king riding an enormous armored war-pig; menacing but lovable, with a clear tell for its big attack. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: goblin skin #6b8f2a, crown gold #facc15, pig pink #f9a8d4, armor iron #6b7280. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "boss_haunted_armor",
+      "name": "Boss: Haunted Armor (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed boss, about three to six times a hero's height: an empty suit of plate armor with ghost-blue light pouring from the gaps; menacing but lovable, with a clear tell for its big attack. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: steel #a3a9b2, dark steel #5d626b, ghost glow #7dd3fc. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "boss_queen_bee",
+      "name": "Boss: Queen Bee (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed boss, about three to six times a hero's height: a fluffy, regal, giant bee with a crown and tiny royal guard bees; menacing but lovable, with a clear tell for its big attack. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: fuzz yellow #facc15, stripes #1f2937, crown gold #f59e0b, wings #e0f2fe. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "boss_mimic_chest",
+      "name": "Boss: Mimic Chest (proposed)",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Proposed boss, about three to six times a hero's height: a treasure chest with a goofy toothy grin, a long tongue and stubby legs; menacing but lovable, with a clear tell for its big attack. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: wood #6b4423, brass #c8962e, mouth #7f1d1d, teeth #f5f0e1. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "high"
+    },
+    {
+      "id": "spectators",
+      "name": "Spectators",
+      "batch": 4,
+      "prompt": "Character model sheet for a stylized 3D fantasy arena game. Crowd members for the arena stands: six simple bean-shaped spectators with round heads and waving arms, each with a hat or banner in a different bright team color; the simplest models in the game. Chunky toy-like proportions, big head and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones), smooth solid-color surfaces like painted vinyl, soft studio lighting, 3-5 main colors: red #ef4444, blue #3b82f6, green #22c55e, purple #a855f7, yellow #facc15, orange #f97316. Front view, three-quarter view and small 45-degree top-down view, neutral A-pose, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "very low"
+    },
+    {
+      "id": "arena_props",
+      "name": "Arena props",
+      "batch": 4,
+      "prompt": "Prop and item model sheet for a stylized 3D fantasy arena game. Crowd-thrown items and small extras: a wrapped gift box with a big bow, a roast drumstick, a golden goblet, a big cartoon tomato with a leafy top plus its flat cartoon splat shape (no gore), a round fuzzy bee with big eyes and tiny wings, and chunky faceted glowing XP crystals in three sizes. Chunky toy-like proportions, built from simple rounded shapes (spheres, capsules, cylinders, cones, boxes), smooth solid-color surfaces like painted vinyl, soft studio lighting, colors: gift red #ef4444, bow gold #facc15, tomato #dc2626, leaf #16a34a, bee #facc15, crystals blue #60a5fa purple #a855f7 gold #fbbf24. All items laid out in a neat grid, each shown at three-quarter angle, plain light gray background, color swatch strip on the side. Cartoon fantasy, family friendly, no blood, no text.",
+      "ref_images": [],
+      "status": "pending",
+      "detail_budget": "low"
+    }
+  ]
+}
