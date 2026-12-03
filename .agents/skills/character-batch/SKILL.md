@@ -28,3 +28,16 @@ python .agents/skills/character-batch/scripts/generate_characters.py \
   --manifest assets/characters/manifest.json \
   --out-dir assets/characters
 ```
+
+- Use `--model gemini-3-pro-image-preview` for **High Detail** entries (Heroes, Rivals, Bosses, Weapons Sheet) and `gemini-3.1-flash-image-preview` for **Low/Medium Detail** entries (Horde, Arena Life).
+
+## Phase 3: Brief Section 6 QA Checklist
+
+Inspect every generated PNG in `assets/characters/` against Section 6 of `art-brief.md`:
+
+1. **45° Top-Down Check:** Includes the small 45° top-down view and reads cleanly as a silhouette at ~40px height.
+2. **Palette & Floor Contrast:** Uses 3–5 main solid colors with a side swatch strip, and doesn't blend into sandstone tan (`#c9a675`).
+3. **3D Primitive Feasibility:** Built from simple spheres, capsules, cylinders, cones, boxes, and tori with separate shoulder/hip limbs and no long cloth/hair.
+4. **Full Framing & IARC:** Feet are visible, plain light-gray background, zero text/logos/blood.
+
+If any image fails, refine its `prompt` in `manifest.json`, reset `"status": "pending"`, and re-run with `--only <id>`.
