@@ -182,11 +182,12 @@ interface BuiltRig {
 
 function createMaterials(): Record<MaterialKey, THREE.Material> {
   const glow = new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false});
-  // Push the eyes past the bloom threshold.
-  glow.color.setScalar(3);
+  // Push the eyes past the bloom threshold without clipping their hue to white.
+  glow.color.setScalar(1.7);
   return {
     body: new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.72, metalness: 0}),
-    metal: new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.42, metalness: 0.6}),
+    // Painted-vinyl steel, matching the concept art, rather than mirror chrome.
+    metal: new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.5, metalness: 0.35}),
     glow,
   };
 }
