@@ -14,21 +14,56 @@ import {chooseUpgrade, MAX_GEMS, survivorGems, useSurvivorUi} from './survivor';
 // ============================================================================
 
 const GEM_STYLE = [
-  {minValue: 5, size: 0.34, color: new THREE.Color('#fbbf24')},
-  {minValue: 2, size: 0.28, color: new THREE.Color('#c084fc')},
-  {minValue: 0, size: 0.22, color: new THREE.Color('#3b9cff')},
+  {minValue: 5, size: 0.5, color: new THREE.Color('#f5b82e')},
+  {minValue: 2, size: 0.42, color: new THREE.Color('#b062f5')},
+  {minValue: 0, size: 0.34, color: new THREE.Color('#4a9dff')},
 ];
 const _obj = new THREE.Object3D();
+
+/**
+ * Hexagonal crystal from the arena_props concept: a six-sided prism with a
+ * tall point on top and a short one below. The material is unlit so the
+ * crystal glows, so each facet's light and shade is baked into vertex colours;
+ * as the crystal spins, the facets catch the light.
+ */
+function createCrystalGeometry() {
+  const profile = [
+    new THREE.Vector2(0, -0.55),
+    new THREE.Vector2(0.34, -0.3),
+    new THREE.Vector2(0.34, 0.3),
+    new THREE.Vector2(0, 0.75),
+  ];
+  const geo = new THREE.LatheGeometry(profile, 6).toNonIndexed();
+  geo.computeVertexNormals();
+  const normals = geo.getAttribute('normal');
+  const light = new THREE.Vector3(0.45, 0.75, -0.5).normalize();
+  const n = new THREE.Vector3();
+  const colors = new Float32Array(normals.count * 3);
+  for (let i = 0; i < normals.count; i++) {
+    n.fromBufferAttribute(normals, i);
+    const shade = 0.55 + 0.5 * Math.max(0, n.dot(light)) + 0.12 * Math.max(0, n.y);
+    colors.set([shade, shade, shade], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
 
 export function SurvivorPickups() {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const material = useMemo(() => {
-    const m = new THREE.MeshBasicMaterial({toneMapped: false});
+    const m = new THREE.MeshBasicMaterial({toneMapped: false, vertexColors: true});
     // Bright enough to bloom on Balanced and High without washing out to white.
-    m.color.setScalar(1.5);
+    m.color.setScalar(1.35);
     return m;
   }, []);
-  useEffect(() => () => material.dispose(), [material]);
+  const geometry = useMemo(createCrystalGeometry, []);
+  useEffect(
+    () => () => {
+      material.dispose();
+      geometry.dispose();
+    },
+    [material, geometry],
+  );
 
   useFrame(() => {
     const mesh = meshRef.current;
@@ -51,9 +86,7 @@ export function SurvivorPickups() {
   });
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, MAX_GEMS]} material={material} frustumCulled={false}>
-      <octahedronGeometry args={[1, 0]} />
-    </instancedMesh>
+    <instancedMesh ref={meshRef} args={[geometry, material, MAX_GEMS]} frustumCulled={false} />
   );
 }
 
