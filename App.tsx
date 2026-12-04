@@ -16,6 +16,7 @@ import {
 } from './components/TouchControls';
 import { useFantasyStyles } from './components/FantasyUi';
 import { LoadingScreen } from './components/LoadingScreen';
+import { useLeaderboard } from './components/useLeaderboard';
 import {
     ARENA_STAGES,
     HERO_CLASSES,
@@ -27,19 +28,7 @@ import {
 import { Game } from './Game';
 import { createInitialInputSnapshot, type InputSnapshot } from './input';
 import { useQuality } from './quality';
-import {
-    type HeroClassId,
-    type HeroLoadout,
-    type LeaderboardEntry,
-    type LiveHudSnapshot,
-} from './types';
-import {
-    LEADERBOARD_STORAGE_KEY,
-    USERNAME_STORAGE_KEY,
-    loadSavedLeaderboard,
-    loadSavedUsername,
-    sortLeaderboard,
-} from './leaderboardStorage';
+import { type HeroLoadout, type LiveHudSnapshot } from './types';
 import BackgroundMusic from './utils/BackgroundMusic';
 import { gameAudio, type GameState } from './utils/helper';
 import {
@@ -99,10 +88,7 @@ export default function App() {
     assistOnRef.current = assistOn;
 
     // Saved Player Username & Standings Leaderboard (persisted + synced via Playground SDK)
-    const [username, setUsername] = useState<string>(loadSavedUsername);
-    const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() =>
-        sortLeaderboard(loadSavedLeaderboard()),
-    );
+    const { username, saveUsername, leaderboard, recordLeaderboardStanding } = useLeaderboard(sdk, onGameEventRef);
     const [networkSyncNote, setNetworkSyncNote] = useState<string | null>(null);
 
     const [loadout, setLoadout] = useState<HeroLoadout>(() =>
@@ -111,109 +97,6 @@ export default function App() {
     const [shopTab, setShopTab] = useState<ShopTab>('armor');
     const [hud, setHud] = useState<LiveHudSnapshot>(INITIAL_HUD);
     const [showDesktopHint, setShowDesktopHint] = useState(false);
-
-    const saveUsername = useCallback((nextRaw: string) => {
-        const cleaned = nextRaw.slice(0, 18);
-        setUsername(cleaned);
-        const trimmed = cleaned.trim() || 'ArenaHero';
-        try {
-            window.localStorage.setItem(USERNAME_STORAGE_KEY, trimmed);
-        } catch { }
-        setLeaderboard((prev) => {
-            const updated = prev.map((entry) =>
-                entry.isPlayer ? { ...entry, username: trimmed } : entry,
-            );
-            try {
-                window.localStorage.setItem(
-                    LEADERBOARD_STORAGE_KEY,
-                    JSON.stringify(updated),
-                );
-            } catch { }
-            return updated;
-        });
-    }, []);
-
-    const recordLeaderboardStanding = useCallback(
-        (score: number, stage: number, classId: HeroClassId) => {
-            if (score <= 0) return;
-            const cleanName = username.trim() || 'ArenaHero';
-            setLeaderboard((prev) => {
-                const existingIdx = prev.findIndex((e) => e.isPlayer);
-                const next = [...prev];
-                if (existingIdx >= 0) {
-                    const cur = next[existingIdx];
-                    next[existingIdx] = {
-                        ...cur,
-                        username: cleanName,
-                        score: Math.max(cur.score, score),
-                        stage: score >= cur.score ? stage : Math.max(cur.stage, stage),
-                        classId: score >= cur.score ? classId : cur.classId,
-                    };
-                } else {
-                    next.push({
-                        id: 'local-player',
-                        username: cleanName,
-                        score,
-                        stage,
-                        classId,
-                        isPlayer: true,
-                    });
-                }
-                const sorted = sortLeaderboard(next).slice(0, 12);
-                try {
-                    window.localStorage.setItem(
-                        LEADERBOARD_STORAGE_KEY,
-                        JSON.stringify(sorted),
-                    );
-                } catch { }
-                return sorted;
-            });
-            if (sdk) {
-                try {
-                    sdk.scoreUpdated({
-                        value: score,
-                        level: String(stage),
-                        playerName: cleanName,
-                    });
-                    sdk.sendGameEvent({
-                        type: 'LEADERBOARD_SCORE',
-                        username: cleanName,
-                        score,
-                        stage,
-                        classId,
-                    });
-                } catch { }
-            }
-        },
-        [sdk, username],
-    );
-
-    // Merge any leaderboard scores broadcast over the Playground SDK network API
-    useEffect(() => {
-        onGameEventRef.current = (event: any) => {
-            if (event?.type === 'LEADERBOARD_SCORE' && typeof event.score === 'number') {
-                const name = String(event.username || 'Challenger').slice(0, 18);
-                setLeaderboard((prev) => {
-                    const id = `net-${name.toLowerCase()}`;
-                    const next = [...prev];
-                    const idx = next.findIndex((e) => e.id === id);
-                    const entry: LeaderboardEntry = {
-                        id,
-                        username: name,
-                        score: event.score,
-                        stage: Number(event.stage) || 1,
-                        classId: (event.classId as HeroClassId) || 'barbarian',
-                    };
-                    if (idx >= 0) {
-                        if (event.score > next[idx].score) next[idx] = entry;
-                    } else {
-                        next.push(entry);
-                    }
-                    return sortLeaderboard(next).slice(0, 12);
-                });
-            }
-        };
-    }, [onGameEventRef]);
 
     // Reset touch inputs on status / menu transitions (declared AFTER useState!)
     useTouchReset(

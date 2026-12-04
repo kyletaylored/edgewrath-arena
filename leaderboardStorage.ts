@@ -2,7 +2,8 @@
 /* eslint-disable */
 /**
  * Local leaderboard persistence: storage keys, the seeded rivals, and loading
- * and sorting saved standings. App.tsx owns recording and Playground sync.
+ * and sorting saved standings. components/useLeaderboard.ts owns recording
+ * and Playground sync.
  */
 
 import { type LeaderboardEntry } from './types';
