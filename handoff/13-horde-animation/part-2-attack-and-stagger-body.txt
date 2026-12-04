@@ -1,6 +1,6 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, and don't touch any other file. Whole-file replacements must match the code below character for character. When you're done, list each file you changed.
 
-This is part 2 of 3 of a horde animation update (attack lunges, hit staggers and a brute club wind-up). It adds the per-enemy attack and stagger tracking and moves the whole enemy body for lunges and staggers. The arms come in part 3.
+This is part 2 of 3 of a horde animation update (enemies step in with a wind-up before an action, recoil when bumped, and the big enemy gets a slow, obvious wind-up). It adds the per-enemy action and recoil tracking and moves the whole enemy body for the step-in and the recoil. The arms come in part 3.
 
 **`crowd.tsx`.** (3 edits; each "find" block appears exactly once in the file):
 
@@ -24,11 +24,11 @@ and replace it with:
   prevCd: number;
   /** Smoothed 0..1 wind-up amount while the attack cooldown runs out. */
   ready: number;
-  /** Seconds since the current strike started (ATTACK_SEC when idle) and the wind-up amount it started from. */
+  /** Seconds since the current move started (ATTACK_SEC when idle) and the wind-up amount it started from. */
   atk: number;
   atkFrom: number;
   prevHit: number;
-  /** Seconds since the last hit (STAGGER_SEC when idle) and which way it twisted the body. */
+  /** Seconds since the last bump (STAGGER_SEC when idle) and which way it twisted the body. */
   stagger: number;
   staggerSide: number;
 }
@@ -100,7 +100,7 @@ and replace it with:
           const hit = Math.min(1, Math.max(0, e.hitFlash / HIT_FLASH_SEC));
           const am = ATTACKS[e.kind];
 
-          // Attack: wind up as the cooldown runs out while standing in reach, strike when it resets.
+          // Action: wind up as the cooldown runs out while standing in reach, play the move when it resets.
           const cd = e.attackCd ?? 0;
           const alive = st.dead === 0;
           if (alive && cd > st.prevCd + 0.2) {
@@ -111,7 +111,7 @@ and replace it with:
           const readyTarget = alive && cd > 0 && cd < am.windupSec ? (1 - cd / am.windupSec) * Math.max(0, 1 - walk * 1.6) : 0;
           st.ready += (readyTarget - st.ready) * Math.min(1, dt * 12);
           if (st.atk < ATTACK_SEC) st.atk += dt;
-          // Strike timeline: finish any missing wind-up, snap to the strike pose, hold, then recover.
+          // Move timeline: finish any missing wind-up, snap to the move pose, hold, then recover.
           const tw = 0.06 * (1 - st.atkFrom);
           const ta = st.atk;
           let windup = st.ready;
@@ -122,11 +122,11 @@ and replace it with:
             strike = ta < tw ? 0 : easeIn((ta - tw) / 0.08);
             recover = ta < tw + 0.15 ? 0 : easeInOut((ta - tw - 0.15) / (ATTACK_SEC - tw - 0.15));
           }
-          // How far into the blow the body is: rises with the strike, falls with the recovery.
+          // How far into the move the body is: rises with the move, falls with the recovery.
           const blow = strike * (1 - recover);
           const landed = ta < ATTACK_SEC && ta > tw + 0.06 ? 1 - recover : 0;
 
-          // Stagger: a snap back and twist on each hit, settling with a small wobble.
+          // Recoil: a snap back and twist on each bump, settling with a small wobble.
           if (alive && e.hitFlash > st.prevHit + 0.01) {
             st.stagger = 0;
             st.staggerSide = Math.random() < 0.5 ? -1 : 1;
@@ -135,14 +135,14 @@ and replace it with:
           if (st.stagger < STAGGER_SEC) st.stagger += dt;
           const sg = st.stagger;
           const stag = sg >= STAGGER_SEC ? 0 : sg < 0.06 ? easeOut(sg / 0.06) : Math.exp(-(sg - 0.06) * 9) * Math.cos((sg - 0.06) * 14);
-          // An attack in progress wins over the stagger for the arms, so a hit doesn't cancel the swing visually.
+          // A move in progress wins over the recoil for the arms, so a bump doesn't cancel it visually.
           const armStag = stag * (1 - blow);
 
-          // Root: position, facing, walk bob, lean and sway, lunge, stagger, hit hop and squash, death pop.
+          // Root: position, facing, walk bob, lean and sway, step-in, recoil, hit hop and squash, death pop.
           const d = Math.min(1, st.dead / DEATH_SEC);
           const pop = d === 0 ? 1 : d < 0.3 ? 1 + 0.25 * (d / 0.3) : 1.25 * (1 - (d - 0.3) / 0.7);
           const s = rig.scale * pop;
-          // Positive forward moves along the facing (-Z in model space); the stagger knocks back.
+          // Positive forward moves along the facing (-Z in model space); the recoil pushes back.
           const fwd = (am.lunge * blow - 0.12 * stag) * rig.scale;
           const fx = -Math.sin(e.rotY) * fwd;
           const fz = -Math.cos(e.rotY) * fwd;

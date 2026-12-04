@@ -1,6 +1,6 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, and don't touch any other file. Whole-file replacements must match the code below character for character. When you're done, list each file you changed.
 
-This is part 1 of 3 of a horde animation update (attack lunges, hit staggers and a brute club wind-up). It only adds a type field, constants and small helper functions that nothing uses yet, so the game behaves exactly the same after this step.
+This is part 1 of 3 of a horde animation update (enemies step in with a wind-up before an action, recoil when bumped, and the big enemy gets a slow, obvious wind-up). It only adds a type field, constants and small helper functions that nothing uses yet, so the game behaves exactly the same after this step.
 
 **`crowd.tsx`.** (4 edits; each "find" block appears exactly once in the file):
 
@@ -23,10 +23,10 @@ and replace it with:
  * bone's parts are baked into one vertex-coloured geometry per material and
  * drawn with an InstancedMesh, so a kind costs the same handful of draw calls
  * whether 3 or 150 of them are on screen. Game.tsx calls `sync()` once per
- * frame after the enemy AI step; the renderer animates walk cycles, attacks,
- * hit stagger and hit flash from the simulation state alone. Attacks are read
+ * frame after the enemy AI step; the renderer animates walk cycles, action moves,
+ * recoil and hit flash from the simulation state alone. Action moves are read
  * from `attackCd`: a wind-up as it runs out while the enemy stands in reach,
- * and a strike when it jumps back up (the moment the simulation lands a hit).
+ * and the move itself when it jumps back up (the moment the simulation scores).
  *
  * Also exports SpatialGrid, a uniform-grid neighbour lookup that replaces the
  * all-pairs enemy separation loop.
@@ -73,34 +73,34 @@ and replace it with:
 const HIT_FLASH_SEC = 0.14;
 /** Length of the pop-and-tip-over played when an enemy dies. */
 const DEATH_SEC = 0.24;
-/** Length of a strike, from wind-up to back at rest. */
+/** Length of an action move, from wind-up to back at rest. */
 const ATTACK_SEC = 0.42;
-/** Length of the stagger after a hit. */
+/** Length of the recoil after being bumped. */
 const STAGGER_SEC = 0.4;
 
 /**
- * Per-kind attack poses (weapon-arm pitch in radians; positive lifts the arm
- * forward and up) and body motion: how far the whole body lunges, how much it
- * pitches into the blow, and how long before the attack the wind-up starts.
+ * Per-kind action poses (main-arm pitch in radians; positive lifts the arm
+ * forward and up) and body motion: how far the whole body steps in, how much it
+ * leans into the move, and how long before the move the wind-up starts.
  */
 interface AttackMotion {
   windupArm: number;
   strikeArm: number;
-  /** Off-hand pitch during the strike: shield up for the skeleton, a balancing arm for the others. */
+  /** Other-arm pitch during the move: shield up for the skeleton, a balancing arm for the others. */
   offArm: number;
   lunge: number;
   lean: number;
   windupSec: number;
-  /** Extra squash when the blow lands, for heavy hitters. */
+  /** Extra squash at the end of the move, for the big enemy. */
   impact: number;
 }
 
 const ATTACKS: Record<CrowdKind, AttackMotion> = {
-  // Sword drawn back, then a lunging thrust behind the raised shield.
+  // Arm drawn back, then a quick step in behind the raised shield.
   skeleton: {windupArm: -0.75, strikeArm: 0.5, offArm: 0.7, lunge: 0.24, lean: -0.2, windupSec: 0.3, impact: 0},
-  // Club cocked over the shoulder, then a quick overhead whack.
+  // Arm raised over the shoulder, then a quick overhead swing.
   goblin: {windupArm: 2.2, strikeArm: -0.25, offArm: 0.5, lunge: 0.16, lean: -0.22, windupSec: 0.28, impact: 0.04},
-  // Slow, obvious club raise, then a heavy slam that squashes the brute down.
+  // Slow, obvious arm raise, then a big downward swing with a squash at the end.
   brute: {windupArm: 2.5, strikeArm: -0.45, offArm: 0.6, lunge: 0.1, lean: -0.3, windupSec: 0.55, impact: 0.1},
 };
 

@@ -5,10 +5,10 @@
  * bone's parts are baked into one vertex-coloured geometry per material and
  * drawn with an InstancedMesh, so a kind costs the same handful of draw calls
  * whether 3 or 150 of them are on screen. Game.tsx calls `sync()` once per
- * frame after the enemy AI step; the renderer animates walk cycles, attacks,
- * hit stagger and hit flash from the simulation state alone. Attacks are read
+ * frame after the enemy AI step; the renderer animates walk cycles, action moves,
+ * recoil and hit flash from the simulation state alone. Action moves are read
  * from `attackCd`: a wind-up as it runs out while the enemy stands in reach,
- * and a strike when it jumps back up (the moment the simulation lands a hit).
+ * and the move itself when it jumps back up (the moment the simulation scores).
  *
  * Also exports SpatialGrid, a uniform-grid neighbour lookup that replaces the
  * all-pairs enemy separation loop.
@@ -56,34 +56,34 @@ const CROWD_CAPACITY = 160;
 const HIT_FLASH_SEC = 0.14;
 /** Length of the pop-and-tip-over played when an enemy dies. */
 const DEATH_SEC = 0.24;
-/** Length of a strike, from wind-up to back at rest. */
+/** Length of an action move, from wind-up to back at rest. */
 const ATTACK_SEC = 0.42;
-/** Length of the stagger after a hit. */
+/** Length of the recoil after being bumped. */
 const STAGGER_SEC = 0.4;
 
 /**
- * Per-kind attack poses (weapon-arm pitch in radians; positive lifts the arm
- * forward and up) and body motion: how far the whole body lunges, how much it
- * pitches into the blow, and how long before the attack the wind-up starts.
+ * Per-kind action poses (main-arm pitch in radians; positive lifts the arm
+ * forward and up) and body motion: how far the whole body steps in, how much it
+ * leans into the move, and how long before the move the wind-up starts.
  */
 interface AttackMotion {
   windupArm: number;
   strikeArm: number;
-  /** Off-hand pitch during the strike: shield up for the skeleton, a balancing arm for the others. */
+  /** Other-arm pitch during the move: shield up for the skeleton, a balancing arm for the others. */
   offArm: number;
   lunge: number;
   lean: number;
   windupSec: number;
-  /** Extra squash when the blow lands, for heavy hitters. */
+  /** Extra squash at the end of the move, for the big enemy. */
   impact: number;
 }
 
 const ATTACKS: Record<CrowdKind, AttackMotion> = {
-  // Sword drawn back, then a lunging thrust behind the raised shield.
+  // Arm drawn back, then a quick step in behind the raised shield.
   skeleton: {windupArm: -0.75, strikeArm: 0.5, offArm: 0.7, lunge: 0.24, lean: -0.2, windupSec: 0.3, impact: 0},
-  // Club cocked over the shoulder, then a quick overhead whack.
+  // Arm raised over the shoulder, then a quick overhead swing.
   goblin: {windupArm: 2.2, strikeArm: -0.25, offArm: 0.5, lunge: 0.16, lean: -0.22, windupSec: 0.28, impact: 0.04},
-  // Slow, obvious club raise, then a heavy slam that squashes the brute down.
+  // Slow, obvious arm raise, then a big downward swing with a squash at the end.
   brute: {windupArm: 2.5, strikeArm: -0.45, offArm: 0.6, lunge: 0.1, lean: -0.3, windupSec: 0.55, impact: 0.1},
 };
 
@@ -267,11 +267,11 @@ interface AnimState {
   prevCd: number;
   /** Smoothed 0..1 wind-up amount while the attack cooldown runs out. */
   ready: number;
-  /** Seconds since the current strike started (ATTACK_SEC when idle) and the wind-up amount it started from. */
+  /** Seconds since the current move started (ATTACK_SEC when idle) and the wind-up amount it started from. */
   atk: number;
   atkFrom: number;
   prevHit: number;
-  /** Seconds since the last hit (STAGGER_SEC when idle) and which way it twisted the body. */
+  /** Seconds since the last bump (STAGGER_SEC when idle) and which way it twisted the body. */
   stagger: number;
   staggerSide: number;
 }
@@ -349,7 +349,7 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           const hit = Math.min(1, Math.max(0, e.hitFlash / HIT_FLASH_SEC));
           const am = ATTACKS[e.kind];
 
-          // Attack: wind up as the cooldown runs out while standing in reach, strike when it resets.
+          // Action: wind up as the cooldown runs out while standing in reach, play the move when it resets.
           const cd = e.attackCd ?? 0;
           const alive = st.dead === 0;
           if (alive && cd > st.prevCd + 0.2) {
@@ -360,7 +360,7 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           const readyTarget = alive && cd > 0 && cd < am.windupSec ? (1 - cd / am.windupSec) * Math.max(0, 1 - walk * 1.6) : 0;
           st.ready += (readyTarget - st.ready) * Math.min(1, dt * 12);
           if (st.atk < ATTACK_SEC) st.atk += dt;
-          // Strike timeline: finish any missing wind-up, snap to the strike pose, hold, then recover.
+          // Move timeline: finish any missing wind-up, snap to the move pose, hold, then recover.
           const tw = 0.06 * (1 - st.atkFrom);
           const ta = st.atk;
           let windup = st.ready;
@@ -371,11 +371,11 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
             strike = ta < tw ? 0 : easeIn((ta - tw) / 0.08);
             recover = ta < tw + 0.15 ? 0 : easeInOut((ta - tw - 0.15) / (ATTACK_SEC - tw - 0.15));
           }
-          // How far into the blow the body is: rises with the strike, falls with the recovery.
+          // How far into the move the body is: rises with the move, falls with the recovery.
           const blow = strike * (1 - recover);
           const landed = ta < ATTACK_SEC && ta > tw + 0.06 ? 1 - recover : 0;
 
-          // Stagger: a snap back and twist on each hit, settling with a small wobble.
+          // Recoil: a snap back and twist on each bump, settling with a small wobble.
           if (alive && e.hitFlash > st.prevHit + 0.01) {
             st.stagger = 0;
             st.staggerSide = Math.random() < 0.5 ? -1 : 1;
@@ -384,14 +384,14 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           if (st.stagger < STAGGER_SEC) st.stagger += dt;
           const sg = st.stagger;
           const stag = sg >= STAGGER_SEC ? 0 : sg < 0.06 ? easeOut(sg / 0.06) : Math.exp(-(sg - 0.06) * 9) * Math.cos((sg - 0.06) * 14);
-          // An attack in progress wins over the stagger for the arms, so a hit doesn't cancel the swing visually.
+          // A move in progress wins over the recoil for the arms, so a bump doesn't cancel it visually.
           const armStag = stag * (1 - blow);
 
-          // Root: position, facing, walk bob, lean and sway, lunge, stagger, hit hop and squash, death pop.
+          // Root: position, facing, walk bob, lean and sway, step-in, recoil, hit hop and squash, death pop.
           const d = Math.min(1, st.dead / DEATH_SEC);
           const pop = d === 0 ? 1 : d < 0.3 ? 1 + 0.25 * (d / 0.3) : 1.25 * (1 - (d - 0.3) / 0.7);
           const s = rig.scale * pop;
-          // Positive forward moves along the facing (-Z in model space); the stagger knocks back.
+          // Positive forward moves along the facing (-Z in model space); the recoil pushes back.
           const fwd = (am.lunge * blow - 0.12 * stag) * rig.scale;
           const fx = -Math.sin(e.rotY) * fwd;
           const fz = -Math.cos(e.rotY) * fwd;

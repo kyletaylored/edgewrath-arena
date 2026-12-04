@@ -1,6 +1,6 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, and don't touch any other file. Whole-file replacements must match the code below character for character. When you're done, list each file you changed.
 
-This is part 3 of 3 of a horde animation update (attack lunges, hit staggers and a brute club wind-up). It poses the enemies' arms and legs for the wind-up, the strike and the stagger, using the values part 2 added.
+This is part 3 of 3 of a horde animation update (enemies step in with a wind-up before an action, recoil when bumped, and the big enemy gets a slow, obvious wind-up). It poses the enemies' arms and legs for the wind-up, the move and the recoil, using the values part 2 added.
 
 **`crowd.tsx`.** (1 edit; each "find" block appears exactly once in the file):
 
