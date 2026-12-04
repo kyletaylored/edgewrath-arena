@@ -53,6 +53,7 @@ import {
   withSurvivorStats,
 } from './survivor';
 import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
+import {SceneReadySignal} from './components/LoadingScreen';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
@@ -2507,6 +2508,7 @@ export function Game({
 
               <PostEffects />
               <QualityMonitor />
+              <SceneReadySignal />
             </Suspense>
           </Canvas>
         </CanvasErrorBoundary>
