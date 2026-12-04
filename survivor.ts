@@ -10,11 +10,22 @@
  *   and returns true while the level-up card is open (the frame should stop).
  * - `survivorAutoAim(sim, range)` decides whether a hand auto-fires.
  * - `onSurvivorKill(enemy)` drops XP crystals.
- * - `survivorHoldsWaves()` keeps the wave system waiting during the timer.
+ * - `survivorWaveDue(index, count)` says when Game.tsx should spawn its next
+ *   hand-placed wave. The last wave is the finale, carrying the stage's rival
+ *   or dragon when it has one.
+ * - `survivorHoldsWaves()` keeps the stage from ending during the timer and
+ *   while a boss is still up.
  * - `survivorDamageScale(enemy)` softens hits from horde-spawned enemies.
  *
  * Upgrade cards live in survivorUpgrades.ts; the crystals and the XP bar,
  * timer and card overlay live in survivorUi.tsx.
+ *
+ * Every stage is a horde fight, the way Deep Rock Galactic: Survivor runs
+ * them. The finale wave (and its rival or dragon) enters near the end of the
+ * timer or once enough foes have fallen, whichever comes first. A boss stops
+ * the timer and scatters the horde, which trickles back until the boss falls;
+ * then the rest scatter too. Without a boss the horde scatters when the timer runs out. Bosses
+ * enrage at HP thresholds, getting faster and calling in a pack of adds.
  *
  * Upgrades and level reset at the start of every stage.
  */
@@ -28,18 +39,28 @@ import {gameAudio} from './utils/helper';
 // ============================================================================
 
 export const MAX_GEMS = 300;
-const BASE_MAGNET_RADIUS = 2.4;
+const BASE_MAGNET_RADIUS = 3.2;
 const COLLECT_RADIUS = 0.7;
-/** XP needed to go from `level` to `level + 1`. */
-const xpToNext = (level: number) => 6 + level * 5;
+/** XP needed to go from `level` to `level + 1`; later stages drop more XP, so they ask for more. */
+const xpToNext = (level: number) => Math.round((12 + level * 9) * (1 + 0.12 * ((state.stage?.level ?? 1) - 1)));
 /** Horde survival timer in seconds for a stage level. */
-const surviveSeconds = (level: number) => 47.5 + level * 7.5;
+const surviveSeconds = (level: number) => 72 + level * 4;
 /** Enemies kept alive at most during the horde timer. */
-const aliveCap = (level: number) => 24 + level * 8;
+const aliveCap = (level: number) => 42 + level * 4;
+/** Horde spawns per second at the start of the timer; it climbs as the timer runs. */
+const spawnRate = (level: number) => 1.3 + level * 0.05;
+/** Fraction of the timer after which the finale wave (and its boss) enters. */
+const FINALE_AT = 0.65;
+/** Kills that bring the finale in early. */
+const finaleKills = (level: number) => 50 + level * 8;
+/** While a boss is up the horde keeps coming, much thinner than during the timer, so it can't screen the boss. */
+const BOSS_SPAWN_MULT = 0.25;
+/** Boss HP fractions where it enrages. Early rivals get one enrage, later bosses two. */
+const enrageAt = (level: number) => (level <= 3 ? [0.5] : [0.66, 0.33]);
 /** Horde enemies come in numbers, so each one is much weaker than a hand-placed wave enemy. */
-const HORDE_HP_MULT = 0.4;
+const HORDE_HP_MULT = 0.25;
 /** Horde enemies also hit softer, since several are usually in contact at once. */
-const HORDE_DAMAGE_MULT = 0.55;
+const HORDE_DAMAGE_MULT = 0.3;
 /** XP dropped per kill. Rivals and the dragon drop nothing so duels don't end on a card. */
 const XP_BY_KIND: Record<string, number> = {skeleton: 1, goblin: 1, brute: 5};
 
@@ -129,8 +150,17 @@ const state = {
   timeLeft: 0,
   elapsed: 0,
   spawnAcc: 0,
+  kills: 0,
+  /** Set once the stage's rival or dragon has entered; the timer stops then. */
+  bossSeen: false,
+  /** Enrage thresholds the current boss has passed. */
+  bossPhase: 0,
+  /** Set once the horde has scattered at the end of the stage. */
+  routed: false,
   spawnCounter: 0,
   pickupSoundCd: 0,
+  /** Flips on every auto-fire so shots alternate between the boss and the nearest foe. */
+  aimAtBoss: false,
   uiTimer: 0,
 };
 
@@ -168,7 +198,7 @@ export function useSurvivorUi(): SurvivorUi {
 }
 
 function hordeActive() {
-  return state.stage?.mode === 'horde' && state.timeLeft > 0;
+  return !!state.stage && state.timeLeft > 0 && !state.bossSeen;
 }
 
 function publishProgress() {
@@ -199,15 +229,33 @@ export function resetSurvivor(stage: SurvivorStage) {
   state.pendingLevels = 0;
   state.magnetMult = 1;
   for (const g of state.gems) g.active = false;
-  state.timeLeft = stage.mode === 'horde' ? surviveSeconds(stage.level) : 0;
+  state.timeLeft = surviveSeconds(stage.level);
   state.elapsed = 0;
   state.spawnAcc = 0;
+  state.kills = 0;
+  state.bossSeen = false;
+  state.bossPhase = 0;
+  state.routed = false;
   publish({offer: null});
   publishProgress();
 }
 
+/** Whether the stage must keep going even if nothing is alive right now. */
 export function survivorHoldsWaves() {
-  return hordeActive();
+  return hordeActive() || (state.bossSeen && !state.routed);
+}
+
+/**
+ * Whether hand-placed wave `index` of `count` should enter now. The last wave
+ * is the finale: it comes at FINALE_AT of the timer or after enough kills.
+ * Earlier waves are spread evenly before it.
+ */
+export function survivorWaveDue(index: number, count: number) {
+  const stage = state.stage;
+  if (!stage) return false;
+  const finale = count - 1;
+  const at = surviveSeconds(stage.level) * FINALE_AT * (index / finale);
+  return state.elapsed >= at || (index === finale && state.kills >= finaleKills(stage.level));
 }
 
 /** Multiplier for damage an enemy deals to the hero. */
@@ -216,6 +264,7 @@ export function survivorDamageScale(e: {id: string}) {
 }
 
 export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
+  state.kills++;
   let xp = XP_BY_KIND[e.kind] ?? 0;
   // Bigger kills drop a few crystals in a little burst.
   const drops = xp >= 5 ? 3 : 1;
@@ -237,20 +286,26 @@ export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
 
 /**
  * Turns the hero toward the nearest enemy within `range` and returns true if
- * there is one, meaning the hand should fire.
+ * there is one, meaning the hand should fire. Every other shot goes to the
+ * rival or dragon instead when it is in range, so the horde can't screen it.
  */
 export function survivorAutoAim(sim: SurvivorSim, range: number): boolean {
   let best: SurvivorEnemy | null = null;
   let bestDist = Infinity;
+  let boss: SurvivorEnemy | null = null;
   for (const e of sim.enemies) {
     if (!e.alive) continue;
     const d = Math.hypot(e.x - sim.playerPos.x, e.z - sim.playerPos.z) - e.radius;
+    if (d > range) continue;
+    if (e.kind === 'rival' || e.kind === 'dragon') boss = e;
     if (d < bestDist) {
       bestDist = d;
       best = e;
     }
   }
-  if (!best || bestDist > range) return false;
+  state.aimAtBoss = !state.aimAtBoss;
+  if (boss && state.aimAtBoss) best = boss;
+  if (!best) return false;
   sim.rotY = Math.atan2(best.x - sim.playerPos.x, best.z - sim.playerPos.z) + Math.PI;
   return true;
 }
@@ -263,7 +318,8 @@ export function updateSurvivor(sim: SurvivorSim, dt: number, arenaR: number): bo
   if (!stage) return false;
 
   updateGems(sim, dt);
-  if (stage.mode === 'horde') updateSpawner(sim, stage, dt, arenaR);
+  updateBoss(sim, stage, dt, arenaR);
+  updateSpawner(sim, stage, dt, arenaR);
 
   if (state.pendingLevels > 0) {
     state.pendingLevels--;
@@ -330,25 +386,82 @@ function addXp(amount: number) {
   }
 }
 
-function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: number) {
-  if (state.timeLeft <= 0) return;
-  state.elapsed += dt;
-  state.timeLeft = Math.max(0, state.timeLeft - dt);
-  if (state.timeLeft === 0) {
-    sim.bannerText = 'SURVIVED! CLEAR THE ARENA!';
-    sim.bannerAccent = '#34d399';
-    sim.bannerTimer = 2.4;
-    gameAudio.playPowerupChime();
+function findBoss(sim: SurvivorSim) {
+  for (const e of sim.enemies) if (e.alive && (e.kind === 'rival' || e.kind === 'dragon')) return e;
+  return null;
+}
+
+/** Horde enemies give up and drop where they stand; hand-placed ones fight on. */
+function routHorde(sim: SurvivorSim) {
+  state.routed = true;
+  for (const e of sim.enemies) if (e.alive && e.id.startsWith('sv-')) e.alive = false;
+}
+
+/** Notices the boss entering and falling, and runs its enrage phases. */
+function updateBoss(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: number) {
+  if (state.routed) return;
+  const boss = findBoss(sim);
+  if (!boss) {
+    if (state.bossSeen) {
+      routHorde(sim);
+      sim.bannerText = 'CHAMPION DOWN! THE HORDE SCATTERS!';
+      sim.bannerAccent = '#34d399';
+      sim.bannerTimer = 2.6;
+      gameAudio.playPowerupChime();
+    }
     return;
   }
+  if (!state.bossSeen) {
+    // The horde parts for the champion; it trickles back in while the duel goes on.
+    state.bossSeen = true;
+    state.bossPhase = 0;
+    for (const e of sim.enemies) if (e.alive && e.id.startsWith('sv-')) e.alive = false;
+  }
+  const thresholds = enrageAt(stage.level);
+  if (state.bossPhase < thresholds.length && boss.hp <= boss.maxHp * thresholds[state.bossPhase]) {
+    state.bossPhase++;
+    boss.speed *= 1.18;
+    boss.stunTimer = 0;
+    sim.bannerText = `${boss.name.toUpperCase()} IS ENRAGED!`;
+    sim.bannerAccent = '#ef4444';
+    sim.bannerTimer = 2.0;
+    gameAudio.playChiptuneExplosion();
+    // A pack of adds answers the call from around the boss.
+    const adds = 4 + Math.floor(stage.level / 2);
+    for (let i = 0; i < adds; i++) {
+      const a = (i / adds) * Math.PI * 2;
+      const e = createEnemy(stage, 0.5, 0, arenaR);
+      e.x = boss.x + Math.sin(a) * 2.6;
+      e.z = boss.z + Math.cos(a) * 2.6;
+      sim.enemies.push(e);
+    }
+  }
+  // Each enrage also makes its attacks come around faster.
+  if (state.bossPhase > 0) boss.attackCd = Math.max(0, boss.attackCd - dt * 0.4 * state.bossPhase);
+}
 
-  const progress = state.elapsed / surviveSeconds(stage.level);
-  const rate = (0.9 + stage.level * 0.12) * (1 + 1.2 * progress);
+function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: number) {
+  if (state.routed) return;
+  if (!state.bossSeen) {
+    state.elapsed += dt;
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft === 0) {
+      routHorde(sim);
+      sim.bannerText = 'SURVIVED! THE HORDE SCATTERS!';
+      sim.bannerAccent = '#34d399';
+      sim.bannerTimer = 2.4;
+      gameAudio.playPowerupChime();
+      return;
+    }
+  }
+
+  const progress = Math.min(1, state.elapsed / surviveSeconds(stage.level));
+  const rate = spawnRate(stage.level) * (1 + 0.6 * progress) * (state.bossSeen ? BOSS_SPAWN_MULT : 1);
   state.spawnAcc += rate * dt;
 
   let alive = 0;
   for (const e of sim.enemies) if (e.alive) alive++;
-  const cap = aliveCap(stage.level);
+  const cap = Math.round(aliveCap(stage.level) * (state.bossSeen ? BOSS_SPAWN_MULT : 1));
 
   // Spawn in small clumps from one edge so groups arrive together.
   while (state.spawnAcc >= 1 && alive < cap) {
@@ -401,8 +514,9 @@ function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin'
 /** Matches the per-kind numbers in Game.tsx's spawnWave, with lower gold and score per kill. */
 function createEnemy(stage: SurvivorStage, progress: number, angle: number, arenaR: number): SurvivorEnemy {
   const kind = pickKind(stage, progress);
-  const L = stage.level;
-  const hpScale = HORDE_HP_MULT * (1 + 0.6 * progress);
+  // Horde toughness climbs slower across stages than hand-placed enemies', so late hordes stay killable.
+  const L = 1 + (stage.level - 1) * 0.6;
+  const hpScale = HORDE_HP_MULT * (1 + 0.3 * progress);
   const hp = Math.round(
     (kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
   );

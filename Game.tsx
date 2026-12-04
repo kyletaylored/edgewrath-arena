@@ -47,6 +47,7 @@ import {
   survivorAutoAim,
   survivorDamageScale,
   survivorHoldsWaves,
+  survivorWaveDue,
   updateSurvivor,
   useSurvivorUi,
   withSurvivorStats,
@@ -414,7 +415,9 @@ function Scene({
     shakeAmp: 0,
     waveIndex: 0,
     waveTransitionTimer: 0,
-    stageDone: false,
+    // True until the stage init effect spawns wave 0. The first frames can run before that effect,
+    // and an empty enemy list would otherwise read as a cleared stage.
+    stageDone: true,
     bannerText: `STAGE ${stageDef.level}: ${stageDef.name.toUpperCase()}` as
       | string
       | null,
@@ -731,8 +734,10 @@ function Scene({
         );
       }
 
+      // Bosses enter on the far side from the hero.
+      const bossAngle = Math.atan2(-simRef.current.playerPos.x, -simRef.current.playerPos.z);
       if (wave.rival) {
-        addEnemy('rival', wave.rival.name, wave.rival.hp, Math.PI, 9.5, {
+        addEnemy('rival', wave.rival.name, wave.rival.hp, bossAngle, 9.5, {
           classId: wave.rival.classId,
           leftWeapon: wave.rival.leftWeapon,
           rightWeapon: wave.rival.rightWeapon,
@@ -740,15 +745,18 @@ function Scene({
       }
 
       if (wave.boss) {
-        addEnemy('dragon', wave.boss.name, wave.boss.hp, Math.PI, 8.5);
+        addEnemy('dragon', wave.boss.name, wave.boss.hp, bossAngle, 8.5);
       }
 
-      simRef.current.enemies = nextRuntime;
-      setEnemyDescs(nextDescs);
+      // Later waves join the horde already in the arena.
+      const sim = simRef.current;
+      sim.enemies = waveIdx === 0 ? nextRuntime : [...sim.enemies.filter((e) => e.alive), ...nextRuntime];
+      setEnemyDescs((prev) => (waveIdx === 0 ? nextDescs : [...prev, ...nextDescs]));
       setBossHpRatio(1);
 
+      const champion = wave.rival?.name ?? wave.boss?.name;
       if (waveIdx > 0) {
-        simRef.current.bannerText = `WAVE ${waveIdx + 1} INCOMING!`;
+        simRef.current.bannerText = champion ? `${champion.toUpperCase()} ENTERS THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;
         simRef.current.bannerAccent = '#fb923c';
         simRef.current.bannerTimer = 2.0;
         gameAudio.playPowerupChime();
@@ -909,7 +917,9 @@ function Scene({
         if (dist > maxRange || dist < 0.05) continue;
         const dot = (dx * fwdX + dz * fwdZ) / dist;
         if (dot >= minDot || dist < 4.5) {
-          const score = dist * (1.35 - Math.max(0, dot) * 0.5);
+          // Rivals and the dragon win over nearby horde unless an add is right on top of the hero.
+          const bossWeight = e.kind === 'rival' || e.kind === 'dragon' ? 0.4 : 1;
+          const score = dist * (1.35 - Math.max(0, dot) * 0.5) * bossWeight;
           if (score < bestScore) {
             bestScore = score;
             bestEnemy = e;
@@ -2048,6 +2058,11 @@ function Scene({
     // -----------------------------------------------------------------------
     // 8. Check Wave / Stage Completion
     // -----------------------------------------------------------------------
+    // The survivor timer decides when the next hand-placed wave (and the finale's boss) joins the horde.
+    if (!sim.stageDone && sim.waveIndex + 1 < stageDef.waves.length && survivorWaveDue(sim.waveIndex + 1, stageDef.waves.length)) {
+      sim.waveIndex += 1;
+      spawnWave(sim.waveIndex);
+    }
     if (aliveCount === 0 && !sim.stageDone && !survivorHoldsWaves()) {
       if (sim.waveIndex + 1 < stageDef.waves.length) {
         sim.waveTransitionTimer += dt;
