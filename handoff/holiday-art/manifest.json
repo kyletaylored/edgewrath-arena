@@ -1,0 +1,44 @@
+{
+  "source": "docs/holiday-game-agent-brief.md",
+  "default_model": "gemini-3-pro-image-preview",
+  "aspect_ratio": "16:9",
+  "image_size": "2K",
+  "style_lock": "Stylized real-time 3D game render for a goofy holiday party game in the browser. Chunky toy-like characters with big heads and hands, built from simple rounded shapes (spheres, capsules, cylinders, cones, boxes), smooth solid-color surfaces like painted vinyl, soft warm lighting with cool blue snow shadows, cozy winter evening with string lights. Bright readable colors that pop against white snow. Family friendly slapstick: knockdowns show bonk stars, swirls and snow puffs only. Strictly avoid photorealism, gritty textures, fabric patterns, fur strands, blood, injuries, gore, horror, sexualized proportions, real brands or logos, religious symbols, real people, readable text or letters, watermarks, and motion blur",
+  "characters": [
+    {
+      "id": "style_frame",
+      "name": "Style frame (generate first; the others use it as a reference)",
+      "prompt": "Key art establishing the look of the game: four chunky cartoon party characters (a pointy-eared elf in a green sweater, a round snowman with a carrot nose and a knit scarf, a small reindeer with stubby antlers, a gingerbread kid with icing buttons) mid-celebration in a snowy village square arena ringed by low snow walls, gift boxes and glowing string lights, a big decorated tree in the background, one character comically tumbling in the snow with bonk stars. Three-quarter view from slightly above, clean composition, wide shot"
+    },
+    {
+      "id": "character_lineup",
+      "name": "Playable character lineup",
+      "ref_images": ["handoff/holiday-art/style_frame.png"],
+      "prompt": "Character model sheet matching the reference image's style: the four playable characters (elf, snowman, reindeer, gingerbread kid) standing side by side in a neutral A-pose, front view, each with one unmistakable silhouette feature and one dominant color, limbs as separate clearly attached pieces (no capes, long scarves or hair that would need cloth physics), plain light gray background, a small color swatch strip under each character"
+    },
+    {
+      "id": "gameplay_snowball_fight",
+      "name": "Gameplay mock: snowball fight",
+      "ref_images": ["handoff/holiday-art/style_frame.png", "handoff/holiday-art/character_lineup.png"],
+      "prompt": "In-game screenshot matching the reference images: top-down camera at about 45 degrees from about 18 meters away, a snowy arena with snow-fort walls, the four characters throwing snowballs, one character knocked over as a floppy ragdoll with arms and legs flailing, a burst of snow puffs and bonk stars at the impact, snowball trails. Leave clean empty margins at the top corners for a score display. Characters small but readable"
+    },
+    {
+      "id": "gameplay_sled_race",
+      "name": "Gameplay mock: sled race pile-up",
+      "ref_images": ["handoff/holiday-art/style_frame.png", "handoff/holiday-art/character_lineup.png"],
+      "prompt": "In-game screenshot matching the reference images: camera behind and above the racers, a winding downhill sled track with candy-striped poles and snowbanks, two characters racing on wooden sleds, two others mid-crash, tumbling ragdoll-style through the air with sleds flipping, snow spray and swirl lines. Bright, readable, comedic"
+    },
+    {
+      "id": "gameplay_present_stack",
+      "name": "Gameplay mock: wobbly present stacking",
+      "ref_images": ["handoff/holiday-art/style_frame.png", "handoff/holiday-art/character_lineup.png"],
+      "prompt": "In-game screenshot matching the reference images: side-on camera, two characters on a snowy stage racing to stack a tall wobbly tower of colorful gift boxes, one tower toppling with boxes bouncing everywhere, the character beside it slipping backward with arms flailing. Chunky boxes with simple ribbon bows, no printed patterns"
+    },
+    {
+      "id": "ui_minigame_select",
+      "name": "UI mock: minigame select screen",
+      "ref_images": ["handoff/holiday-art/style_frame.png"],
+      "prompt": "Game menu screen design matching the reference image's style: a minigame select screen with four large rounded cards in a row, each showing a small illustration (snowball, sled, gift box, cookie), soft frosted-glass panels with candy-cane-striped borders, a big glossy play button, player avatar bubbles along the bottom. Use blank rounded bars where labels would go instead of any letters or words. Clean, polished, mobile-friendly layout"
+    }
+  ]
+}
