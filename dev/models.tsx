@@ -3,6 +3,7 @@
 //   ?cam=game     the in-game camera angle (default)
 //   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton
 //   ?cam=front    with solo, a close three-quarter view for comparing against concept art
+//   ?hero=<class>&armor=<id,id>  the hero rig alone, e.g. ?hero=barbarian&armor=dad_jeans&cam=front
 import {OrbitControls} from '@react-three/drei';
 import {Canvas, useFrame} from '@react-three/fiber';
 import React, {useRef} from 'react';
@@ -10,10 +11,14 @@ import {createRoot} from 'react-dom/client';
 import * as THREE from 'three';
 import {GoblinMesh3D, SkeletonMesh3D} from '../components/ArenaModels';
 import {CrowdRenderer, type CrowdEnemy, type CrowdHandle} from '../crowd';
+import {HeroModel} from '../heroRig';
 import {PostEffects, SceneEnvironment} from '../lookdev';
+import type {ArmorId, HeroClassId} from '../types';
 
 const params = new URLSearchParams(location.search);
-const solo = params.get('solo');
+const hero = params.get('hero') as HeroClassId | null;
+const heroArmor = (params.get('armor')?.split(',').filter(Boolean) ?? []) as ArmorId[];
+const solo = params.get('solo') ?? (hero ? 'hero' : null);
 const cam = params.get('cam') ?? 'game';
 
 const CAMERAS: Record<string, {position: [number, number, number]; fov: number; target: [number, number, number]}> = {
@@ -29,7 +34,7 @@ const view = {
   target: baseView.target.map((v, i) => (i === 1 ? v * zoom : v)) as [number, number, number],
 };
 
-const kinds = solo ? [solo] : ['skeleton', 'goblin', 'brute'];
+const kinds = hero ? [] : solo ? [solo] : ['skeleton', 'goblin', 'brute'];
 const enemies: CrowdEnemy[] = kinds.map((kind, i) => ({
   kind,
   x: solo ? 0 : (i - 1) * 1.6,
@@ -56,6 +61,21 @@ function Driver() {
   return <CrowdRenderer handleRef={crowd} />;
 }
 
+const heroAnim = {current: {leftSwing: 0, rightSwing: 0, wrath: 0, shieldTime: 0, hitFlash: 0}};
+
+function HeroPreview({classId, armor}: {classId: HeroClassId; armor: ArmorId[]}) {
+  return (
+    <HeroModel
+      classId={classId}
+      leftWeapon={classId === 'barbarian' ? 'battle_axe' : 'magic_staff'}
+      rightWeapon={classId === 'barbarian' ? 'sun_mace' : 'flintlock'}
+      ownedArmor={armor}
+      animRef={heroAnim}
+      isMoving={false}
+    />
+  );
+}
+
 function App() {
   return (
     <Canvas shadows dpr={[1, 2]} camera={{position: view.position, fov: view.fov}} gl={{toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05}}>
@@ -76,6 +96,7 @@ function App() {
         </>
       )}
       <Driver />
+      {hero && <HeroPreview classId={hero} armor={heroArmor} />}
       <PostEffects />
       <OrbitControls target={view.target} />
     </Canvas>

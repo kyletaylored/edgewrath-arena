@@ -1,0 +1,17 @@
+Thanks. Now make exactly the edits below and nothing else. This is a precise code update: don't refactor, rename, or "improve" anything beyond what's listed. When you're done, list what you changed.
+
+**1. `crowd.tsx`.** Two one-word edits so `heroRig.tsx` can reuse the crowd's shape baking:
+- Change `function bake(parts: Part[], pivot: Vec3): Geometry {` to `export function bake(parts: Part[], pivot: Vec3): Geometry {`
+- Change `function createMaterials(): Record<MaterialKey, THREE.Material> {` to `export function createMaterials(): Record<MaterialKey, THREE.Material> {`
+
+**2. `Game.tsx`.** Two edits:
+
+a) Directly below the line `import {SurvivorOverlay, SurvivorPickups} from './survivorUi';` add:
+
+```ts
+import {HeroModel} from './heroRig';
+```
+
+b) There are exactly two places that render `<HeroCharacter3D` (the player hero in the `Scene` JSX, and the rival champion inside `EnemyVisual`). In both, change the element name `<HeroCharacter3D` to `<HeroModel`, keeping every prop exactly as it is. `HeroModel` takes the same props and falls back to `HeroCharacter3D` for classes that haven't been rebuilt yet. Leave the existing `HeroCharacter3D` import in place.
+
+That's the full change.

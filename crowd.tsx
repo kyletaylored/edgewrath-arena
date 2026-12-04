@@ -130,7 +130,7 @@ const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 
 /** Merge parts into one indexed geometry with per-vertex colour, relative to `pivot`. */
-function bake(parts: Part[], pivot: Vec3): Geometry {
+export function bake(parts: Part[], pivot: Vec3): Geometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const colors: number[] = [];
@@ -180,7 +180,7 @@ interface BuiltRig {
   meshes: THREE.InstancedMesh[];
 }
 
-function createMaterials(): Record<MaterialKey, THREE.Material> {
+export function createMaterials(): Record<MaterialKey, THREE.Material> {
   const glow = new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false});
   // Push the eyes past the bloom threshold without clipping their hue to white.
   glow.color.setScalar(1.7);

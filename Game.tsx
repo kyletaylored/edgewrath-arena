@@ -52,6 +52,7 @@ import {
   withSurvivorStats,
 } from './survivor';
 import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
+import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
 import {
@@ -285,7 +286,7 @@ const EnemyVisual = React.memo(function EnemyVisual({
       {desc.kind === 'brute' && <GoblinMesh3D brute={true} seed={desc.seed} />}
       {desc.kind === 'rival' && (
         <group scale={[1.18, 1.18, 1.18]}>
-          <HeroCharacter3D
+          <HeroModel
             classId={desc.classId ?? 'barbarian'}
             leftWeapon={desc.leftWeapon ?? 'battle_axe'}
             rightWeapon={desc.rightWeapon ?? 'flintlock'}
@@ -2151,7 +2152,7 @@ function Scene({
           friction={0}
         />
         <group ref={playerGroupRef}>
-          <HeroCharacter3D
+          <HeroModel
             classId={loadout.classId}
             leftWeapon={loadout.leftWeapon}
             rightWeapon={loadout.rightWeapon}
