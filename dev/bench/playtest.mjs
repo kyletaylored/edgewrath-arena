@@ -37,12 +37,12 @@ for (let s = 0; s < Number(SECS); s++) {
       for (const k of ks) await key(k, 'Key' + k.toUpperCase(), k.toUpperCase().charCodeAt(0), 'keyUp');
     }
   } else await sleep(1000);
-  const st = await ev(`(() => { const txt = document.body.innerText; const lv = txt.match(/LV (\\d+)/)?.[1]; const surv = txt.match(/Survive (\\d+:\\d+)/)?.[1]; const foes = txt.match(/Foes: (\\d+)/)?.[1]; const hp = txt.match(/(\\d+)\\/(\\d+)/)?.[0]; const pts = txt.match(/(\\d+) pts/)?.[1]; const card = /Choose an upgrade/.test(txt); const over = /(Defeat|Game Over|Victory|Stage Clear|Complete)/i.exec(txt)?.[0]; return {lv, surv, foes, hp, pts, card, over, fps: Math.round(window.__perf?.fps ?? 0), draws: window.__perf?.draws}; })()`);
+  const st = await ev(`(() => { const txt = document.body.innerText; const lv = txt.match(/LV (\\d+)/)?.[1]; const surv = txt.match(/Survive (\\d+:\\d+)/)?.[1]; const foes = txt.match(/Foes: (\\d+)/)?.[1]; const hp = txt.match(/(\\d+)\\/(\\d+)/)?.[0]; const pts = txt.match(/(\\d+) pts/)?.[1]; const card = /Choose an upgrade/i.test(txt); const over = /(Defeat|Game Over|Victory|Stage Clear|Complete)/i.exec(txt)?.[0]; return {lv, surv, foes, hp, pts, card, over, fps: Math.round(window.__perf?.fps ?? 0), draws: window.__perf?.draws}; })()`);
   log.push({s, ...st});
   if (st.card) {
     cards++;
     if (cards === 1) await shot('pt-card.jpg');
-    const names = await ev(`[...document.querySelectorAll('button')].filter(b => /Common|Rare|Epic/.test(b.textContent)).map(b => b.innerText.replace(/\\n/g,' | '))`);
+    const names = await ev(`[...document.querySelectorAll('button')].filter(b => /Common|Rare|Epic/i.test(b.textContent)).map(b => b.innerText.replace(/\\n/g,' | '))`);
     log[log.length - 1].offer = names;
     await key('1', 'Digit1', 49, 'keyDown'); await key('1', 'Digit1', 49, 'keyUp');
   }
