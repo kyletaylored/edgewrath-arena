@@ -94,7 +94,7 @@ def main() -> None:
     default_ratio = manifest.get("aspect_ratio", "1:1")
     default_size = manifest.get("image_size", "2K")
 
-    client = genai.Client()
+    client = genai.Client(http_options=types.HttpOptions(api_version="v1beta"))
     only_set = set(args.only) if args.only else None
 
     for entry in manifest.get("characters", []):
