@@ -5,8 +5,10 @@
  * bone's parts are baked into one vertex-coloured geometry per material and
  * drawn with an InstancedMesh, so a kind costs the same handful of draw calls
  * whether 3 or 150 of them are on screen. Game.tsx calls `sync()` once per
- * frame after the enemy AI step; the renderer animates walk cycles, hit
- * squash and hit flash from the simulation state alone.
+ * frame after the enemy AI step; the renderer animates walk cycles, attacks,
+ * hit stagger and hit flash from the simulation state alone. Attacks are read
+ * from `attackCd`: a wind-up as it runs out while the enemy stands in reach,
+ * and a strike when it jumps back up (the moment the simulation lands a hit).
  *
  * Also exports SpatialGrid, a uniform-grid neighbour lookup that replaces the
  * all-pairs enemy separation loop.
@@ -40,6 +42,8 @@ export interface CrowdEnemy {
   hitFlash: number;
   speed: number;
   alive: boolean;
+  /** Seconds until the next attack; optional so callers without attacks still type-check. */
+  attackCd?: number;
 }
 
 export interface CrowdHandle {
@@ -52,6 +56,36 @@ const CROWD_CAPACITY = 160;
 const HIT_FLASH_SEC = 0.14;
 /** Length of the pop-and-tip-over played when an enemy dies. */
 const DEATH_SEC = 0.24;
+/** Length of a strike, from wind-up to back at rest. */
+const ATTACK_SEC = 0.42;
+/** Length of the stagger after a hit. */
+const STAGGER_SEC = 0.4;
+
+/**
+ * Per-kind attack poses (weapon-arm pitch in radians; positive lifts the arm
+ * forward and up) and body motion: how far the whole body lunges, how much it
+ * pitches into the blow, and how long before the attack the wind-up starts.
+ */
+interface AttackMotion {
+  windupArm: number;
+  strikeArm: number;
+  /** Off-hand pitch during the strike: shield up for the skeleton, a balancing arm for the others. */
+  offArm: number;
+  lunge: number;
+  lean: number;
+  windupSec: number;
+  /** Extra squash when the blow lands, for heavy hitters. */
+  impact: number;
+}
+
+const ATTACKS: Record<CrowdKind, AttackMotion> = {
+  // Sword drawn back, then a lunging thrust behind the raised shield.
+  skeleton: {windupArm: -0.75, strikeArm: 0.5, offArm: 0.7, lunge: 0.24, lean: -0.2, windupSec: 0.3, impact: 0},
+  // Club cocked over the shoulder, then a quick overhead whack.
+  goblin: {windupArm: 2.2, strikeArm: -0.25, offArm: 0.5, lunge: 0.16, lean: -0.22, windupSec: 0.28, impact: 0.04},
+  // Slow, obvious club raise, then a heavy slam that squashes the brute down.
+  brute: {windupArm: 2.5, strikeArm: -0.45, offArm: 0.6, lunge: 0.1, lean: -0.3, windupSec: 0.55, impact: 0.1},
+};
 
 // ============================================================================
 // Spatial grid
@@ -230,6 +264,16 @@ interface AnimState {
   walk: number;
   /** Seconds since death; 0 while alive. */
   dead: number;
+  prevCd: number;
+  /** Smoothed 0..1 wind-up amount while the attack cooldown runs out. */
+  ready: number;
+  /** Seconds since the current strike started (ATTACK_SEC when idle) and the wind-up amount it started from. */
+  atk: number;
+  atkFrom: number;
+  prevHit: number;
+  /** Seconds since the last hit (STAGGER_SEC when idle) and which way it twisted the body. */
+  stagger: number;
+  staggerSide: number;
 }
 
 const _root = new THREE.Matrix4();
@@ -278,7 +322,20 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           const {rig, bones} = built.rigs[e.kind];
 
           if (!st) {
-            st = {px: e.x, pz: e.z, phase: Math.random() * Math.PI * 2, walk: 0, dead: 0};
+            st = {
+              px: e.x,
+              pz: e.z,
+              phase: Math.random() * Math.PI * 2,
+              walk: 0,
+              dead: 0,
+              prevCd: e.attackCd ?? 0,
+              ready: 0,
+              atk: ATTACK_SEC,
+              atkFrom: 0,
+              prevHit: 0,
+              stagger: STAGGER_SEC,
+              staggerSide: 1,
+            };
             built.states.set(e, st);
           }
           const moved = Math.hypot(e.x - st.px, e.z - st.pz) / safeDt;
@@ -290,15 +347,66 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           const walk = st.walk;
           const swing = Math.sin(st.phase);
           const hit = Math.min(1, Math.max(0, e.hitFlash / HIT_FLASH_SEC));
+          const am = ATTACKS[e.kind];
 
-          // Root: position, facing, walk bob and sway, hit hop and squash, death pop.
+          // Attack: wind up as the cooldown runs out while standing in reach, strike when it resets.
+          const cd = e.attackCd ?? 0;
+          const alive = st.dead === 0;
+          if (alive && cd > st.prevCd + 0.2) {
+            st.atk = 0;
+            st.atkFrom = st.ready;
+          }
+          st.prevCd = cd;
+          const readyTarget = alive && cd > 0 && cd < am.windupSec ? (1 - cd / am.windupSec) * Math.max(0, 1 - walk * 1.6) : 0;
+          st.ready += (readyTarget - st.ready) * Math.min(1, dt * 12);
+          if (st.atk < ATTACK_SEC) st.atk += dt;
+          // Strike timeline: finish any missing wind-up, snap to the strike pose, hold, then recover.
+          const tw = 0.06 * (1 - st.atkFrom);
+          const ta = st.atk;
+          let windup = st.ready;
+          let strike = 0;
+          let recover = 0;
+          if (ta < ATTACK_SEC) {
+            windup = ta < tw ? lerp(st.atkFrom, 1, easeOut(ta / tw)) : 1;
+            strike = ta < tw ? 0 : easeIn((ta - tw) / 0.08);
+            recover = ta < tw + 0.15 ? 0 : easeInOut((ta - tw - 0.15) / (ATTACK_SEC - tw - 0.15));
+          }
+          // How far into the blow the body is: rises with the strike, falls with the recovery.
+          const blow = strike * (1 - recover);
+          const landed = ta < ATTACK_SEC && ta > tw + 0.06 ? 1 - recover : 0;
+
+          // Stagger: a snap back and twist on each hit, settling with a small wobble.
+          if (alive && e.hitFlash > st.prevHit + 0.01) {
+            st.stagger = 0;
+            st.staggerSide = Math.random() < 0.5 ? -1 : 1;
+          }
+          st.prevHit = e.hitFlash;
+          if (st.stagger < STAGGER_SEC) st.stagger += dt;
+          const sg = st.stagger;
+          const stag = sg >= STAGGER_SEC ? 0 : sg < 0.06 ? easeOut(sg / 0.06) : Math.exp(-(sg - 0.06) * 9) * Math.cos((sg - 0.06) * 14);
+          // An attack in progress wins over the stagger for the arms, so a hit doesn't cancel the swing visually.
+          const armStag = stag * (1 - blow);
+
+          // Root: position, facing, walk bob, lean and sway, lunge, stagger, hit hop and squash, death pop.
           const d = Math.min(1, st.dead / DEATH_SEC);
           const pop = d === 0 ? 1 : d < 0.3 ? 1 + 0.25 * (d / 0.3) : 1.25 * (1 - (d - 0.3) / 0.7);
           const s = rig.scale * pop;
+          // Positive forward moves along the facing (-Z in model space); the stagger knocks back.
+          const fwd = (am.lunge * blow - 0.12 * stag) * rig.scale;
+          const fx = -Math.sin(e.rotY) * fwd;
+          const fz = -Math.cos(e.rotY) * fwd;
+          const squash = 0.12 * hit + am.impact * landed;
           _root.compose(
-            _v.set(e.x, Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35, e.z),
-            _q.setFromEuler(_e.set(-d * 1.1, e.rotY, swing * 0.05 * walk, 'YXZ')),
-            _s.set(s * (1 + 0.08 * hit), s * (1 - 0.12 * hit), s * (1 + 0.08 * hit)),
+            _v.set(e.x + fx, Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35, e.z + fz),
+            _q.setFromEuler(
+              _e.set(
+                -d * 1.1 - 0.07 * walk + am.lean * blow + 0.12 * windup * (1 - strike) + 0.32 * stag,
+                e.rotY + 0.25 * st.staggerSide * stag - 0.15 * windup * (1 - strike) + 0.12 * blow,
+                swing * 0.05 * walk + 0.12 * st.staggerSide * stag,
+                'YXZ',
+              ),
+            ),
+            _s.set(s * (1 + squash * 0.66), s * (1 - squash), s * (1 + squash * 0.66)),
           );
           _flash.setScalar(1 + 2.2 * hit);
 
@@ -306,11 +414,20 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
             let m = _root;
             if (b.name !== 'root') {
               let rx = 0;
-              if (b.name === 'leftLeg') rx = swing * rig.legSwing * walk;
-              else if (b.name === 'rightLeg') rx = -swing * rig.legSwing * walk;
-              else if (b.name === 'leftArm') rx = -swing * rig.armSwing * walk * 0.6;
-              else rx = -0.35 + swing * rig.armSwing * (0.4 + 0.6 * walk);
-              _local.compose(b.pivot, _q.setFromEuler(_e.set(rx, 0, 0)), _one);
+              let rz = 0;
+              if (b.name === 'leftLeg') rx = swing * rig.legSwing * walk + 0.35 * blow - 0.2 * stag;
+              else if (b.name === 'rightLeg') rx = -swing * rig.legSwing * walk - 0.25 * blow + 0.15 * stag;
+              else if (b.name === 'leftArm') {
+                const base = -swing * rig.armSwing * walk * 0.6;
+                rx = lerp(base, am.offArm, Math.max(windup * (1 - recover), blow)) - 0.6 * armStag;
+                rz = -0.45 * armStag;
+              } else {
+                const base = -0.35 + swing * rig.armSwing * (0.4 + 0.6 * walk);
+                const posed = lerp(lerp(base, am.windupArm, windup), am.strikeArm, strike);
+                rx = lerp(posed, base, recover) - 0.6 * armStag;
+                rz = 0.45 * armStag;
+              }
+              _local.compose(b.pivot, _q.setFromEuler(_e.set(rx, 0, rz)), _one);
               m = _world.multiplyMatrices(_root, _local);
             }
             for (const mesh of b.meshes) {
@@ -337,4 +454,19 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
   );
 
   return <primitive object={built.group} />;
+}
+
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
+function easeIn(u: number) {
+  u = clamp01(u);
+  return u * u * u;
+}
+function easeOut(u: number) {
+  u = 1 - clamp01(u);
+  return 1 - u * u * u;
+}
+function easeInOut(u: number) {
+  u = clamp01(u);
+  return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 }
