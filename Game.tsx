@@ -1286,6 +1286,7 @@ function Scene({
       );
       sim.hp = Math.max(0, sim.hp - dmg);
       sim.invulnTimer = 0.42;
+      heroAnimRef.current.hitFlash = 1;
       // Getting hit makes the Barbarian MADDER!
       sim.wrath = Math.min(
         1,
@@ -1366,6 +1367,7 @@ function Scene({
     heroAnimRef.current.leftSwing = Math.max(0, heroAnimRef.current.leftSwing - dt * 4.2);
     heroAnimRef.current.rightSwing = Math.max(0, heroAnimRef.current.rightSwing - dt * 4.2);
     heroAnimRef.current.shieldTime = Math.max(0, heroAnimRef.current.shieldTime - dt);
+    heroAnimRef.current.hitFlash = Math.max(0, heroAnimRef.current.hitFlash - dt * 3);
     if (sim.bannerTimer > 0) {
       sim.bannerTimer -= dt;
       if (sim.bannerTimer <= 0) sim.bannerText = null;
