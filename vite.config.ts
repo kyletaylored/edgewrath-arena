@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
 export default defineConfig({
   root: 'dev',
   plugins: [react(), tailwindcss()],
-  server: {port: 5199, host: true},
+  // PORT lets several worktrees run dev servers side by side.
+  server: {port: Number((globalThis as {process?: {env: Record<string, string | undefined>}}).process?.env.PORT ?? 5199), host: true},
   build: {outDir: '../dist', emptyOutDir: true},
 });
