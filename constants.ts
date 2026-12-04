@@ -230,12 +230,12 @@ export const CONFIG = {
     step: 1,
   },
   arenaRadius: {
-    value: 17.5,
+    value: 24,
     type: 'number',
     label: 'Arena Radius',
     group: 'Physics',
     min: 12,
-    max: 26,
+    max: 30,
     step: 0.5,
   },
 
@@ -795,6 +795,8 @@ export const UPGRADE_LIST: readonly UpgradeDef[] = [
 // ============================================================================
 // 10 Escalating Arena Stages (Horde Team-Ups, 1v1 Duels, Giant Dragon Boss)
 // ============================================================================
+// Every stage is a horde fight. The last wave is the finale: it enters near the end of the survivor
+// timer or after enough kills (survivor.ts), and on duel and boss stages it brings the rival or dragon.
 
 export const ARENA_STAGES: readonly StageDef[] = [
   {
@@ -812,21 +814,23 @@ export const ARENA_STAGES: readonly StageDef[] = [
   {
     level: 2,
     name: '1v1 Duel: Sir Grog',
-    subtitle: 'One-on-One Arena Clash vs Rival Barbarian',
+    subtitle: 'Hold off the horde until Rival Barbarian Sir Grog charges in',
     mode: 'duel',
     hasAlly: false,
     rewardGold: 28,
     waves: [
+      // Duel stages open on the horde alone, since there is no ally to share the pressure.
+      {skeletons: 0, goblins: 0, brutes: 0},
       {
-        skeletons: 0,
-        goblins: 0,
+        skeletons: 2,
+        goblins: 2,
         brutes: 0,
         rival: {
           name: 'Sir Grog the Grumpy',
           classId: 'barbarian',
           leftWeapon: 'battle_axe',
           rightWeapon: 'sun_mace',
-          hp: 310,
+          hp: 1150,
         },
       },
     ],
@@ -846,21 +850,23 @@ export const ARENA_STAGES: readonly StageDef[] = [
   {
     level: 4,
     name: '1v1 Duel: Lute-Lord Pip',
-    subtitle: 'One-on-One Showdown vs Rival Bard Gunslinger',
+    subtitle: 'Hold off the horde until Rival Bard Gunslinger Pip struts in',
     mode: 'duel',
     hasAlly: false,
     rewardGold: 36,
     waves: [
+      // Duel stages open on the horde alone, since there is no ally to share the pressure.
+      {skeletons: 0, goblins: 0, brutes: 0},
       {
-        skeletons: 0,
-        goblins: 0,
-        brutes: 0,
+        skeletons: 2,
+        goblins: 2,
+        brutes: 1,
         rival: {
           name: 'Lute-Lord Pip',
           classId: 'bard',
           leftWeapon: 'battle_lute',
           rightWeapon: 'flintlock',
-          hp: 390,
+          hp: 1250,
         },
       },
     ],
@@ -881,21 +887,23 @@ export const ARENA_STAGES: readonly StageDef[] = [
   {
     level: 6,
     name: '1v1 Duel: Dame Aurelia',
-    subtitle: 'One-on-One Duel vs Armored Rival Paladin',
+    subtitle: 'Hold off the horde until Armored Rival Paladin Aurelia marches in',
     mode: 'duel',
     hasAlly: false,
     rewardGold: 46,
     waves: [
+      // Duel stages open on the horde alone, since there is no ally to share the pressure.
+      {skeletons: 0, goblins: 0, brutes: 0},
       {
-        skeletons: 0,
-        goblins: 0,
-        brutes: 0,
+        skeletons: 2,
+        goblins: 2,
+        brutes: 1,
         rival: {
           name: 'Dame Aurelia the Gleaming',
           classId: 'paladin',
           leftWeapon: 'sun_mace',
           rightWeapon: 'magic_staff',
-          hp: 480,
+          hp: 1350,
         },
       },
     ],
@@ -916,21 +924,23 @@ export const ARENA_STAGES: readonly StageDef[] = [
   {
     level: 8,
     name: '1v1 Duel: Arch-Vex',
-    subtitle: 'One-on-One Showdown vs Staff-and-Pistol Wizard',
+    subtitle: 'Hold off the horde until Staff-and-Pistol Wizard Arch-Vex blinks in',
     mode: 'duel',
     hasAlly: false,
     rewardGold: 58,
     waves: [
+      // Duel stages open on the horde alone, since there is no ally to share the pressure.
+      {skeletons: 0, goblins: 0, brutes: 0},
       {
-        skeletons: 0,
-        goblins: 0,
-        brutes: 0,
+        skeletons: 2,
+        goblins: 3,
+        brutes: 1,
         rival: {
           name: 'Arch-Vex the Gun-Mage',
           classId: 'wizard',
           leftWeapon: 'magic_staff',
           rightWeapon: 'flintlock',
-          hp: 560,
+          hp: 1500,
         },
       },
     ],
@@ -943,7 +953,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
     hasAlly: true,
     rewardGold: 66,
     waves: [
-      {skeletons: 4, goblins: 5, brutes: 2},
+      {skeletons: 3, goblins: 3, brutes: 1},
       {
         skeletons: 2,
         goblins: 3,
@@ -953,7 +963,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
           classId: 'rogue',
           leftWeapon: 'twin_dagger',
           rightWeapon: 'flintlock',
-          hp: 460,
+          hp: 1450,
         },
       },
     ],
@@ -966,13 +976,14 @@ export const ARENA_STAGES: readonly StageDef[] = [
     hasAlly: true,
     rewardGold: 85,
     waves: [
+      {skeletons: 2, goblins: 2, brutes: 0},
       {
         skeletons: 2,
         goblins: 3,
         brutes: 1,
         boss: {
           name: 'Ignis Rex, Giant Dragon',
-          hp: 960,
+          hp: 3000,
         },
       },
     ],
