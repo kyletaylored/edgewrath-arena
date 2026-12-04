@@ -20,7 +20,14 @@ const CAMERAS: Record<string, {position: [number, number, number]; fov: number; 
   game: {position: [0.6, 4.2, 4.4], fov: 34, target: [0, 1, 0]},
   front: {position: [-1.6, 1.6, -3.6], fov: 30, target: [0, 1.05, 0]},
 };
-const view = CAMERAS[cam] ?? CAMERAS.game;
+const baseView = CAMERAS[cam] ?? CAMERAS.game;
+// Bigger rigs need the camera further back.
+const zoom = solo === 'brute' ? 1.55 : 1;
+const view = {
+  ...baseView,
+  position: baseView.position.map((v, i) => (i === 1 ? v : v * zoom)) as [number, number, number],
+  target: baseView.target.map((v, i) => (i === 1 ? v * zoom : v)) as [number, number, number],
+};
 
 const kinds = solo ? [solo] : ['skeleton', 'goblin', 'brute'];
 const enemies: CrowdEnemy[] = kinds.map((kind, i) => ({
