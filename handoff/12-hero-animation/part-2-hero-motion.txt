@@ -6,8 +6,9 @@ This is part 2 of 3 of a hero animation update. It only adds a new file that not
 
 ```ts
 /**
- * Procedural hero motion: attack wind-up, strike and follow-through, and the
- * per-hero state the renderer in heroRig.tsx keeps between frames.
+ * Procedural hero motion: arm move timing and poses (wind-up, swing and
+ * follow-through), and the per-hero state the renderer in heroRig.tsx keeps
+ * between frames.
  */
 
 import {WEAPONS} from './constants';
@@ -27,25 +28,25 @@ export interface Pose {
 }
 
 /**
- * An attack is wind-up, strike and follow-through poses with the time each is
- * reached, then a recovery back to the base pose. The simulation fires the hit
- * when the swing starts, so the wind-up is a short snap rather than a long
- * telegraph. Poses are for the right arm; yaw and roll mirror for the left.
+ * An arm move is three key poses (wind-up, swing, follow-through) with the
+ * time each is reached, then an ease back to the base pose. The game logic
+ * resolves the move as soon as it starts, so the wind-up is short. Poses are
+ * for the right arm; yaw and roll mirror for the left.
  */
 interface AttackStyle {
   windup: Pose;
   strike: Pose;
   follow: Pose;
-  /** Seconds at which the wind-up, strike and follow-through poses are reached. */
+  /** Seconds at which the three key poses are reached. */
   times: [number, number, number];
-  /** Strike easing: melee accelerates into the hit, ranged kicks out fast. */
+  /** Easing for the middle pose: close-range moves speed up, long-range moves start fast. */
   strikeEase: (u: number) => number;
 }
 
 /** Seconds after the swing starts when the arm is back at rest. */
 export const ATTACK_END = 0.48;
 
-/** Overhead chop: arm cocked behind the head, torso twisted back, then a whip down and across. */
+/** Close-range move: arm raised overhead, torso turned back, then a fast sweep down and across. */
 const MELEE: AttackStyle = {
   windup: {sx: 2.75, sz: 0.65, el: 1.9, yaw: -0.38, pitch: 0.12, dip: 0},
   strike: {sx: 0.8, sz: -0.12, el: 0.12, yaw: 0.36, pitch: -0.24, dip: 0.05},
@@ -54,7 +55,7 @@ const MELEE: AttackStyle = {
   strikeEase: easeIn,
 };
 
-/** Aim, recoil kick, settle: for weapons that fire projectiles. */
+/** Long-range move: point, small bounce back, settle. */
 const RANGED: AttackStyle = {
   windup: {sx: 1.5, sz: -0.05, el: 0.1, yaw: 0.25, pitch: -0.05, dip: 0},
   strike: {sx: 1.95, sz: 0, el: 0.38, yaw: 0.12, pitch: 0.1, dip: 0},
@@ -107,7 +108,7 @@ function mirror(p: Pose, side: number): Pose {
 
 interface ArmMotion {
   prevSwing: number;
-  /** Seconds since this arm's current attack started. */
+  /** Seconds since this arm's current move started. */
   time: number;
 }
 
