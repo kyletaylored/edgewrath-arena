@@ -8,37 +8,59 @@
     {
       "id": "style_frame",
       "name": "Style frame (generate first; the others use it as a reference)",
-      "prompt": "Key art establishing the look of the game: four chunky cartoon party characters (a pointy-eared elf in a green sweater, a round snowman with a carrot nose and a knit scarf, a small reindeer with stubby antlers, a gingerbread kid with icing buttons) mid-celebration in a snowy village square arena ringed by low snow walls, gift boxes and glowing string lights, a big decorated tree in the background, one character comically tumbling in the snow with bonk stars. Three-quarter view from slightly above, clean composition, wide shot"
+      "prompt": "Key art establishing the look of the game: four chunky cartoon party characters (a pointy-eared elf in a green sweater, a round snowman with a carrot nose and a knit scarf, a small reindeer with stubby antlers, a gingerbread kid with icing buttons) mid-celebration in a snowy village square arena ringed by low snow walls, gift boxes and glowing string lights, a big decorated tree in the background, one character comically tumbling in the snow with bonk stars. Three-quarter view from slightly above, clean composition, wide shot",
+      "status": "completed",
+      "output_path": "handoff/holiday-art/style_frame.png"
     },
     {
       "id": "character_lineup",
       "name": "Playable character lineup",
-      "ref_images": ["handoff/holiday-art/style_frame.png"],
-      "prompt": "Character model sheet matching the reference image's style: the four playable characters (elf, snowman, reindeer, gingerbread kid) standing side by side in a neutral A-pose, front view, each with one unmistakable silhouette feature and one dominant color, limbs as separate clearly attached pieces (no capes, long scarves or hair that would need cloth physics), plain light gray background, a small color swatch strip under each character"
+      "prompt": "Clean character model sheet on a plain flat light gray studio background with nothing else in the scene (no snow, buildings, tree, props or ground clutter). Four chunky vinyl-toy party characters standing side by side in a neutral A-pose, front view, all about the same height: (1) an elf with a tall green pointed hat with a red zigzag brim, pointy ears, blond hair, a plain solid green and red sweater, red and white striped legs, green boots; (2) a round two-ball snowman with coal eyes, a carrot nose, a blue scarf, a brown knit hat and red mittens; (3) a small chubby blue reindeer with stubby brown antlers, a blue round nose, a cream belly and a red scarf; (4) a gingerbread kid with white icing trim, a red icing smile and three candy buttons. Limbs as separate, clearly attached chunky pieces, no capes or long dangling cloth. A small row of flat color swatches under each character",
+      "status": "completed",
+      "output_path": "handoff/holiday-art/character_lineup.png"
     },
     {
       "id": "gameplay_snowball_fight",
       "name": "Gameplay mock: snowball fight",
-      "ref_images": ["handoff/holiday-art/style_frame.png", "handoff/holiday-art/character_lineup.png"],
-      "prompt": "In-game screenshot matching the reference images: top-down camera at about 45 degrees from about 18 meters away, a snowy arena with snow-fort walls, the four characters throwing snowballs, one character knocked over as a floppy ragdoll with arms and legs flailing, a burst of snow puffs and bonk stars at the impact, snowball trails. Leave clean empty margins at the top corners for a score display. Characters small but readable"
+      "ref_images": [
+        "handoff/holiday-art/style_frame.png",
+        "handoff/holiday-art/character_lineup.png"
+      ],
+      "prompt": "In-game screenshot matching the reference images: top-down camera at about 45 degrees from about 18 meters away, a snowy arena with snow-fort walls, the four characters throwing snowballs, one character knocked over as a floppy ragdoll with arms and legs flailing, a burst of snow puffs and bonk stars at the impact, snowball trails. Leave clean empty margins at the top corners for a score display. Characters small but readable",
+      "status": "completed",
+      "output_path": "handoff/holiday-art/gameplay_snowball_fight.png"
     },
     {
       "id": "gameplay_sled_race",
       "name": "Gameplay mock: sled race pile-up",
-      "ref_images": ["handoff/holiday-art/style_frame.png", "handoff/holiday-art/character_lineup.png"],
-      "prompt": "In-game screenshot matching the reference images: camera behind and above the racers, a winding downhill sled track with candy-striped poles and snowbanks, two characters racing on wooden sleds, two others mid-crash, tumbling ragdoll-style through the air with sleds flipping, snow spray and swirl lines. Bright, readable, comedic"
+      "ref_images": [
+        "handoff/holiday-art/style_frame.png",
+        "handoff/holiday-art/character_lineup.png"
+      ],
+      "prompt": "In-game screenshot matching the reference images: camera behind and above the racers, a winding downhill sled track with candy-striped poles and snowbanks, two characters racing on wooden sleds, two others mid-crash, tumbling ragdoll-style through the air with sleds flipping, snow spray and swirl lines. Bright, readable, comedic",
+      "status": "completed",
+      "output_path": "handoff/holiday-art/gameplay_sled_race.png"
     },
     {
       "id": "gameplay_present_stack",
       "name": "Gameplay mock: wobbly present stacking",
-      "ref_images": ["handoff/holiday-art/style_frame.png", "handoff/holiday-art/character_lineup.png"],
-      "prompt": "In-game screenshot matching the reference images: side-on camera, two characters on a snowy stage racing to stack a tall wobbly tower of colorful gift boxes, one tower toppling with boxes bouncing everywhere, the character beside it slipping backward with arms flailing. Chunky boxes with simple ribbon bows, no printed patterns"
+      "ref_images": [
+        "handoff/holiday-art/style_frame.png",
+        "handoff/holiday-art/character_lineup.png"
+      ],
+      "prompt": "In-game screenshot matching the reference images: side-on camera, two characters on a snowy stage racing to stack a tall wobbly tower of colorful gift boxes, one tower toppling with boxes bouncing everywhere, the character beside it slipping backward with arms flailing. Chunky boxes with simple ribbon bows, no printed patterns",
+      "status": "completed",
+      "output_path": "handoff/holiday-art/gameplay_present_stack.png"
     },
     {
       "id": "ui_minigame_select",
       "name": "UI mock: minigame select screen",
-      "ref_images": ["handoff/holiday-art/style_frame.png"],
-      "prompt": "Game menu screen design matching the reference image's style: a minigame select screen with four large rounded cards in a row, each showing a small illustration (snowball, sled, gift box, cookie), soft frosted-glass panels with candy-cane-striped borders, a big glossy play button, player avatar bubbles along the bottom. Use blank rounded bars where labels would go instead of any letters or words. Clean, polished, mobile-friendly layout"
+      "ref_images": [
+        "handoff/holiday-art/style_frame.png"
+      ],
+      "prompt": "Game menu screen design matching the reference image's style: a minigame select screen with four large rounded cards in a row, each showing a small illustration (snowball, sled, gift box, cookie), soft frosted-glass panels with candy-cane-striped borders, a big glossy play button, player avatar bubbles along the bottom. Use blank rounded bars where labels would go instead of any letters or words. Clean, polished, mobile-friendly layout",
+      "status": "completed",
+      "output_path": "handoff/holiday-art/ui_minigame_select.png"
     }
   ]
 }
