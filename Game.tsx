@@ -52,6 +52,7 @@ import {
   withSurvivorStats,
 } from './survivor';
 import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
+import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
 import {
   type HeroClassId,
@@ -72,6 +73,7 @@ const _sunFocus = new THREE.Vector3();
 const _sunForward = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
 const _tmpColor = new THREE.Color();
+const _sparkTarget = new THREE.Vector3();
 /** Neighbour lookup for enemy separation, rebuilt every frame. */
 const _enemyGrid = new SpatialGrid(2.5);
 
@@ -867,6 +869,7 @@ function Scene({
         gameAudio.playCoinPickup();
         spawnParticles(e.x, 1.3, e.z, '#fbbf24', 16, 6.5, 0.24);
         onSurvivorKill(e);
+        feelOnKill(e.kind);
         if (e.kind === 'dragon' || e.kind === 'rival') {
           sim.shakeTime = 0.4;
           sim.shakeAmp = 0.55;
@@ -1086,7 +1089,8 @@ function Scene({
         sim.wrath = Math.min(1, sim.wrath + 0.45);
         heroAnimRef.current.wrath = sim.wrath;
         spawnRing(px, pz, 6.8, '#ef4444', 0.5, false);
-        spawnParticles(px, 0.6, pz, '#ef4444', 22, 8, 0.25);
+        spawnParticles(px, 0.6, pz, '#fb923c', 22, 8, 0.25);
+        hitStop(0.07);
         for (const e of sim.enemies) {
           if (!e.alive) continue;
           const dx = e.x - px;
@@ -1290,7 +1294,8 @@ function Scene({
       sim.shakeTime = 0.18;
       sim.shakeAmp = 0.28;
       gameAudio.playGeneralDamage();
-      spawnParticles(sim.playerPos.x, 1.3, sim.playerPos.z, '#ef4444', 9, 5, 0.18);
+      spawnParticles(sim.playerPos.x, 1.3, sim.playerPos.z, '#fde68a', 9, 5, 0.18);
+      feelOnPlayerHit();
 
       if (sim.hp <= 0) {
         sim.stageDone = true;
@@ -1335,7 +1340,7 @@ function Scene({
     }
 
     const sim = simRef.current;
-    const dt = Math.min(delta, 0.08);
+    const dt = feelTimeScale(Math.min(delta, 0.08));
 
     // Idle scenic orbit on START / Armory / Victory / Game Over
     if (gameState.status !== 'PLAYING' || isPaused) {
@@ -1992,8 +1997,10 @@ function Scene({
         if (p.active) {
           const s = p.size * (p.life / p.maxLife);
           _dummyObj.position.set(p.x, p.y, p.z);
-          _dummyObj.scale.set(s, s, s);
-          _dummyObj.rotation.set(p.life * 6, p.life * 4, 0);
+          // Stretch each particle along its velocity so impacts read as sparks.
+          _dummyObj.scale.set(s * 0.5, s * 0.5, s * 2.2);
+          _sparkTarget.set(p.x + p.vx, p.y + p.vy, p.z + p.vz);
+          _dummyObj.lookAt(_sparkTarget);
           _dummyObj.updateMatrix();
           partMesh.setMatrixAt(i, _dummyObj.matrix);
           _tmpColor.set(p.color);
@@ -2085,13 +2092,14 @@ function Scene({
       shakeX = (Math.random() - 0.5) * sim.shakeAmp;
       shakeY = (Math.random() - 0.5) * sim.shakeAmp;
     }
+    const lead = cameraLead(sim.velX, sim.velZ, dt);
     _camDesired.set(
-      sim.playerPos.x * 0.72 + getConfig('cameraX') + shakeX,
+      sim.playerPos.x * 0.72 + lead.x + getConfig('cameraX') + shakeX,
       getConfig('cameraY') * portraitPullback * bossZoom + shakeY,
-      sim.playerPos.z * 0.72 + getConfig('cameraZ') * portraitPullback * bossZoom,
+      sim.playerPos.z * 0.72 + lead.z + getConfig('cameraZ') * portraitPullback * bossZoom,
     );
     camera.position.lerp(_camDesired, Math.min(1, 5.5 * dt));
-    _camLookAt.set(sim.playerPos.x * 0.65, 1.2, sim.playerPos.z * 0.65 - 1.2);
+    _camLookAt.set(sim.playerPos.x * 0.65 + lead.x, 1.2, sim.playerPos.z * 0.65 + lead.z - 1.2);
     camera.lookAt(_camLookAt);
 
     // -----------------------------------------------------------------------
@@ -2224,7 +2232,8 @@ function Scene({
         args={[undefined, undefined, MAX_PARTICLES]}
         frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial color="#ffffff" />
+        {/* Over-bright and untoned so sparks glow under bloom. */}
+        <meshBasicMaterial color={[1.7, 1.7, 1.7]} toneMapped={false} />
       </instancedMesh>
 
       {/* Pre-Allocated Shockwave & Hazard Telegraph Ground Rings */}
@@ -2486,6 +2495,7 @@ export function Game({
       ) : (
         <WebGlUnavailableFallback />
       )}
+      <FeelOverlay />
       <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused} />
     </div>
   );

@@ -1,0 +1,1 @@
+The file `constants.ts` starts with a stray first line that just says `constants.ts`, above the first `import {` line. Please delete only that one line so the file starts with `import {`. Don't change anything else in the file or any other file.

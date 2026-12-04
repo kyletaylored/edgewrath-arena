@@ -50,6 +50,8 @@ export interface CrowdHandle {
 const CROWD_CAPACITY = 160;
 /** Matches the hitFlash duration Game.tsx sets on a hit. */
 const HIT_FLASH_SEC = 0.14;
+/** Length of the pop-and-tip-over played when an enemy dies. */
+const DEATH_SEC = 0.24;
 
 // ============================================================================
 // Spatial grid
@@ -225,6 +227,8 @@ interface AnimState {
   pz: number;
   phase: number;
   walk: number;
+  /** Seconds since death; 0 while alive. */
+  dead: number;
 }
 
 const _root = new THREE.Matrix4();
@@ -260,15 +264,20 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
         const counts: Record<CrowdKind, number> = {skeleton: 0, goblin: 0, brute: 0};
         const safeDt = Math.max(dt, 1e-4);
         for (const e of enemies) {
-          if (!e.alive || !isCrowdKind(e.kind)) continue;
+          if (!isCrowdKind(e.kind)) continue;
+          let st = built.states.get(e);
+          if (!e.alive) {
+            // Play a short death pop, then stop drawing the enemy.
+            if (!st || st.dead >= DEATH_SEC) continue;
+            st.dead += dt;
+          }
           const idx = counts[e.kind];
           if (idx >= CROWD_CAPACITY) continue;
           counts[e.kind] = idx + 1;
           const {rig, bones} = built.rigs[e.kind];
 
-          let st = built.states.get(e);
           if (!st) {
-            st = {px: e.x, pz: e.z, phase: Math.random() * Math.PI * 2, walk: 0};
+            st = {px: e.x, pz: e.z, phase: Math.random() * Math.PI * 2, walk: 0, dead: 0};
             built.states.set(e, st);
           }
           const moved = Math.hypot(e.x - st.px, e.z - st.pz) / safeDt;
@@ -281,11 +290,13 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           const swing = Math.sin(st.phase);
           const hit = Math.min(1, Math.max(0, e.hitFlash / HIT_FLASH_SEC));
 
-          // Root: position, facing, walk bob and sway, hit hop and squash.
-          const s = rig.scale;
+          // Root: position, facing, walk bob and sway, hit hop and squash, death pop.
+          const d = Math.min(1, st.dead / DEATH_SEC);
+          const pop = d === 0 ? 1 : d < 0.3 ? 1 + 0.25 * (d / 0.3) : 1.25 * (1 - (d - 0.3) / 0.7);
+          const s = rig.scale * pop;
           _root.compose(
-            _v.set(e.x, Math.abs(swing) * rig.bob * walk + 0.14 * hit, e.z),
-            _q.setFromEuler(_e.set(0, e.rotY, swing * 0.05 * walk)),
+            _v.set(e.x, Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35, e.z),
+            _q.setFromEuler(_e.set(-d * 1.1, e.rotY, swing * 0.05 * walk, 'YXZ')),
             _s.set(s * (1 + 0.08 * hit), s * (1 - 0.12 * hit), s * (1 + 0.08 * hit)),
           );
           _flash.setScalar(1 + 2.2 * hit);
