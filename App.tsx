@@ -1,14 +1,29 @@
 // tslint:disable
 /* eslint-disable */
 import {
-    Info,
+    Check,
+    Coins,
+    Crown,
+    Footprints,
+    LogOut,
     Pause,
     Play,
+    Repeat,
     RotateCw,
+    ScrollText,
     Settings,
+    ShieldOff,
+    Shirt,
+    Sparkles,
+    Star,
+    Sword,
+    Swords,
     Trophy,
+    User,
+    Users,
     Volume2,
     VolumeX,
+    Wand,
     Zap,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,6 +33,23 @@ import {
     useTouchMode,
     useTouchReset,
 } from './components/TouchControls';
+import {
+    ArenaCrest,
+    BannerHeader,
+    FantasyButton,
+    FantasyPanel,
+    Medallion,
+    OrnateDivider,
+    useFantasyStyles,
+} from './components/FantasyUi';
+import {
+    ARMOR_ICONS,
+    CLASS_ICONS,
+    FallbackIcon,
+    MOVE_ICONS,
+    WEAPON_ICONS,
+} from './components/fantasyIcons';
+import { LoadingScreen } from './components/LoadingScreen';
 import {
     ARENA_STAGES,
     ARMOR_LIST,
@@ -177,6 +209,8 @@ export default function App() {
     `;
         document.head.appendChild(style);
     }, []);
+
+    useFantasyStyles();
 
     // --- PLAYGROUND SDK INTEGRATION ---
     const { sdk, isReady, onGameEventRef } = usePlayground();
@@ -652,17 +686,18 @@ export default function App() {
                     </div>
 
                     {/* Exclusively Reserved Top-Right Menu Trigger */}
-                    <button
-                        type="button"
+                    <FantasyButton
+                        variant="gold"
+                        size="sm"
                         onClick={() => {
                             gameAudio.playCrispClick();
                             setIsGameMenuOpen(true);
                         }}
                         data-testid="menu-button"
-                        className="shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs flex items-center gap-1 shadow transition-colors">
+                        className="shrink-0 !min-h-[34px] !py-1 !px-2.5 !gap-1 !text-[11px]">
                         <Pause size={13} />
                         Menu
-                    </button>
+                    </FantasyButton>
                 </header>
             )}
 
@@ -753,129 +788,151 @@ export default function App() {
             {/* =================================================================== */}
             {gameState.status === 'START' && !autoStartPending && (
                 <MenuOverlay tone="neutral" zIndex={40}>
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-stone-950 border-2 border-amber-500/75 rounded-2xl p-4 [@media(max-height:450px)]:p-3 gap-2.5 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
-                        <h1
-                            className="text-2xl sm:text-3xl [@media(max-height:450px)]:text-xl font-black text-amber-400 text-center leading-tight tracking-wide"
-                            style={{ fontFamily: THEME.fontDisplay }}>
-                            {getConfig('title')}
-                        </h1>
-                        <p className="text-xs text-amber-100/85 text-center line-clamp-2 [@media(max-height:450px)]:hidden">
-                            Conquer 10 escalating rounds with 6 hero classes, dual-wield
-                            staves &amp; pistols, earn gold for silly gear, and climb the
-                            leaderboard!
-                        </p>
-
-                        {/* Primary CTA Placed Above Secondary Panels so 800x360 Never Clips It */}
-                        <button
-                            type="button"
-                            onClick={initGame}
-                            autoFocus
-                            data-testid="start-button"
-                            className="w-full min-h-[48px] px-4 py-2.5 [@media(max-height:450px)]:py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 shadow-lg transition-colors">
-                            <Play size={20} />
-                            START 10-ROUND CAMPAIGN
-                        </button>
-
-                        <div className="w-full grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setIsLeaderboardOpen(true);
-                                }}
-                                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-amber-400/50 text-amber-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors">
-                                <Trophy size={15} />
-                                Standings{playerRank ? ` (#${playerRank})` : ''}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setIsHowToPlayOpen(true);
-                                }}
-                                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors">
-                                <Info size={15} />
-                                How to Play
-                            </button>
-                        </div>
-
-                        {/* Saved Hero Username for Leaderboard Tracking */}
-                        <div className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-stone-900 border border-stone-700 [@media(max-height:450px)]:hidden">
-                            <label
-                                htmlFor="hero-username-input"
-                                className="text-[11px] font-bold text-amber-300 shrink-0">
-                                Hero Name:
-                            </label>
-                            <input
-                                id="hero-username-input"
-                                type="text"
-                                maxLength={18}
-                                value={username}
-                                onChange={(e) => saveUsername(e.target.value)}
-                                placeholder="ArenaHero"
-                                className="flex-1 min-w-0 bg-stone-950 border border-stone-600 focus:border-amber-400 rounded-lg px-2 py-1 text-xs font-bold text-white outline-none"
-                            />
-                        </div>
-
-                        {/* 6 Playable Hero Classes Selector */}
-                        <div className="w-full">
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 mb-1">
-                                Choose Your Class (6 Classes)
+                    <FantasyPanel className="ew-rise">
+                        <div className="w-full flex flex-col items-center gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                            <div className="flex flex-col items-center gap-1 pt-1 [@media(max-height:450px)]:pt-0">
+                                <span className="[@media(max-height:450px)]:hidden">
+                                    <ArenaCrest size={62} />
+                                </span>
+                                <h1 className="ew-title text-[1.75rem] sm:text-4xl [@media(max-height:450px)]:text-2xl text-center">
+                                    {getConfig('title')}
+                                </h1>
                             </div>
-                            <div className="grid grid-cols-3 gap-1.5">
-                                {HERO_CLASS_LIST.map((cls) => {
-                                    const selected = loadout.classId === cls.id;
+                            <div className="w-full [@media(max-height:450px)]:hidden">
+                                <OrnateDivider label="Ten-Round Campaign" />
+                            </div>
+                            <p className="text-xs text-amber-100/85 text-center leading-snug line-clamp-2 [@media(max-height:450px)]:hidden">
+                                Conquer 10 escalating rounds with 6 hero classes, dual-wield
+                                staves &amp; pistols, earn gold for silly gear, and climb the
+                                leaderboard!
+                            </p>
+
+                            {/* Primary CTA Placed Above Secondary Panels so 800x360 Never Clips It */}
+                            <FantasyButton
+                                variant="gold"
+                                size="lg"
+                                onClick={initGame}
+                                autoFocus
+                                data-testid="start-button"
+                                className="w-full max-sm:!text-sm max-sm:!tracking-wide">
+                                <Swords size={20} />
+                                START 10-ROUND CAMPAIGN
+                            </FantasyButton>
+
+                            <div className="w-full grid grid-cols-2 gap-2.5">
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsLeaderboardOpen(true);
+                                    }}>
+                                    <Trophy size={16} className="text-amber-300" />
+                                    Standings{playerRank ? ` (#${playerRank})` : ''}
+                                </FantasyButton>
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsHowToPlayOpen(true);
+                                    }}>
+                                    <ScrollText size={16} className="text-amber-300" />
+                                    How to Play
+                                </FantasyButton>
+                            </div>
+
+                            {/* Saved Hero Username for Leaderboard Tracking */}
+                            <div className="ew-slot w-full flex items-center gap-2 px-2.5 py-1.5 [@media(max-height:450px)]:hidden">
+                                <User size={15} className="text-amber-300 shrink-0" />
+                                <label
+                                    htmlFor="hero-username-input"
+                                    className="text-[11px] font-bold text-amber-300 shrink-0 uppercase tracking-wider">
+                                    Hero Name
+                                </label>
+                                <input
+                                    id="hero-username-input"
+                                    type="text"
+                                    maxLength={18}
+                                    value={username}
+                                    onChange={(e) => saveUsername(e.target.value)}
+                                    placeholder="ArenaHero"
+                                    className="ew-input flex-1 min-w-0 min-h-[36px] px-2.5 py-1 text-sm"
+                                />
+                            </div>
+
+                            {/* 6 Playable Hero Classes Selector */}
+                            <div className="w-full flex flex-col gap-1.5">
+                                <OrnateDivider label="Choose Your Class" />
+                                <div className="grid grid-cols-3 gap-2">
+                                    {HERO_CLASS_LIST.map((cls) => {
+                                        const selected = loadout.classId === cls.id;
+                                        const ci = CLASS_ICONS[cls.id];
+                                        const ClassIcon = ci?.icon ?? FallbackIcon;
+                                        return (
+                                            <button
+                                                key={cls.id}
+                                                type="button"
+                                                aria-pressed={selected}
+                                                onClick={() => selectClass(cls.id)}
+                                                className={`ew-slot min-h-[64px] [@media(max-height:450px)]:min-h-[44px] px-1 py-1.5 flex flex-col [@media(max-height:450px)]:flex-row items-center justify-center gap-1 ${selected ? 'ew-slot--active' : ''}`}>
+                                                <Medallion
+                                                    size={30}
+                                                    color={selected ? '#fbbf24' : ci?.color}>
+                                                    <ClassIcon size={16} />
+                                                </Medallion>
+                                                <span
+                                                    className={`text-[11px] sm:text-xs font-bold ${selected ? 'text-amber-100' : 'text-stone-300'}`}>
+                                                    {cls.name}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="ew-parchment px-3 py-1.5 text-[11px] sm:text-xs leading-snug [@media(max-height:450px)]:hidden">
+                                    <span className="font-bold text-red-900">
+                                        {currentClass.name}:
+                                    </span>{' '}
+                                    {currentClass.tagline}{' '}
+                                    <span className="text-purple-900 font-semibold">
+                                        ({currentClass.specialName})
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Mix-and-Match Dual-Hand Starting Weapons */}
+                            <div className="w-full grid grid-cols-2 gap-2">
+                                {(
+                                    [
+                                        ['left', 'Left Hand', leftWep, '#fb923c'],
+                                        ['right', 'Right Hand', rightWep, '#c084fc'],
+                                    ] as const
+                                ).map(([hand, label, wep, color]) => {
+                                    const WeaponIcon = WEAPON_ICONS[wep.id] ?? FallbackIcon;
                                     return (
                                         <button
-                                            key={cls.id}
+                                            key={hand}
                                             type="button"
-                                            onClick={() => selectClass(cls.id)}
-                                            className={`min-h-[40px] px-2 py-1.5 rounded-lg border text-xs font-bold transition-colors ${selected
-                                                    ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow'
-                                                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:border-amber-500/50'
-                                                }`}>
-                                            {cls.name}
+                                            onClick={() => cycleStarterWeapon(hand)}
+                                            className="ew-slot min-h-[52px] px-2 py-1.5 flex items-center gap-2 text-left">
+                                            <Medallion size={32} color={color}>
+                                                <WeaponIcon size={16} />
+                                            </Medallion>
+                                            <span className="min-w-0 flex-1">
+                                                <span
+                                                    className="block text-[10px] uppercase font-bold tracking-wider"
+                                                    style={{color}}>
+                                                    {label}
+                                                </span>
+                                                <span className="block text-xs font-bold text-amber-50 leading-tight">
+                                                    {wep.name}
+                                                </span>
+                                            </span>
+                                            <Repeat size={14} className="text-amber-300/70 shrink-0 max-[400px]:hidden" aria-label="Tap to swap" />
                                         </button>
                                     );
                                 })}
                             </div>
-                            <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900/90 border border-stone-700 text-[11px] text-stone-200 [@media(max-height:450px)]:hidden">
-                                <span className="font-bold text-amber-300">
-                                    {currentClass.name}:
-                                </span>{' '}
-                                {currentClass.tagline}{' '}
-                                <span className="text-purple-300 font-semibold">
-                                    ({currentClass.specialName})
-                                </span>
-                            </div>
                         </div>
-
-                        {/* Mix-and-Match Dual-Hand Starting Weapons */}
-                        <div className="w-full grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => cycleStarterWeapon('left')}
-                                className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-orange-500/50 text-left transition-colors">
-                                <div className="text-[10px] uppercase font-bold text-orange-300">
-                                    Left Hand (Tap Swap)
-                                </div>
-                                <div className="text-xs font-extrabold text-white truncate">
-                                    {leftWep.name}
-                                </div>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => cycleStarterWeapon('right')}
-                                className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-purple-500/50 text-left transition-colors">
-                                <div className="text-[10px] uppercase font-bold text-purple-300">
-                                    Right Hand (Tap Swap)
-                                </div>
-                                <div className="text-xs font-extrabold text-white truncate">
-                                    {rightWep.name}
-                                </div>
-                            </button>
-                        </div>
-                    </div>
+                    </FantasyPanel>
                 </MenuOverlay>
             )}
 
@@ -884,170 +941,176 @@ export default function App() {
             {/* =================================================================== */}
             {gameState.status === 'LEVEL_COMPLETE' && (
                 <MenuOverlay tone="victory" zIndex={40}>
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-stone-950 border-2 border-amber-400 rounded-2xl p-4 [@media(max-height:450px)]:p-3 gap-2.5 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
-                        <div className="w-full flex items-center justify-between gap-2">
-                            <h2
-                                className="text-xl sm:text-2xl [@media(max-height:450px)]:text-lg font-black text-amber-400"
-                                style={{ fontFamily: THEME.fontDisplay }}>
+                    <FantasyPanel tone="victory" className="ew-rise">
+                        <div className="w-full flex flex-col items-center gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                            <BannerHeader tone="victory" className="!text-base sm:!text-xl">
                                 STAGE {currentStage.level} CLEARED!
-                            </h2>
-                            <span className="px-2.5 py-1 rounded-full bg-yellow-500/20 border border-yellow-400 text-yellow-300 font-black text-xs whitespace-nowrap">
-                                Gold: {loadout.gold}g
-                            </span>
+                            </BannerHeader>
+                            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                                <span className="ew-chip">
+                                    <Coins size={13} className="text-yellow-300" />
+                                    Gold: {loadout.gold}g
+                                </span>
+                                <span className="ew-chip !text-amber-100">
+                                    <Star size={13} className="text-amber-300" />
+                                    {gameState.score} pts
+                                </span>
+                            </div>
+
+                            {/* Primary CTA Right Up Front */}
+                            <FantasyButton
+                                variant="emerald"
+                                size="lg"
+                                onClick={startNextStage}
+                                autoFocus
+                                className="w-full !text-sm sm:!text-base">
+                                <Play size={18} />
+                                NEXT: {ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)].name}
+                            </FantasyButton>
+
+                            {/* Armory Tabs */}
+                            <div className="w-full grid grid-cols-3 gap-1.5" role="tablist">
+                                {(
+                                    [
+                                        ['armor', 'Silly Armor', Shirt],
+                                        ['weapons', 'Dual Hands', Swords],
+                                        ['moves', 'Moves', Sparkles],
+                                    ] as const
+                                ).map(([tabId, label, TabIcon]) => (
+                                    <button
+                                        key={tabId}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={shopTab === tabId}
+                                        onClick={() => {
+                                            gameAudio.playCrispClick();
+                                            setShopTab(tabId);
+                                        }}
+                                        className={`ew-tab px-1 max-sm:!text-[11px] max-sm:!tracking-normal ${shopTab === tabId ? 'ew-tab--active' : ''}`}>
+                                        <TabIcon size={14} className="shrink-0 max-sm:hidden" />
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Shop Items List */}
+                            <div className="w-full flex flex-col gap-2">
+                                {shopTab === 'armor' &&
+                                    ARMOR_LIST.map((a) => {
+                                        const owned = loadout.ownedArmor.includes(a.id);
+                                        const canAfford = loadout.gold >= a.cost;
+                                        const ItemIcon = ARMOR_ICONS[a.id] ?? FallbackIcon;
+                                        return (
+                                            <div
+                                                key={a.id}
+                                                className={`ew-slot flex items-center gap-2.5 p-2 ${owned ? 'ew-slot--active' : ''}`}>
+                                                <Medallion size={38} color={owned ? '#6ee7b7' : '#fbbf24'}>
+                                                    <ItemIcon size={18} />
+                                                </Medallion>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="text-xs sm:text-sm font-bold text-amber-200 truncate">
+                                                        {a.name}
+                                                    </div>
+                                                    <div className="text-[11px] text-stone-300 leading-snug">
+                                                        {a.desc}
+                                                    </div>
+                                                </div>
+                                                <FantasyButton
+                                                    size="sm"
+                                                    disabled={owned}
+                                                    variant={owned ? 'on' : canAfford ? 'gold' : 'stone'}
+                                                    onClick={() => buyArmor(a.id, a.cost)}
+                                                    className={`shrink-0 min-w-[64px] ${!owned && !canAfford ? 'opacity-60' : ''}`}>
+                                                    {owned ? <Check size={14} /> : <Coins size={13} />}
+                                                    {owned ? 'WORN' : `${a.cost}g`}
+                                                </FantasyButton>
+                                            </div>
+                                        );
+                                    })}
+
+                                {shopTab === 'weapons' &&
+                                    [...SHOP_WEAPON_IDS, ...STARTER_WEAPON_IDS].map((wId) => {
+                                        const w = WEAPONS[wId];
+                                        const owned = loadout.ownedWeapons.includes(wId);
+                                        const inLeft = loadout.leftWeapon === wId;
+                                        const inRight = loadout.rightWeapon === wId;
+                                        const canAfford = loadout.gold >= w.cost;
+                                        const ItemIcon = WEAPON_ICONS[wId] ?? FallbackIcon;
+                                        return (
+                                            <div
+                                                key={wId}
+                                                className={`ew-slot flex items-center gap-2 p-2 ${inLeft || inRight ? 'ew-slot--active' : ''}`}>
+                                                <Medallion size={36} color={owned ? '#fbbf24' : '#a8a29e'}>
+                                                    <ItemIcon size={17} />
+                                                </Medallion>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="text-xs sm:text-sm font-bold text-amber-200 leading-tight">
+                                                        {w.name}{' '}
+                                                        {!owned && (
+                                                            <span className="text-yellow-400">({w.cost}g)</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[10px] sm:text-[11px] text-stone-300 leading-snug">
+                                                        {w.desc}
+                                                    </div>
+                                                </div>
+                                                <div className="flex max-sm:flex-col items-stretch gap-1.5 shrink-0">
+                                                    <FantasyButton
+                                                        size="sm"
+                                                        onClick={() => buyOrEquipWeapon(wId, 'left')}
+                                                        variant={inLeft ? 'gold' : 'stone'}
+                                                        className={`!px-2 !text-[11px] ${!inLeft && !owned && !canAfford ? 'opacity-50' : ''}`}
+                                                        style={inLeft ? undefined : {color: '#fdba74'}}>
+                                                        {inLeft ? 'L ✓' : owned ? 'Equip L' : 'Buy L'}
+                                                    </FantasyButton>
+                                                    <FantasyButton
+                                                        size="sm"
+                                                        onClick={() => buyOrEquipWeapon(wId, 'right')}
+                                                        variant={inRight ? 'arcane' : 'stone'}
+                                                        className={`!px-2 !text-[11px] ${!inRight && !owned && !canAfford ? 'opacity-50' : ''}`}
+                                                        style={inRight ? undefined : {color: '#d8b4fe'}}>
+                                                        {inRight ? 'R ✓' : owned ? 'Equip R' : 'Buy R'}
+                                                    </FantasyButton>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+
+                                {shopTab === 'moves' &&
+                                    UPGRADE_LIST.map((u) => {
+                                        const owned = loadout.ownedUpgrades.includes(u.id);
+                                        const canAfford = loadout.gold >= u.cost;
+                                        const ItemIcon = MOVE_ICONS[u.id] ?? FallbackIcon;
+                                        return (
+                                            <div
+                                                key={u.id}
+                                                className={`ew-slot flex items-center gap-2.5 p-2 ${owned ? 'ew-slot--active' : ''}`}>
+                                                <Medallion size={38} color={owned ? '#6ee7b7' : '#c084fc'}>
+                                                    <ItemIcon size={18} />
+                                                </Medallion>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="text-xs sm:text-sm font-bold text-purple-300 truncate">
+                                                        {u.name}
+                                                    </div>
+                                                    <div className="text-[11px] text-stone-300 leading-snug">
+                                                        {u.desc}
+                                                    </div>
+                                                </div>
+                                                <FantasyButton
+                                                    size="sm"
+                                                    disabled={owned}
+                                                    variant={owned ? 'on' : canAfford ? 'arcane' : 'stone'}
+                                                    onClick={() => buyUpgrade(u.id, u.cost)}
+                                                    className={`shrink-0 min-w-[64px] ${!owned && !canAfford ? 'opacity-60' : ''}`}>
+                                                    {owned ? <Check size={14} /> : <Coins size={13} />}
+                                                    {owned ? 'ACTIVE' : `${u.cost}g`}
+                                                </FantasyButton>
+                                            </div>
+                                        );
+                                    })}
+                            </div>
                         </div>
-
-                        {/* Primary CTA Right Up Front */}
-                        <button
-                            type="button"
-                            onClick={startNextStage}
-                            autoFocus
-                            className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-stone-950 font-black text-base flex items-center justify-center gap-2 shadow-lg transition-colors">
-                            <Play size={18} />
-                            NEXT: {ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)].name}
-                        </button>
-
-                        {/* Armory Tabs */}
-                        <div className="w-full grid grid-cols-3 gap-1.5">
-                            {(
-                                [
-                                    ['armor', 'Silly Armor'],
-                                    ['weapons', 'Dual Hands'],
-                                    ['moves', 'Moves'],
-                                ] as const
-                            ).map(([tabId, label]) => (
-                                <button
-                                    key={tabId}
-                                    type="button"
-                                    onClick={() => {
-                                        gameAudio.playCrispClick();
-                                        setShopTab(tabId);
-                                    }}
-                                    className={`min-h-[38px] px-2 py-1 rounded-lg text-xs font-extrabold border transition-colors ${shopTab === tabId
-                                            ? 'bg-amber-400 text-stone-950 border-amber-300'
-                                            : 'bg-stone-900 text-amber-200 border-stone-700'
-                                        }`}>
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-
-                        {/* Shop Items List */}
-                        <div className="w-full flex flex-col gap-1.5">
-                            {shopTab === 'armor' &&
-                                ARMOR_LIST.map((a) => {
-                                    const owned = loadout.ownedArmor.includes(a.id);
-                                    const canAfford = loadout.gold >= a.cost;
-                                    return (
-                                        <div
-                                            key={a.id}
-                                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-900 border border-stone-700">
-                                            <div className="min-w-0">
-                                                <div className="text-xs font-extrabold text-amber-200 truncate">
-                                                    {a.name}
-                                                </div>
-                                                <div className="text-[11px] text-stone-300 leading-snug">
-                                                    {a.desc}
-                                                </div>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                disabled={owned}
-                                                onClick={() => buyArmor(a.id, a.cost)}
-                                                className={`shrink-0 min-h-[40px] px-3 py-1 rounded-lg font-extrabold text-xs ${owned
-                                                        ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/40'
-                                                        : canAfford
-                                                            ? 'bg-amber-400 hover:bg-amber-300 text-stone-950'
-                                                            : 'bg-stone-800 text-stone-400 border border-stone-700'
-                                                    }`}>
-                                                {owned ? 'WORN' : `${a.cost}g`}
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-
-                            {shopTab === 'weapons' &&
-                                [...SHOP_WEAPON_IDS, ...STARTER_WEAPON_IDS].map((wId) => {
-                                    const w = WEAPONS[wId];
-                                    const owned = loadout.ownedWeapons.includes(wId);
-                                    const inLeft = loadout.leftWeapon === wId;
-                                    const inRight = loadout.rightWeapon === wId;
-                                    const canAfford = loadout.gold >= w.cost;
-                                    return (
-                                        <div
-                                            key={wId}
-                                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-900 border border-stone-700">
-                                            <div className="min-w-0">
-                                                <div className="text-xs font-extrabold text-amber-200 truncate">
-                                                    {w.name}{' '}
-                                                    {!owned && (
-                                                        <span className="text-yellow-400">({w.cost}g)</span>
-                                                    )}
-                                                </div>
-                                                <div className="text-[10px] text-stone-300 leading-snug">
-                                                    {w.desc}
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => buyOrEquipWeapon(wId, 'left')}
-                                                    className={`min-h-[38px] px-2 py-1 rounded-lg text-[11px] font-extrabold ${inLeft
-                                                            ? 'bg-orange-500 text-stone-950'
-                                                            : owned || canAfford
-                                                                ? 'bg-stone-800 hover:bg-stone-700 text-orange-300 border border-orange-500/50'
-                                                                : 'bg-stone-800 text-stone-500'
-                                                        }`}>
-                                                    {inLeft ? 'L ✓' : owned ? 'Equip L' : 'Buy L'}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => buyOrEquipWeapon(wId, 'right')}
-                                                    className={`min-h-[38px] px-2 py-1 rounded-lg text-[11px] font-extrabold ${inRight
-                                                            ? 'bg-purple-400 text-stone-950'
-                                                            : owned || canAfford
-                                                                ? 'bg-stone-800 hover:bg-stone-700 text-purple-300 border border-purple-500/50'
-                                                                : 'bg-stone-800 text-stone-500'
-                                                        }`}>
-                                                    {inRight ? 'R ✓' : owned ? 'Equip R' : 'Buy R'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-
-                            {shopTab === 'moves' &&
-                                UPGRADE_LIST.map((u) => {
-                                    const owned = loadout.ownedUpgrades.includes(u.id);
-                                    const canAfford = loadout.gold >= u.cost;
-                                    return (
-                                        <div
-                                            key={u.id}
-                                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-stone-900 border border-stone-700">
-                                            <div className="min-w-0">
-                                                <div className="text-xs font-extrabold text-purple-300 truncate">
-                                                    {u.name}
-                                                </div>
-                                                <div className="text-[11px] text-stone-300 leading-snug">
-                                                    {u.desc}
-                                                </div>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                disabled={owned}
-                                                onClick={() => buyUpgrade(u.id, u.cost)}
-                                                className={`shrink-0 min-h-[40px] px-3 py-1 rounded-lg font-extrabold text-xs ${owned
-                                                        ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/40'
-                                                        : canAfford
-                                                            ? 'bg-purple-400 hover:bg-purple-300 text-stone-950'
-                                                            : 'bg-stone-800 text-stone-400 border border-stone-700'
-                                                    }`}>
-                                                {owned ? 'ACTIVE' : `${u.cost}g`}
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                        </div>
-                    </div>
+                    </FantasyPanel>
                 </MenuOverlay>
             )}
 
@@ -1056,113 +1119,113 @@ export default function App() {
             {/* =================================================================== */}
             {isGameMenuOpen && gameState.status === 'PLAYING' && (
                 <MenuOverlay tone="neutral" zIndex={40}>
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-stone-950 border-2 border-amber-500/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
-                        <h2
-                            className="text-2xl sm:text-3xl [@media(max-height:450px)]:text-xl font-black text-amber-400 flex items-center gap-2 leading-tight"
-                            style={{ fontFamily: THEME.fontDisplay }}>
-                            <Settings size={22} />
-                            GAME MENU
-                        </h2>
+                    <FantasyPanel className="ew-rise">
+                        <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
+                            <BannerHeader>GAME MENU</BannerHeader>
+                            <div className="text-[11px] text-amber-200/75 text-center -mt-1 [@media(max-height:450px)]:hidden">
+                                Stage {currentStage.level}/{TOTAL_LEVELS} · {currentStage.name}
+                            </div>
 
-                        {/* ONLY Resume is full-width */}
-                        <button
-                            type="button"
-                            autoFocus
-                            onClick={() => {
-                                gameAudio.playCrispClick();
-                                setIsGameMenuOpen(false);
-                            }}
-                            className="w-full min-h-[48px] px-4 py-2.5 [@media(max-height:450px)]:py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-base flex items-center justify-center gap-2 shadow transition-colors">
-                            <Play size={18} />
-                            Resume
-                        </button>
-
-                        {/* All secondary buttons in 2-col grid (<= 4 rows total) */}
-                        <div className="w-full grid grid-cols-2 gap-2 [@media(max-height:450px)]:gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playConfirmSelect();
-                                    setIsGameMenuOpen(false);
-                                    startRun(gameStateRef.current.level, levelStartScoreRef.current);
-                                }}
-                                className="min-h-[48px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-sm flex items-center justify-center gap-1.5">
-                                <RotateCw size={15} />
-                                Try Level Again
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setIsLeaderboardOpen(true);
-                                }}
-                                className="min-h-[48px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-amber-500/50 text-amber-200 font-bold text-sm flex items-center justify-center gap-1.5">
-                                <Trophy size={15} />
-                                Leaderboard
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setIsHowToPlayOpen(true);
-                                }}
-                                className="min-h-[48px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-sm flex items-center justify-center gap-1.5">
-                                <Info size={15} />
-                                How to Play
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setAssistOn((v) => !v);
-                                }}
-                                className={`min-h-[48px] px-3 py-2 rounded-xl border font-bold text-sm flex items-center justify-center gap-1.5 ${assistOn
-                                        ? 'bg-emerald-700/80 border-emerald-400 text-white'
-                                        : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-amber-100'
-                                    }`}>
-                                <Zap size={15} />
-                                Assist: {assistOn ? 'On' : 'Off'}
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const nextMuted = gameAudio.toggleMute();
-                                    setAudioMuted(nextMuted);
-                                }}
-                                className="min-h-[48px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-sm flex items-center justify-center gap-1.5">
-                                {audioMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                                Audio: {audioMuted ? 'Off' : 'On'}
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    cycleQualityPreference();
-                                }}
-                                className="min-h-[48px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-sm flex items-center justify-center gap-1.5">
-                                <Settings size={15} />
-                                Graphics: {qualityLabel(quality)}
-                            </button>
-
-                            <button
-                                type="button"
+                            {/* ONLY Resume is full-width */}
+                            <FantasyButton
+                                variant="gold"
+                                size="lg"
+                                autoFocus
+                                className="w-full"
                                 onClick={() => {
                                     gameAudio.playCrispClick();
                                     setIsGameMenuOpen(false);
-                                    setIsHowToPlayOpen(false);
-                                    setIsLeaderboardOpen(false);
-                                    setGameState((prev) => ({ ...prev, status: 'START' }));
-                                }}
-                                className="min-h-[48px] px-3 py-2 rounded-xl bg-red-900/80 hover:bg-red-800 border border-red-500/60 text-red-100 font-bold text-sm flex items-center justify-center gap-1.5">
-                                Quit to Menu
-                            </button>
+                                }}>
+                                <Play size={18} />
+                                Resume
+                            </FantasyButton>
+
+                            {/* All secondary buttons in 2-col grid (<= 4 rows total) */}
+                            <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playConfirmSelect();
+                                        setIsGameMenuOpen(false);
+                                        startRun(gameStateRef.current.level, levelStartScoreRef.current);
+                                    }}>
+                                    <RotateCw size={15} className="text-amber-300" />
+                                    Try Level Again
+                                </FantasyButton>
+
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsLeaderboardOpen(true);
+                                    }}>
+                                    <Trophy size={15} className="text-amber-300" />
+                                    Leaderboard
+                                </FantasyButton>
+
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsHowToPlayOpen(true);
+                                    }}>
+                                    <ScrollText size={15} className="text-amber-300" />
+                                    How to Play
+                                </FantasyButton>
+
+                                <FantasyButton
+                                    variant={assistOn ? 'on' : 'stone'}
+                                    aria-pressed={assistOn}
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setAssistOn((v) => !v);
+                                    }}>
+                                    <Zap size={15} className={assistOn ? '' : 'text-amber-300'} />
+                                    Assist: {assistOn ? 'On' : 'Off'}
+                                </FantasyButton>
+
+                                <FantasyButton
+                                    aria-pressed={!audioMuted}
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        const nextMuted = gameAudio.toggleMute();
+                                        setAudioMuted(nextMuted);
+                                    }}>
+                                    {audioMuted ? (
+                                        <VolumeX size={15} className="text-amber-300" />
+                                    ) : (
+                                        <Volume2 size={15} className="text-amber-300" />
+                                    )}
+                                    Audio: {audioMuted ? 'Off' : 'On'}
+                                </FantasyButton>
+
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        cycleQualityPreference();
+                                    }}>
+                                    <Settings size={15} className="text-amber-300" />
+                                    Graphics: {qualityLabel(quality)}
+                                </FantasyButton>
+
+                                <FantasyButton
+                                    variant="danger"
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal col-span-2"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsGameMenuOpen(false);
+                                        setIsHowToPlayOpen(false);
+                                        setIsLeaderboardOpen(false);
+                                        setGameState((prev) => ({ ...prev, status: 'START' }));
+                                    }}>
+                                    <LogOut size={15} />
+                                    Quit to Menu
+                                </FantasyButton>
+                            </div>
                         </div>
-                    </div>
+                    </FantasyPanel>
                 </MenuOverlay>
             )}
 
@@ -1171,52 +1234,49 @@ export default function App() {
             {/* =================================================================== */}
             {isHowToPlayOpen && (
                 <div
-                    className="fixed inset-0 bg-black/90 flex items-center justify-center p-4 overflow-y-auto touch-auto"
+                    className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 overflow-y-auto touch-auto"
                     style={{ zIndex: 50 }}
                     data-playground-modal="true">
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col bg-stone-950 border-2 border-amber-400 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 shadow-2xl">
-                        <h2
-                            className="text-2xl [@media(max-height:450px)]:text-xl font-black text-amber-400 text-center"
-                            style={{ fontFamily: THEME.fontDisplay }}>
-                            HOW TO PLAY
-                        </h2>
-                        <div className="space-y-2 text-xs sm:text-sm text-amber-50/90 leading-relaxed">
-                            <p>
-                                <strong className="text-amber-300">Move:</strong> WASD / Arrow
-                                Keys, or drag the left-thumb stick on touch screens.
-                            </p>
-                            <p>
-                                <strong className="text-orange-300">Left Hand Attack:</strong> J
-                                or Left Mouse Click (or hold <strong>L-HAND</strong> on touch).
-                            </p>
-                            <p>
-                                <strong className="text-purple-300">Right Hand Attack:</strong>{' '}
-                                K or Right Mouse Click (or tap <strong>R-HAND</strong> on
-                                touch).
-                            </p>
-                            <p>
-                                <strong className="text-yellow-300">Hero Special Move:</strong>{' '}
-                                Spacebar or E (or tap <strong>MOVE</strong> on touch) to unleash
-                                your class&apos;s signature attack!
-                            </p>
-                            <p>
-                                <strong className="text-emerald-300">Win &amp; Loot:</strong>{' '}
-                                Defeat skeletons, goblins, 1v1 rival champions, and the Giant
-                                Dragon! Spend gold between rounds on Dad Jeans of Fortitude,
-                                Bee-Fireball gear, and wild dual-hand combos.
-                            </p>
+                    <FantasyPanel className="ew-rise">
+                        <div className="w-full flex flex-col gap-3 [@media(max-height:450px)]:gap-2">
+                            <BannerHeader>HOW TO PLAY</BannerHeader>
+                            <div className="ew-parchment px-3.5 py-3 flex flex-col gap-2.5 text-xs sm:text-sm leading-snug">
+                                {(
+                                    [
+                                        [Footprints, '#78350f', 'Move:', 'WASD / Arrow Keys, or drag the left-thumb stick on touch screens.'],
+                                        [Sword, '#9a3412', 'Left Hand Attack:', 'J or Left Mouse Click (or hold L-HAND on touch).'],
+                                        [Wand, '#6b21a8', 'Right Hand Attack:', 'K or Right Mouse Click (or tap R-HAND on touch).'],
+                                        [Sparkles, '#a16207', 'Hero Special Move:', "Spacebar or E (or tap MOVE on touch) to unleash your class's signature attack!"],
+                                        [Coins, '#166534', 'Win & Loot:', 'Defeat skeletons, goblins, 1v1 rival champions, and the Giant Dragon! Spend gold between rounds on Dad Jeans of Fortitude, Bee-Fireball gear, and wild dual-hand combos.'],
+                                    ] as const
+                                ).map(([RowIcon, color, label, text]) => (
+                                    <p key={label} className="flex items-start gap-2.5">
+                                        <span
+                                            className="mt-0.5 grid place-items-center w-6 h-6 rounded-full shrink-0"
+                                            style={{ background: color, color: '#fef3c7', boxShadow: '0 0 0 1.5px #3a2312' }}>
+                                            <RowIcon size={13} />
+                                        </span>
+                                        <span>
+                                            <strong className="font-bold" style={{ color }}>
+                                                {label}
+                                            </strong>{' '}
+                                            {text}
+                                        </span>
+                                    </p>
+                                ))}
+                            </div>
+                            <FantasyButton
+                                variant="gold"
+                                autoFocus
+                                className="w-full"
+                                onClick={() => {
+                                    gameAudio.playCrispClick();
+                                    setIsHowToPlayOpen(false);
+                                }}>
+                                Close
+                            </FantasyButton>
                         </div>
-                        <button
-                            type="button"
-                            autoFocus
-                            onClick={() => {
-                                gameAudio.playCrispClick();
-                                setIsHowToPlayOpen(false);
-                            }}
-                            className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-base transition-colors">
-                            Close
-                        </button>
-                    </div>
+                    </FantasyPanel>
                 </div>
             )}
 
@@ -1225,115 +1285,129 @@ export default function App() {
             {/* =================================================================== */}
             {isLeaderboardOpen && (
                 <div
-                    className="fixed inset-0 bg-black/90 flex items-center justify-center p-4 overflow-y-auto touch-auto"
+                    className="fixed inset-0 bg-black/85 flex items-center justify-center p-4 overflow-y-auto touch-auto"
                     style={{ zIndex: 50 }}
                     data-playground-modal="true">
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col bg-stone-950 border-2 border-amber-400 rounded-2xl p-4 [@media(max-height:450px)]:p-3 gap-2.5 shadow-2xl">
-                        <div className="flex items-center justify-between gap-2">
-                            <h2
-                                className="text-xl sm:text-2xl font-black text-amber-400 flex items-center gap-2"
-                                style={{ fontFamily: THEME.fontDisplay }}>
-                                <Trophy size={20} />
-                                ARENA STANDINGS
-                            </h2>
+                    <FantasyPanel className="ew-rise">
+                        <div className="w-full flex flex-col gap-2.5">
+                            <BannerHeader>ARENA STANDINGS</BannerHeader>
                             {playerRank && (
-                                <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400 text-amber-300 font-extrabold text-xs">
-                                    Rank #{playerRank}
-                                </span>
-                            )}
-                        </div>
-
-                        {/* Editable Saved Player Username */}
-                        <div className="flex items-center gap-2 p-2 rounded-xl bg-stone-900 border border-stone-700">
-                            <label
-                                htmlFor="lb-username-input"
-                                className="text-xs font-bold text-amber-300 shrink-0">
-                                Your Name:
-                            </label>
-                            <input
-                                id="lb-username-input"
-                                type="text"
-                                maxLength={18}
-                                value={username}
-                                onChange={(e) => saveUsername(e.target.value)}
-                                placeholder="ArenaHero"
-                                className="flex-1 min-w-0 bg-stone-950 border border-stone-600 focus:border-amber-400 rounded-lg px-2 py-1 text-xs font-bold text-white outline-none"
-                            />
-                        </div>
-
-                        {/* Standings List */}
-                        <div className="flex flex-col gap-1.5">
-                            {leaderboard.map((entry, idx) => (
-                                <div
-                                    key={entry.id}
-                                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${entry.isPlayer
-                                            ? 'bg-amber-500/20 border-amber-400 text-amber-100 font-extrabold'
-                                            : 'bg-stone-900 border-stone-800 text-stone-200'
-                                        }`}>
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <span className="w-6 font-black text-amber-400 shrink-0">
-                                            #{idx + 1}
-                                        </span>
-                                        <span className="truncate">{entry.username}</span>
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-purple-300 shrink-0">
-                                            {HERO_CLASSES[entry.classId]?.name ?? 'Hero'} · S
-                                            {entry.stage}
-                                        </span>
-                                    </div>
-                                    <span className="font-black text-yellow-300 shrink-0">
-                                        {entry.score.toLocaleString()} pts
+                                <div className="flex justify-center -mt-1">
+                                    <span className="ew-chip text-xs">
+                                        <Crown size={13} />
+                                        Your Rank #{playerRank}
                                     </span>
                                 </div>
-                            ))}
-                        </div>
+                            )}
 
-                        {networkSyncNote && (
-                            <div className="text-[11px] text-center text-emerald-300 font-semibold">
-                                {networkSyncNote}
+                            {/* Editable Saved Player Username */}
+                            <div className="ew-slot flex items-center gap-2 px-2.5 py-1.5">
+                                <User size={15} className="text-amber-300 shrink-0" />
+                                <label
+                                    htmlFor="lb-username-input"
+                                    className="text-[11px] font-bold text-amber-300 shrink-0 uppercase tracking-wider">
+                                    Your Name
+                                </label>
+                                <input
+                                    id="lb-username-input"
+                                    type="text"
+                                    maxLength={18}
+                                    value={username}
+                                    onChange={(e) => saveUsername(e.target.value)}
+                                    placeholder="ArenaHero"
+                                    className="ew-input flex-1 min-w-0 min-h-[36px] px-2.5 py-1 text-sm"
+                                />
                             </div>
-                        )}
 
-                        <div className="grid grid-cols-2 gap-2 pt-1">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playConfirmSelect();
-                                    if (sdk) {
-                                        try {
-                                            sdk.scoreUpdated({
-                                                value: Math.max(
-                                                    gameState.score,
-                                                    leaderboard.find((e) => e.isPlayer)?.score ?? 0,
-                                                ),
-                                                level: String(gameState.level || 1),
-                                                playerName: username.trim() || 'ArenaHero',
-                                            });
-                                            sdk.showLeaderboard();
-                                        } catch { }
-                                    }
-                                    setNetworkSyncNote(
-                                        isReady
-                                            ? 'Synced with Playground Global Leaderboard!'
-                                            : 'Standing saved locally for your hero!',
+                            {/* Standings List */}
+                            <div className="flex flex-col gap-1.5">
+                                {leaderboard.map((entry, idx) => {
+                                    const medal = ['#fbbf24', '#d1d5db', '#d97706'][idx];
+                                    const ci = CLASS_ICONS[entry.classId];
+                                    const ClassIcon = ci?.icon ?? FallbackIcon;
+                                    return (
+                                        <div
+                                            key={entry.id}
+                                            className={`ew-slot flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs ${entry.isPlayer ? 'ew-slot--active text-amber-50 font-bold' : 'text-stone-200'}`}>
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span
+                                                    className="grid place-items-center w-7 h-7 rounded-full shrink-0 text-[11px] font-bold"
+                                                    style={{
+                                                        fontFamily: THEME.fontDisplay,
+                                                        background: medal
+                                                            ? `radial-gradient(circle at 40% 35%, #fff8dc, ${medal} 55%, #3b2208)`
+                                                            : '#1a120c',
+                                                        color: medal ? '#2a1605' : '#fcd34d',
+                                                        boxShadow: `0 0 0 1.5px ${medal ?? '#6b4c1e'}`,
+                                                    }}>
+                                                    {idx + 1}
+                                                </span>
+                                                <span className="truncate">{entry.username}</span>
+                                                <span
+                                                    className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-black/40 shrink-0"
+                                                    style={{ color: ci?.color ?? '#d8b4fe' }}>
+                                                    <ClassIcon size={11} />
+                                                    <span className="max-[380px]:hidden">
+                                                        {HERO_CLASSES[entry.classId]?.name ?? 'Hero'}
+                                                    </span>{' '}
+                                                    · S{entry.stage}
+                                                </span>
+                                            </div>
+                                            <span className="font-bold text-yellow-300 shrink-0 tabular-nums">
+                                                {entry.score.toLocaleString()} pts
+                                            </span>
+                                        </div>
                                     );
-                                }}
-                                className="min-h-[46px] px-3 py-2 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors">
-                                <Trophy size={15} />
-                                Global Board
-                            </button>
-                            <button
-                                type="button"
-                                autoFocus
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setNetworkSyncNote(null);
-                                    setIsLeaderboardOpen(false);
-                                }}
-                                className="min-h-[46px] px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-sm transition-colors">
-                                Close
-                            </button>
+                                })}
+                            </div>
+
+                            {networkSyncNote && (
+                                <div className="text-[11px] text-center text-emerald-300 font-semibold">
+                                    {networkSyncNote}
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-2.5 pt-1">
+                                <FantasyButton
+                                    variant="arcane"
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playConfirmSelect();
+                                        if (sdk) {
+                                            try {
+                                                sdk.scoreUpdated({
+                                                    value: Math.max(
+                                                        gameState.score,
+                                                        leaderboard.find((e) => e.isPlayer)?.score ?? 0,
+                                                    ),
+                                                    level: String(gameState.level || 1),
+                                                    playerName: username.trim() || 'ArenaHero',
+                                                });
+                                                sdk.showLeaderboard();
+                                            } catch { }
+                                        }
+                                        setNetworkSyncNote(
+                                            isReady
+                                                ? 'Synced with Playground Global Leaderboard!'
+                                                : 'Standing saved locally for your hero!',
+                                        );
+                                    }}>
+                                    <Trophy size={15} />
+                                    Global Board
+                                </FantasyButton>
+                                <FantasyButton
+                                    variant="gold"
+                                    autoFocus
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setNetworkSyncNote(null);
+                                        setIsLeaderboardOpen(false);
+                                    }}>
+                                    Close
+                                </FantasyButton>
+                            </div>
                         </div>
-                    </div>
+                    </FantasyPanel>
                 </div>
             )}
 
@@ -1342,48 +1416,52 @@ export default function App() {
             {/* =================================================================== */}
             {gameState.status === 'GAME_OVER' && (
                 <MenuOverlay tone="danger" zIndex={40}>
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-stone-950 border-2 border-red-500 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
-                        <h2
-                            className="text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl font-black text-red-400 text-center leading-tight"
-                            style={{ fontFamily: THEME.fontDisplay }}>
-                            DEFEATED!
-                        </h2>
-                        <p className="text-sm text-amber-100 text-center">
-                            {username.trim() || 'ArenaHero'} fell on Stage{' '}
-                            {currentStage.level}/{TOTAL_LEVELS} · {gameState.score} pts
-                            {playerRank ? ` · Rank #${playerRank}` : ''}
-                        </p>
-                        <button
-                            type="button"
-                            autoFocus
-                            onClick={initGame}
-                            data-testid="start-button"
-                            className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-base flex items-center justify-center gap-2 shadow">
-                            <RotateCw size={18} />
-                            TRY AGAIN
-                        </button>
-                        <div className="w-full grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setIsLeaderboardOpen(true);
-                                }}
-                                className="w-full min-h-[46px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-amber-400/50 text-amber-200 font-bold text-sm flex items-center justify-center gap-1.5">
-                                <Trophy size={15} />
-                                Standings
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setGameState((prev) => ({ ...prev, status: 'START' }));
-                                }}
-                                className="w-full min-h-[46px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-sm">
-                                Change Hero
-                            </button>
+                    <FantasyPanel tone="danger" className="ew-rise">
+                        <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
+                            <Medallion size={64} color="#f87171" className="mt-1 [@media(max-height:450px)]:!hidden">
+                                <ShieldOff size={30} />
+                            </Medallion>
+                            <h2 className="ew-title ew-title--danger text-4xl sm:text-5xl [@media(max-height:450px)]:text-2xl text-center">
+                                DEFEATED!
+                            </h2>
+                            <OrnateDivider />
+                            <p className="text-sm text-amber-100 text-center">
+                                {username.trim() || 'ArenaHero'} fell on Stage{' '}
+                                {currentStage.level}/{TOTAL_LEVELS} · {gameState.score} pts
+                                {playerRank ? ` · Rank #${playerRank}` : ''}
+                            </p>
+                            <FantasyButton
+                                variant="gold"
+                                size="lg"
+                                autoFocus
+                                onClick={initGame}
+                                data-testid="start-button"
+                                className="w-full">
+                                <RotateCw size={18} />
+                                TRY AGAIN
+                            </FantasyButton>
+                            <div className="w-full grid grid-cols-2 gap-2.5">
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsLeaderboardOpen(true);
+                                    }}>
+                                    <Trophy size={15} className="text-amber-300" />
+                                    Standings
+                                </FantasyButton>
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setGameState((prev) => ({ ...prev, status: 'START' }));
+                                    }}>
+                                    <Users size={15} className="text-amber-300" />
+                                    Change Hero
+                                </FantasyButton>
+                            </div>
                         </div>
-                    </div>
+                    </FantasyPanel>
                 </MenuOverlay>
             )}
 
@@ -1392,54 +1470,62 @@ export default function App() {
             {/* =================================================================== */}
             {gameState.status === 'VICTORY' && (
                 <MenuOverlay tone="victory" zIndex={40}>
-                    <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-stone-950 border-2 border-emerald-400 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
-                        <Trophy
-                            size={40}
-                            className="text-amber-400 [@media(max-height:450px)]:hidden"
-                        />
-                        <h2
-                            className="text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl font-black text-amber-400 text-center leading-tight"
-                            style={{ fontFamily: THEME.fontDisplay }}>
-                            ARENA CHAMPION!
-                        </h2>
-                        <p className="text-sm text-emerald-100 text-center">
-                            {username.trim() || 'ArenaHero'} conquered all {TOTAL_LEVELS}{' '}
-                            stages! {gameState.score} pts
-                            {playerRank ? ` · Rank #${playerRank}` : ''}
-                        </p>
-                        <button
-                            type="button"
-                            autoFocus
-                            onClick={resetGame}
-                            data-testid="start-button"
-                            className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-stone-950 font-black text-base flex items-center justify-center gap-2 shadow">
-                            <RotateCw size={18} />
-                            PLAY AGAIN
-                        </button>
-                        <div className="w-full grid grid-cols-2 gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setIsLeaderboardOpen(true);
-                                }}
-                                className="w-full min-h-[46px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-amber-400/50 text-amber-200 font-bold text-sm flex items-center justify-center gap-1.5">
-                                <Trophy size={15} />
-                                Standings
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    gameAudio.playCrispClick();
-                                    setGameState((prev) => ({ ...prev, status: 'START' }));
-                                }}
-                                className="w-full min-h-[46px] px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-100 font-bold text-sm">
-                                Pick New Class
-                            </button>
+                    <FantasyPanel tone="victory" className="ew-rise">
+                        <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
+                            <div className="relative mt-1 [@media(max-height:450px)]:hidden">
+                                <div
+                                    className="ew-anim absolute -inset-5 rounded-full"
+                                    style={{ background: 'radial-gradient(circle, rgba(251,191,36,.45), transparent 65%)', animation: 'ew-pulse 2.2s ease-in-out infinite' }}
+                                />
+                                <Medallion size={72} color="#fbbf24">
+                                    <Trophy size={36} />
+                                </Medallion>
+                            </div>
+                            <h2 className="ew-title text-4xl sm:text-5xl [@media(max-height:450px)]:text-2xl text-center">
+                                ARENA CHAMPION!
+                            </h2>
+                            <OrnateDivider />
+                            <p className="text-sm text-emerald-100 text-center">
+                                {username.trim() || 'ArenaHero'} conquered all {TOTAL_LEVELS}{' '}
+                                stages! {gameState.score} pts
+                                {playerRank ? ` · Rank #${playerRank}` : ''}
+                            </p>
+                            <FantasyButton
+                                variant="emerald"
+                                size="lg"
+                                autoFocus
+                                onClick={resetGame}
+                                data-testid="start-button"
+                                className="w-full">
+                                <RotateCw size={18} />
+                                PLAY AGAIN
+                            </FantasyButton>
+                            <div className="w-full grid grid-cols-2 gap-2.5">
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setIsLeaderboardOpen(true);
+                                    }}>
+                                    <Trophy size={15} className="text-amber-300" />
+                                    Standings
+                                </FantasyButton>
+                                <FantasyButton
+                                    className="text-xs sm:text-sm max-sm:!tracking-normal"
+                                    onClick={() => {
+                                        gameAudio.playCrispClick();
+                                        setGameState((prev) => ({ ...prev, status: 'START' }));
+                                    }}>
+                                    <Users size={15} className="text-amber-300" />
+                                    Pick New Class
+                                </FantasyButton>
+                            </div>
                         </div>
-                    </div>
+                    </FantasyPanel>
                 </MenuOverlay>
             )}
+
+            <LoadingScreen title={getConfig('title')} />
         </div>
     );
 }

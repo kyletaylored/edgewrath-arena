@@ -1,0 +1,88 @@
+/**
+ * lucide-react icons for hero classes, weapons, armor, shop moves and
+ * survivor level-up upgrades, so every menu row and card has a symbol.
+ */
+
+import {
+  Axe,
+  Bath,
+  Bird,
+  Bug,
+  Clover,
+  Crosshair,
+  Crown,
+  Flame,
+  FlameKindling,
+  Footprints,
+  Guitar,
+  Hand,
+  HandFist,
+  HeartPulse,
+  Magnet,
+  Music,
+  Shield,
+  ShieldHalf,
+  ShieldPlus,
+  Sparkles,
+  Sun,
+  Sword,
+  Swords,
+  Users,
+  VenetianMask,
+  Wand,
+  WandSparkles,
+  Wind,
+  Zap,
+} from 'lucide-react';
+
+type LucideIcon = typeof Axe;
+
+export const CLASS_ICONS: Record<string, {icon: LucideIcon; color: string}> = {
+  barbarian: {icon: Axe, color: '#f87171'},
+  wizard: {icon: WandSparkles, color: '#c084fc'},
+  bard: {icon: Guitar, color: '#f9a8d4'},
+  paladin: {icon: ShieldHalf, color: '#fcd34d'},
+  rogue: {icon: VenetianMask, color: '#94a3b8'},
+  monk: {icon: HandFist, color: '#fdba74'},
+};
+
+export const WEAPON_ICONS: Record<string, LucideIcon> = {
+  battle_axe: Axe,
+  magic_staff: Wand,
+  flintlock: Crosshair,
+  battle_lute: Music,
+  twin_dagger: Swords,
+  sun_mace: Sun,
+  chi_glove: HandFist,
+  duck_wand: Bird,
+  dragon_handcannon: Flame,
+  greatsword: Sword,
+};
+
+export const ARMOR_ICONS: Record<string, LucideIcon> = {
+  dad_jeans: Shield,
+  tinfoil_crown: Crown,
+  socks_sandals: Footprints,
+  arch_bathrobe: Bath,
+};
+
+export const MOVE_ICONS: Record<string, LucideIcon> = {
+  bees_everywhere: Bug,
+  hyper_wrath: Zap,
+  squire_upgrade: Users,
+};
+
+/** Survivor level-up upgrades from survivorUpgrades.ts. */
+export const UPGRADE_ICONS: Record<string, LucideIcon> = {
+  sharp: Sword,
+  quick: Hand,
+  fleet: Wind,
+  lucky: Clover,
+  regen: HeartPulse,
+  wrath: FlameKindling,
+  bees: Bug,
+  hide: ShieldPlus,
+  magnet: Magnet,
+};
+
+export const FallbackIcon = Sparkles;
