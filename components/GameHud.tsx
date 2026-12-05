@@ -1,18 +1,23 @@
 // tslint:disable
 /* eslint-disable */
 /**
- * In-game HUD: the compact top header (HP, wrath, gold, stage, Menu button)
- * and the overlays drawn over the 3D viewport (callout banner, boss bar,
- * desktop controls hint, touch controls).
+ * In-game HUD, laid out like a horde shooter's:
+ * - `GameHudTop`: a thin XP line along the very top, the hero level, the stage
+ *   progress bar with its set pieces marked (tunnel rushes, the finale or
+ *   champion, the end), which turns into the champion's health bar during a
+ *   duel, the pause button, and the gold / score / stage counters.
+ * The banner, the equipment tray and the touch controls are in
+ * GameHudBottom.tsx, the hero's own health bar floats over the hero
+ * (Game.tsx), and the small building blocks are in hudParts.tsx.
  */
 
-import { Pause, Zap } from 'lucide-react';
+import { Coins, Crown, Flag, Pause, Skull, Star, Swords } from 'lucide-react';
 import React from 'react';
 import { TOTAL_LEVELS, THEME } from '../constants';
-import type { HeroClassDef, HeroLoadout, LiveHudSnapshot, StageDef, WeaponDef } from '../types';
+import { stageMilestones, useSurvivorUi } from '../survivor';
+import type { HeroLoadout, LiveHudSnapshot, StageDef } from '../types';
 import { gameAudio, type GameState } from '../utils/helper';
-import { FantasyButton } from './FantasyUi';
-import { ArenaTouchControls, type TouchState } from './TouchControls';
+import { BAR_TEXT_SHADOW, clamp01, Counter, formatTime, Milestone } from './hudParts';
 
 /** HUD values before the first update from Game. */
 export const INITIAL_HUD: LiveHudSnapshot = {
@@ -31,7 +36,8 @@ export const INITIAL_HUD: LiveHudSnapshot = {
     beeAlertCount: 0,
 };
 
-export interface GameHudHeaderProps {
+
+export interface GameHudTopProps {
     hud: LiveHudSnapshot;
     loadout: HeroLoadout;
     gameState: GameState;
@@ -39,166 +45,134 @@ export interface GameHudHeaderProps {
     setIsGameMenuOpen: (open: boolean) => void;
 }
 
-export function GameHudHeader({
-    hud,
-    loadout,
-    gameState,
-    currentStage,
-    setIsGameMenuOpen,
-}: GameHudHeaderProps) {
+export function GameHudTop({ hud, loadout, gameState, currentStage, setIsGameMenuOpen }: GameHudTopProps) {
+    const s = useSurvivorUi();
+    const xpRatio = clamp01(s.xp / Math.max(1, s.xpNext));
+    const bossUp = !!hud.bossName && hud.bossMaxHp > 0;
+    const finaleWave = currentStage.waves[currentStage.waves.length - 1];
+    const hasChampion = !!(finaleWave?.rival || finaleWave?.boss);
+    const ms = stageMilestones(currentStage.level);
+    const progress = s.timeLeft !== null ? clamp01(1 - s.timeLeft / Math.max(1, s.timeTotal)) : 1;
+    const hurry = s.timeLeft !== null && s.timeLeft <= 10;
+
     return (
-        <header className="w-full max-w-full overflow-x-hidden flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 px-2 sm:px-3 py-1.5 bg-stone-950/90 border-b border-amber-500/35 shrink-0 z-20">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                {/* HP Pill */}
-                <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-stone-900 border border-red-500/50 text-[10px] sm:text-xs font-bold whitespace-nowrap">
-                    <span className="text-red-400">HP</span>
-                    <div className="w-14 sm:w-20 h-2 bg-stone-800 rounded-full overflow-hidden">
-                        <div
-                            className="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-100"
-                            style={{
-                                width: `${Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100))}%`,
-                            }}
-                        />
-                    </div>
-                    <span className="text-amber-100">
-                        {hud.hp}/{hud.maxHp}
-                    </span>
-                </div>
-
-                {/* Wrath / Special Pill */}
-                <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-900 border border-amber-500/45 text-[10px] sm:text-xs font-bold whitespace-nowrap">
-                    <Zap size={12} className="text-amber-400 shrink-0" />
-                    <span className="text-amber-300">
-                        {loadout.classId === 'barbarian'
-                            ? `Wrath ${Math.round(hud.wrath * 100)}%`
-                            : hud.specialReadyRatio >= 0.99
-                                ? 'Move Ready'
-                                : `${Math.round(hud.specialReadyRatio * 100)}%`}
-                    </span>
-                </div>
-
-                {/* Gold & Score Pill */}
-                <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-stone-900 border border-yellow-500/45 text-[10px] sm:text-xs font-bold whitespace-nowrap">
-                    <span className="text-yellow-300">{loadout.gold}g</span>
-                    <span className="text-stone-400 max-[400px]:hidden">|</span>
-                    <span className="text-amber-100 max-[400px]:hidden">
-                        {gameState.score} pts
-                    </span>
-                </div>
-
-                {/* Stage & Foes Pill */}
-                <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-900 border border-purple-400/40 text-[10px] sm:text-xs font-bold whitespace-nowrap">
-                    <span className="text-purple-300">
-                        S{currentStage.level}/{TOTAL_LEVELS}
-                    </span>
-                    <span className="text-stone-300">Foes: {hud.enemiesRemaining}</span>
-                </div>
+        <div
+            className="absolute inset-x-0 top-0 z-20 pointer-events-none select-none"
+            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+            {/* Experience: a thin line along the very top edge */}
+            <div className="h-[6px] w-full bg-black/75" role="progressbar" aria-label="Experience" aria-valuenow={Math.round(xpRatio * 100)}>
+                <div
+                    className="h-full bg-gradient-to-r from-cyan-400 to-sky-300 transition-[width] duration-200"
+                    style={{ width: `${xpRatio * 100}%`, boxShadow: '0 0 8px rgba(56,189,248,.8)' }}
+                />
             </div>
 
-            {/* Exclusively Reserved Top-Right Menu Trigger */}
-            <FantasyButton
-                variant="gold"
-                size="sm"
-                onClick={() => {
-                    gameAudio.playCrispClick();
-                    setIsGameMenuOpen(true);
-                }}
-                data-testid="menu-button"
-                className="shrink-0 !min-h-[34px] !py-1 !px-2.5 !gap-1 !text-[11px]">
-                <Pause size={13} />
-                Menu
-            </FantasyButton>
-        </header>
-    );
-}
-
-export interface GameHudOverlaysProps {
-    gameState: GameState;
-    isPaused: boolean;
-    hud: LiveHudSnapshot;
-    showTouchControls: boolean;
-    showDesktopHint: boolean;
-    leftWep: WeaponDef;
-    rightWep: WeaponDef;
-    currentClass: HeroClassDef;
-    touchRef: React.MutableRefObject<TouchState>;
-}
-
-export function GameHudOverlays({
-    gameState,
-    isPaused,
-    hud,
-    showTouchControls,
-    showDesktopHint,
-    leftWep,
-    rightWep,
-    currentClass,
-    touchRef,
-}: GameHudOverlaysProps) {
-    return (
-        <>
-            {/* Slim Non-Blocking Stage / Bee Chaos Callout Banner */}
-            {gameState.status === 'PLAYING' && !isPaused && hud.bannerText && (
-                <div className="absolute top-3 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-                    <div
-                        className="px-3 py-1 rounded-full bg-stone-950/85 border text-xs font-extrabold tracking-wide shadow-lg"
-                        style={{
-                            borderColor: hud.bannerAccent,
-                            color: hud.bannerAccent,
-                            fontFamily: THEME.fontDisplay,
-                        }}>
-                        {hud.bannerText}
-                    </div>
+            <div className="flex items-stretch gap-1.5 px-2 pt-1.5">
+                {/* Hero level */}
+                <div
+                    className="min-w-[36px] h-8 px-1.5 flex items-center justify-center rounded-md border-2 border-cyan-400 bg-stone-950/90 text-cyan-100 text-base font-black tabular-nums"
+                    style={{ fontFamily: THEME.fontDisplay }}
+                    aria-label={`Level ${s.level}`}
+                    data-testid="hud-level">
+                    {s.level}
                 </div>
-            )}
 
-            {/* Slim Boss Health Bar (Top-Center under header, never overlapping touch corners) */}
-            {gameState.status === 'PLAYING' &&
-                !isPaused &&
-                hud.bossName &&
-                hud.bossMaxHp > 0 && (
-                    <div className="absolute top-11 inset-x-0 flex justify-center pointer-events-none z-20 px-4">
-                        <div className="w-full max-w-xs bg-stone-950/85 border border-red-500/70 rounded-lg px-2.5 py-1 shadow">
-                            <div className="flex justify-between items-center text-[10px] font-bold text-red-300">
-                                <span className="truncate">{hud.bossName}</span>
-                                <span>
+                {/* Stage progress, or the champion's health during a duel */}
+                <div className="relative flex-1 min-w-0 h-8 rounded-md border-2 border-black bg-stone-900/90 overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,.6)]">
+                    {bossUp ? (
+                        <>
+                            <div
+                                className="absolute inset-y-0 left-0 bg-gradient-to-b from-red-500 to-red-700 transition-[width] duration-100"
+                                style={{ width: `${clamp01(hud.bossHp / hud.bossMaxHp) * 100}%` }}
+                            />
+                            <div
+                                className="absolute inset-0 flex items-center justify-between gap-2 px-2 text-[11px] sm:text-sm font-extrabold text-white"
+                                style={{ textShadow: BAR_TEXT_SHADOW }}>
+                                <span className="flex items-center gap-1 min-w-0">
+                                    <Crown size={14} className="text-amber-300 shrink-0" />
+                                    <span className="truncate">{hud.bossName}</span>
+                                </span>
+                                <span className="tabular-nums shrink-0">
                                     {hud.bossHp}/{hud.bossMaxHp}
                                 </span>
                             </div>
-                            <div className="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden mt-0.5">
-                                <div
-                                    className="h-full bg-gradient-to-r from-red-600 to-orange-400 transition-all duration-100"
-                                    style={{
-                                        width: `${Math.max(0, Math.min(100, (hud.bossHp / hud.bossMaxHp) * 100))}%`,
-                                    }}
-                                />
+                        </>
+                    ) : (
+                        <>
+                            <div
+                                className="absolute inset-y-0 left-0 bg-gradient-to-b from-amber-400 to-orange-600 transition-[width] duration-200"
+                                style={{ width: `${progress * 100}%` }}
+                            />
+                            {ms.rushes.map((f) => (
+                                <Milestone key={f} at={f} passed={progress >= f} label="Tunnel rush">
+                                    <Skull size={12} />
+                                </Milestone>
+                            ))}
+                            <Milestone at={ms.finale} passed={progress >= ms.finale} label={hasChampion ? 'Champion' : 'Final wave'}>
+                                {hasChampion ? <Crown size={13} /> : <Swords size={12} />}
+                            </Milestone>
+                            <div
+                                className={`absolute inset-0 flex items-center justify-center text-[11px] sm:text-sm font-extrabold tabular-nums ${hurry ? 'text-red-100' : 'text-white'}`}
+                                style={{ textShadow: BAR_TEXT_SHADOW }}>
+                                <span className="px-1.5 rounded bg-black/45">
+                                    {s.timeLeft !== null
+                                        ? `Survive ${formatTime(s.timeLeft)}`
+                                        : `Clear the arena · ${hud.enemiesRemaining} left`}
+                                </span>
                             </div>
-                        </div>
-                    </div>
-                )}
+                            <Flag size={13} className="absolute right-1 top-1/2 -translate-y-1/2 text-amber-100" />
+                        </>
+                    )}
+                </div>
 
-            {/* Transient Desktop Controls Hint (Strictly hidden on touch & auto-hides after 5s) */}
-            {gameState.status === 'PLAYING' &&
-                !isPaused &&
-                !showTouchControls &&
-                showDesktopHint && (
-                    <div className="absolute bottom-3 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-                        <div className="px-3 py-1 rounded-full bg-stone-950/80 border border-amber-400/30 text-[11px] text-amber-100 font-semibold">
-                            WASD Move · J / L-Click: {leftWep.shortName} · K / R-Click:{' '}
-                            {rightWep.shortName} · Space / E: {currentClass.specialName}
-                        </div>
-                    </div>
-                )}
+                {/* Pause */}
+                <button
+                    type="button"
+                    onClick={() => {
+                        gameAudio.playCrispClick();
+                        setIsGameMenuOpen(true);
+                    }}
+                    data-testid="menu-button"
+                    aria-label="Menu"
+                    className="pointer-events-auto w-9 h-8 shrink-0 flex items-center justify-center rounded-md border-2 border-amber-400 bg-stone-950/90 text-amber-200 active:translate-y-px">
+                    <Pause size={16} />
+                    <span className="sr-only">Menu</span>
+                </button>
+            </div>
 
-            {/* Mobile Two-Thumb Virtual Touch Controls (DOM Sibling outside Game/Canvas) */}
-            {showTouchControls && gameState.status === 'PLAYING' && !isPaused && (
-                <ArenaTouchControls
-                    touch={touchRef}
-                    leftLabel={leftWep.shortName}
-                    rightLabel={rightWep.shortName}
-                    specialReady={hud.specialReadyRatio >= 0.99}
-                />
-            )}
-        </>
+            {/* Counters: gold and score on the left, stage and foes on the right */}
+            <div className="flex justify-between items-start gap-2 px-2 pt-1.5">
+                <div className="flex flex-col gap-1">
+                    <Counter accent="#facc15">
+                        <Coins size={13} className="text-yellow-300" />
+                        {loadout.gold}
+                    </Counter>
+                    <Counter accent="#fde68a">
+                        <Star size={13} className="text-amber-200" />
+                        {gameState.score}
+                    </Counter>
+                    {hud.allyMaxHp > 0 && (
+                        <Counter accent="#38bdf8">
+                            <span className="text-sky-200 text-[10px] sm:text-xs">Sir Bumbles</span>
+                            <span className="inline-block w-10 h-1.5 rounded-full bg-stone-800 overflow-hidden">
+                                <span
+                                    className="block h-full bg-sky-400"
+                                    style={{ width: `${clamp01(hud.allyHp / hud.allyMaxHp) * 100}%` }}
+                                />
+                            </span>
+                        </Counter>
+                    )}
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                    <Counter accent="#c084fc" right>
+                        Stage {currentStage.level}/{TOTAL_LEVELS}
+                    </Counter>
+                    <Counter accent="#f87171" right>
+                        <Skull size={12} className="text-red-300" />
+                        <span data-testid="hud-foes">{hud.enemiesRemaining}</span>
+                    </Counter>
+                </div>
+            </div>
+        </div>
     );
 }

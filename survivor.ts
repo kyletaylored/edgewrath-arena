@@ -205,10 +205,12 @@ export interface SurvivorUi {
   xpNext: number;
   /** Seconds left on the horde timer, or null outside horde stages / after it ends. */
   timeLeft: number | null;
+  /** Length of the horde timer, for the stage progress bar. */
+  timeTotal: number;
   offer: UpgradeOffer[] | null;
 }
 
-let ui: SurvivorUi = {level: 1, xp: 0, xpNext: xpToNext(1), timeLeft: null, offer: null};
+let ui: SurvivorUi = {level: 1, xp: 0, xpNext: xpToNext(1), timeLeft: null, timeTotal: surviveSeconds(1), offer: null};
 const listeners = new Set<() => void>();
 
 function publish(patch: Partial<SurvivorUi>) {
@@ -235,7 +237,19 @@ function publishProgress() {
     xp: state.xp,
     xpNext: xpToNext(state.level),
     timeLeft: hordeActive() ? state.timeLeft : null,
+    timeTotal: state.stage ? surviveSeconds(state.stage.level) : ui.timeTotal,
   });
+}
+
+/**
+ * Where the stage's set pieces fall along the horde timer, as fractions from
+ * 0 to 1: each tunnel rush, and the finale wave (where any champion enters).
+ */
+export function stageMilestones(level: number) {
+  const total = surviveSeconds(level);
+  const rushes: number[] = [];
+  for (let t = RING_FIRST; t < total - 2; t += RING_EVERY) rushes.push(t / total);
+  return {rushes, finale: FINALE_AT};
 }
 
 // ============================================================================

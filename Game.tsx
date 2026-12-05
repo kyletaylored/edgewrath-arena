@@ -412,6 +412,8 @@ function Scene({
   // Player RigidBody + Visual Group Refs
   const playerBodyRef = useRef<RapierRigidBody>(null);
   const playerGroupRef = useRef<THREE.Group>(null);
+  const heroHpRef = useRef<HTMLDivElement>(null);
+  const heroHpFillRef = useRef<HTMLDivElement>(null);
   const [playerMoving, setPlayerMoving] = useState(false);
 
   // Hero animation ref (no React re-renders)
@@ -1455,6 +1457,7 @@ function Scene({
       );
       const pose = updateIntro(dt, _introGame, _introCam);
       _camFocus.set(sim.playerPos.x, 0, sim.playerPos.z);
+      if (heroHpRef.current) heroHpRef.current.style.opacity = '0';
       camera.position.copy(_introCam.pos);
       camera.lookAt(_introCam.look);
       const anim = heroAnimRef.current;
@@ -2340,6 +2343,13 @@ function Scene({
     sim.hudTimer += dt;
     if (sim.hudTimer >= 0.085) {
       sim.hudTimer = 0;
+      if (heroHpRef.current) {
+        heroHpRef.current.style.opacity = '1';
+        heroHpRef.current.dataset.hp = `${Math.max(0, Math.ceil(sim.hp))}/${sim.maxHp}`;
+      }
+      if (heroHpFillRef.current) {
+        heroHpFillRef.current.style.width = `${Math.max(0, Math.min(100, (sim.hp / Math.max(1, sim.maxHp)) * 100))}%`;
+      }
       const bossOrRival = sim.enemies.find(
         (e) => e.alive && (e.kind === 'dragon' || e.kind === 'rival'),
       );
@@ -2394,6 +2404,14 @@ function Scene({
             animRef={heroAnimRef}
             isMoving={playerMoving}
           />
+          {/* The hero's health bar, floating overhead; Game's HUD push keeps it current. */}
+          <Html position={[0, 2.45, 0]} center zIndexRange={[12, 0]} style={{pointerEvents: 'none'}}>
+            <div ref={heroHpRef} data-hero-hp className="w-16 select-none" style={{opacity: 0}}>
+              <div className="h-2 rounded-full bg-stone-950/85 border border-black overflow-hidden">
+                <div ref={heroHpFillRef} className="h-full bg-gradient-to-r from-red-600 to-rose-400" style={{width: '100%'}} />
+              </div>
+            </div>
+          </Html>
           {/* Subtle Warm Player Aura Light */}
           <pointLight
             position={[0, 2.2, 0]}

@@ -39,7 +39,7 @@ for (let s = 0; s < Number(SECS); s++) {
       for (const k of ks) await key(k, 'Key' + k.toUpperCase(), k.toUpperCase().charCodeAt(0), 'keyUp');
     }
   } else await sleep(1000);
-  const st = await ev(`(() => { const txt = document.body.innerText; const lv = txt.match(/LV (\\d+)/)?.[1]; const surv = txt.match(/Survive (\\d+:\\d+)/)?.[1]; const foes = txt.match(/Foes: (\\d+)/)?.[1]; const hp = txt.match(/(\\d+)\\/(\\d+)/)?.[0]; const pts = txt.match(/(\\d+) pts/)?.[1]; const card = /Choose an upgrade/i.test(txt); const over = /(Defeat|Game Over|Victory|Stage Clear|Complete)/i.exec(txt)?.[0]; return {lv, surv, foes, hp, pts, card, over, fps: Math.round(window.__perf?.fps ?? 0), draws: window.__perf?.draws}; })()`);
+  const st = await ev(`(() => { const txt = document.body.innerText; const lv = document.querySelector('[data-testid=hud-level]')?.textContent; const surv = txt.match(/Survive (\\d+:\\d+)/)?.[1]; const foes = document.querySelector('[data-testid=hud-foes]')?.textContent; const hp = document.querySelector('[data-hero-hp]')?.dataset.hp; const pts = txt.match(/(\\d+) pts/)?.[1]; const card = /Choose an upgrade/i.test(txt); const over = /(Defeat|Game Over|Victory|Stage Clear|Complete)/i.exec(txt)?.[0]; return {lv, surv, foes, hp, pts, card, over, fps: Math.round(window.__perf?.fps ?? 0), draws: window.__perf?.draws}; })()`);
   // EXTRA=<js expression> is evaluated every second and logged as `extra`.
   if (process.env.EXTRA) st.extra = await ev(process.env.EXTRA);
   log.push({s, ...st});

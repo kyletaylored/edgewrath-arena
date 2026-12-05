@@ -2,7 +2,8 @@
 /* eslint-disable */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GameOverScreen, VictoryScreen } from './components/EndScreens';
-import { GameHudHeader, GameHudOverlays, INITIAL_HUD } from './components/GameHud';
+import { GameHudTop, INITIAL_HUD } from './components/GameHud';
+import { GameHudOverlays } from './components/GameHudBottom';
 import { HowToPlay } from './components/HowToPlay';
 import { PauseMenu } from './components/PauseMenu';
 import { ShopScreen, type ShopTab } from './components/ShopScreen';
@@ -317,14 +318,6 @@ export default function App() {
             />
 
             
-            {/* Compact Single-Header Gameplay HUD (fits 360px portrait with zero overflow) */}
-            {/* Hidden (but keeping its space, so the view doesn't jump) during the round intro */}
-            {gameState.status === 'PLAYING' && (
-                <div style={{ opacity: introUi.running ? 0 : 1, transition: 'opacity .3s' }}>
-                    <GameHudHeader {...screen} />
-                </div>
-            )}
-
             {/* Main 3D Viewport Container */}
             <div className="flex-1 w-full min-h-0 relative overflow-hidden">
                 <Game
@@ -343,6 +336,12 @@ export default function App() {
                     assistOnRef={assistOnRef}
                 />
 
+                {/* Top HUD over the view: XP, stage progress (or the champion's health), counters; hidden during the round intro */}
+                {gameState.status === 'PLAYING' && (
+                    <div className="absolute inset-0 pointer-events-none" style={{ opacity: introUi.running ? 0 : 1, transition: 'opacity .3s' }}>
+                        <GameHudTop {...screen} />
+                    </div>
+                )}
                 {!introUi.running && <GameHudOverlays {...screen} />}
             </div>
 

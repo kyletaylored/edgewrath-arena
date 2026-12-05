@@ -1,0 +1,86 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 4 of 4 for batch 26: it removes the old two-thumb touch overlay (ArenaTouchControls), which nothing uses any more.
+
+**1. `components/TouchControls.tsx`** (1 edit):
+
+1) Find this exact block:
+
+```
+}
+
+/**
+ * Two-thumb mobile touch overlay for EdgeWrath Arena:
+ * - Left thumb: floating analog stick (XY movement)
+ * - Right thumb: 1 HoldButton (Left Hand) + 2 TapButtons (Right Hand, Hero Special)
+ */
+export function ArenaTouchControls({
+  touch,
+  leftLabel,
+  rightLabel,
+  specialReady,
+}: {
+  touch: React.MutableRefObject<TouchState>;
+  leftLabel: string;
+  rightLabel: string;
+  specialReady: boolean;
+}) {
+  const radius = getConfig('stickRadiusPx');
+  return (
+    <div className="absolute inset-0 z-30 pointer-events-none select-none">
+      <FloatingStick
+        touch={touch}
+        radius={radius}
+        axis="xy"
+        className="left-8 w-[calc(50%-40px)] max-w-[210px] h-[44%] max-h-[190px] min-h-[120px]"
+        style={{bottom: 'calc(28px + env(safe-area-inset-bottom, 0px))'}}
+      />
+      <div
+        className="absolute right-8 flex flex-wrap justify-end items-end gap-3 max-w-[calc(50%-40px)]"
+        style={{bottom: 'calc(28px + env(safe-area-inset-bottom, 0px))'}}>
+        <TapButton
+          touch={touch}
+          name="special"
+          className={`min-w-[52px] min-h-[52px] w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center font-extrabold text-[10px] leading-tight shrink-0 shadow-lg ${
+            specialReady
+              ? 'border-amber-200 bg-amber-500/80 text-stone-950'
+              : 'border-stone-300/60 bg-stone-800/70 text-stone-200'
+          }`}>
+          <span>MOVE</span>
+          <span className="text-[9px] font-bold">
+            {specialReady ? 'READY' : 'WAIT'}
+          </span>
+        </TapButton>
+        <TapButton
+          touch={touch}
+          name="attackRight"
+          className="min-w-[56px] min-h-[56px] w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-purple-200 bg-purple-600/80 text-white font-extrabold text-[10px] leading-tight flex flex-col items-center justify-center shrink-0 shadow-lg">
+          <span>R-HAND</span>
+          <span className="text-[9px] font-semibold truncate max-w-[48px]">
+            {rightLabel}
+          </span>
+        </TapButton>
+        <HoldButton
+          touch={touch}
+          name="attackLeft"
+          className="min-w-[64px] min-h-[64px] w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-orange-200 bg-red-600/80 text-white font-extrabold text-[10px] leading-tight flex flex-col items-center justify-center shrink-0 shadow-lg">
+          <span>L-HAND</span>
+          <span className="text-[9px] font-semibold truncate max-w-[58px]">
+            {leftLabel}
+          </span>
+        </HoldButton>
+      </div>
+    </div>
+  );
+}
+
+```
+
+and replace it with:
+
+```
+}
+
+```
+
+That's the full change.

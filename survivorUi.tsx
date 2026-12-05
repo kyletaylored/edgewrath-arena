@@ -258,12 +258,9 @@ export function SurvivorOverlay({visible}: {visible: boolean}) {
   }, [s.offer]);
 
   if (!visible) return null;
-  const xpRatio = Math.min(1, s.xp / Math.max(1, s.xpNext));
 
   return (
     <div className="absolute inset-0 pointer-events-none select-none z-20">
-      {/* XP bar and timer, just under the top HUD */}
-      <SurvivorHudBar level={s.level} xpRatio={xpRatio} timeLeft={s.timeLeft} />
       {s.offer && <UpgradeCards level={s.level} offer={s.offer} onChoose={chooseUpgrade} />}
     </div>
   );

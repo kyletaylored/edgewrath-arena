@@ -1,0 +1,204 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 4 for batch 26. It adds the lower half of the new HUD in a new file (nothing uses it until part 3) and a small health bar that floats over the hero.
+
+**1. Create a new file `components/GameHudBottom.tsx`** with exactly this code:
+
+```tsx
+// tslint:disable
+/* eslint-disable */
+/**
+ * The lower half of the in-game HUD (the top is GameHudTop in GameHud.tsx):
+ * the callout banner, the equipment tray along the bottom (both hands and the
+ * special move with its charge), the desktop controls hint and the one-hand
+ * touch controls.
+ */
+
+import { Zap } from 'lucide-react';
+import React from 'react';
+import { THEME } from '../constants';
+import type { HeroClassDef, HeroLoadout, LiveHudSnapshot, WeaponDef } from '../types';
+import type { GameState } from '../utils/helper';
+import { FallbackIcon, WEAPON_ICONS } from './fantasyIcons';
+import { clamp01, TraySlot } from './hudParts';
+import { OneHandTouchControls } from './OneHandControls';
+import type { TouchState } from './TouchControls';
+
+export interface GameHudOverlaysProps {
+    gameState: GameState;
+    isPaused: boolean;
+    hud: LiveHudSnapshot;
+    loadout: HeroLoadout;
+    showTouchControls: boolean;
+    showDesktopHint: boolean;
+    leftWep: WeaponDef;
+    rightWep: WeaponDef;
+    currentClass: HeroClassDef;
+    touchRef: React.MutableRefObject<TouchState>;
+}
+
+export function GameHudOverlays({
+    gameState,
+    isPaused,
+    hud,
+    loadout,
+    showTouchControls,
+    showDesktopHint,
+    leftWep,
+    rightWep,
+    currentClass,
+    touchRef,
+}: GameHudOverlaysProps) {
+    const playing = gameState.status === 'PLAYING' && !isPaused;
+    const isBarbarian = loadout.classId === 'barbarian';
+    const charge = isBarbarian ? clamp01(hud.wrath) : clamp01(hud.specialReadyRatio);
+    const specialReady = hud.specialReadyRatio >= 0.99;
+    const LeftIcon = WEAPON_ICONS[leftWep.id] ?? FallbackIcon;
+    const RightIcon = WEAPON_ICONS[rightWep.id] ?? FallbackIcon;
+    return (
+        <>
+            {/* Callout banner, just under the top bars */}
+            {playing && hud.bannerText && (
+                <div className="absolute top-[136px] sm:top-[92px] inset-x-0 flex justify-center pointer-events-none z-20 px-3">
+                    <div
+                        className="px-3 py-1 rounded-full bg-stone-950/85 border text-xs sm:text-sm font-extrabold tracking-wide shadow-lg"
+                        style={{
+                            borderColor: hud.bannerAccent,
+                            color: hud.bannerAccent,
+                            fontFamily: THEME.fontDisplay,
+                        }}>
+                        {hud.bannerText}
+                    </div>
+                </div>
+            )}
+
+            {/* Equipment tray: both hands and the special move */}
+            {playing && (
+                <div
+                    className="absolute inset-x-0 flex flex-col items-center gap-1.5 pointer-events-none z-20 px-3"
+                    style={{ bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
+                    {!showTouchControls && showDesktopHint && (
+                        <div className="px-3 py-1 rounded-full bg-stone-950/80 border border-amber-400/30 text-[11px] text-amber-100 font-semibold">
+                            WASD Move · J / L-Click: {leftWep.shortName} · K / R-Click: {rightWep.shortName} · Space / E:{' '}
+                            {currentClass.specialName}
+                        </div>
+                    )}
+                    <div className="flex gap-1.5 p-1.5 rounded-lg bg-black/70 border border-amber-500/40 shadow-lg">
+                        <TraySlot label={leftWep.shortName} keyHint={showTouchControls ? null : 'J'} color={leftWep.color}>
+                            <LeftIcon size={20} />
+                        </TraySlot>
+                        <TraySlot label={rightWep.shortName} keyHint={showTouchControls ? null : 'K'} color={rightWep.color}>
+                            <RightIcon size={20} />
+                        </TraySlot>
+                        <TraySlot
+                            label={isBarbarian ? `Wrath ${Math.round(charge * 100)}%` : specialReady ? 'Ready!' : 'Charging'}
+                            keyHint={showTouchControls ? null : 'Space'}
+                            color="#fbbf24"
+                            fill={charge}
+                            glow={specialReady}>
+                            <Zap size={20} />
+                        </TraySlot>
+                    </div>
+                </div>
+            )}
+
+            {/* One-hand touch controls: drag anywhere to move, double-tap for the special */}
+            {showTouchControls && playing && <OneHandTouchControls touch={touchRef} specialReady={specialReady} />}
+        </>
+    );
+}
+```
+
+**2. `Game.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+  const playerBodyRef = useRef<RapierRigidBody>(null);
+  const playerGroupRef = useRef<THREE.Group>(null);
+  const [playerMoving, setPlayerMoving] = useState(false);
+
+```
+
+and replace it with:
+
+```
+  const playerBodyRef = useRef<RapierRigidBody>(null);
+  const playerGroupRef = useRef<THREE.Group>(null);
+  const heroHpRef = useRef<HTMLDivElement>(null);
+  const heroHpFillRef = useRef<HTMLDivElement>(null);
+  const [playerMoving, setPlayerMoving] = useState(false);
+
+```
+
+2) Find this exact block:
+
+```
+      const pose = updateIntro(dt, _introGame, _introCam);
+      _camFocus.set(sim.playerPos.x, 0, sim.playerPos.z);
+      camera.position.copy(_introCam.pos);
+      camera.lookAt(_introCam.look);
+```
+
+and replace it with:
+
+```
+      const pose = updateIntro(dt, _introGame, _introCam);
+      _camFocus.set(sim.playerPos.x, 0, sim.playerPos.z);
+      if (heroHpRef.current) heroHpRef.current.style.opacity = '0';
+      camera.position.copy(_introCam.pos);
+      camera.lookAt(_introCam.look);
+```
+
+3) Find this exact block:
+
+```
+    if (sim.hudTimer >= 0.085) {
+      sim.hudTimer = 0;
+      const bossOrRival = sim.enemies.find(
+        (e) => e.alive && (e.kind === 'dragon' || e.kind === 'rival'),
+```
+
+and replace it with:
+
+```
+    if (sim.hudTimer >= 0.085) {
+      sim.hudTimer = 0;
+      if (heroHpRef.current) {
+        heroHpRef.current.style.opacity = '1';
+        heroHpRef.current.dataset.hp = `${Math.max(0, Math.ceil(sim.hp))}/${sim.maxHp}`;
+      }
+      if (heroHpFillRef.current) {
+        heroHpFillRef.current.style.width = `${Math.max(0, Math.min(100, (sim.hp / Math.max(1, sim.maxHp)) * 100))}%`;
+      }
+      const bossOrRival = sim.enemies.find(
+        (e) => e.alive && (e.kind === 'dragon' || e.kind === 'rival'),
+```
+
+4) Find this exact block:
+
+```
+            isMoving={playerMoving}
+          />
+          {/* Subtle Warm Player Aura Light */}
+          <pointLight
+```
+
+and replace it with:
+
+```
+            isMoving={playerMoving}
+          />
+          {/* The hero's health bar, floating overhead; Game's HUD push keeps it current. */}
+          <Html position={[0, 2.45, 0]} center zIndexRange={[12, 0]} style={{pointerEvents: 'none'}}>
+            <div ref={heroHpRef} data-hero-hp className="w-16 select-none" style={{opacity: 0}}>
+              <div className="h-2 rounded-full bg-stone-950/85 border border-black overflow-hidden">
+                <div ref={heroHpFillRef} className="h-full bg-gradient-to-r from-red-600 to-rose-400" style={{width: '100%'}} />
+              </div>
+            </div>
+          </Html>
+          {/* Subtle Warm Player Aura Light */}
+          <pointLight
+```
+
+That's the full change.
