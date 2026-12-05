@@ -2,7 +2,8 @@
 /* eslint-disable */
 /**
  * Title screen: campaign start, Standings / How to Play, hero name, the six
- * hero classes and the mix-and-match starting weapons.
+ * hero classes with a preview of the chosen one (beside the menu on wide
+ * screens, inside it on phones) and the mix-and-match starting weapons.
  */
 
 import { Repeat, ScrollText, Swords, Trophy, User } from 'lucide-react';
@@ -12,6 +13,7 @@ import type { HeroClassDef, HeroClassId, HeroLoadout, WeaponDef } from '../types
 import { gameAudio, MenuOverlay } from '../utils/helper';
 import { ArenaCrest, FantasyButton, FantasyPanel, Medallion, OrnateDivider } from './FantasyUi';
 import { CLASS_ICONS, FallbackIcon, WEAPON_ICONS } from './fantasyIcons';
+import { ClassPreview, useWideLayout } from './ClassPreview';
 
 /** Fresh run loadout for a class: its default hands and the starter weapons. */
 export function createDefaultLoadout(classId: HeroClassId = 'wizard'): HeroLoadout {
@@ -54,6 +56,7 @@ export function TitleScreen({
     leftWep,
     rightWep,
 }: TitleScreenProps) {
+    const wide = useWideLayout();
     // Select class on Start Screen
     const selectClass = (classId: HeroClassId) => {
         gameAudio.playCrispClick();
@@ -81,7 +84,9 @@ export function TitleScreen({
 
     return (
         <MenuOverlay tone="neutral" zIndex={40}>
-            <FantasyPanel className="ew-rise">
+            <div className="w-full flex items-center justify-center gap-4">
+            {wide && <ClassPreview classId={loadout.classId} leftWeapon={loadout.leftWeapon} rightWeapon={loadout.rightWeapon} />}
+            <FantasyPanel className={`ew-rise${wide ? ' shrink-0' : ''}`}>
                 <div className="w-full flex flex-col items-center gap-2.5 [@media(max-height:450px)]:gap-1.5">
                     <div className="flex flex-col items-center gap-1 pt-1 [@media(max-height:450px)]:pt-0">
                         <span className="[@media(max-height:450px)]:hidden">
@@ -180,15 +185,7 @@ export function TitleScreen({
                                 );
                             })}
                         </div>
-                        <div className="ew-parchment px-3 py-1.5 text-[11px] sm:text-xs leading-snug [@media(max-height:450px)]:hidden">
-                            <span className="font-bold text-red-900">
-                                {currentClass.name}:
-                            </span>{' '}
-                            {currentClass.tagline}{' '}
-                            <span className="text-purple-900 font-semibold">
-                                ({currentClass.specialName})
-                            </span>
-                        </div>
+                        {!wide && <ClassPreview classId={loadout.classId} leftWeapon={loadout.leftWeapon} rightWeapon={loadout.rightWeapon} compact />}
                     </div>
 
                     {/* Mix-and-Match Dual-Hand Starting Weapons */}
@@ -226,6 +223,7 @@ export function TitleScreen({
                     </div>
                 </div>
             </FantasyPanel>
+            </div>
         </MenuOverlay>
     );
 }

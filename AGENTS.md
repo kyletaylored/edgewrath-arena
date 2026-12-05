@@ -107,7 +107,7 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `components/hudParts.tsx`: small shared pieces.
   - `components/OneHandControls.tsx`: drag anywhere to move, double-tap for the special.
   - `components/TouchControls.tsx`: touch state and detection.
-- `App.tsx` and `components/*Screen.tsx`: menus, shop, pause, standings, end screens. `components/useLeaderboard.ts` handles the username (defaulting to the Playground display name) and score submission.
+- `App.tsx` and `components/*Screen.tsx`: menus, shop, pause, standings, end screens. `components/ClassPreview.tsx` is the title screen's class preview: a turning 3D hero on a pedestal, with story, stats and moves (beside the menu on wide screens, inside it on phones). `debugMode.ts` is the pause menu's Debug setting, which gates diagnostic overlays. `components/useLeaderboard.ts` handles the username (defaulting to the Playground display name) and score submission.
 - **Tuning:** `constants.ts` has stage definitions, classes, weapons and armor. `playground_config.json` has the values Playground exposes as sliders, read with `getConfig()`.
 
 ## Art and models
@@ -143,7 +143,7 @@ Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D game
    - deflates and base64-encodes the data in about 1,000-character chunks, each prefixed with its own CRC-32
 
    The output module has no imports. The sample `docs/treasure_chest.glb` (3.5 MB, 2,407 triangles, 9 textures) became a 9.5k file at 800 triangles. 500 triangles is about 6k.
-2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data and builds the geometry. A red tag appears over the model only if it fails (`showStatus` also shows the green one). A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
+2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data and builds the geometry. With **Debug mode** on (a pause-menu setting stored in `debugMode.ts`), a tag over the model says whether it decoded; otherwise it stays hidden (`showStatus` forces it on). A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
 3. **Budget:** keep a model file under about 12k characters so it fits one message, sent on its own and before the code that uses it. Tell the agent to copy the chunks exactly.
 
 The earlier PNG route (batch 29: `dev/models-packed/shrink-glb.py` and `pack-png.py`) works locally but not on Playground. The image can't be saved as a project file, and `fetch` can't resolve a relative path in the game's sandboxed page ("Failed to parse URL"). Revisit it if Playground adds an asset manager for 3D games.

@@ -5,10 +5,11 @@
  * how to play, assist, audio, graphics and quit.
  */
 
-import { LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Bug, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
 import React from 'react';
 import { TOTAL_LEVELS } from '../constants';
 import { cycleQualityPreference, qualityLabel, useQuality } from '../quality';
+import { setDebugMode, useDebugMode } from '../debugMode';
 import type { StageDef } from '../types';
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { BannerHeader, FantasyButton, FantasyPanel } from './FantasyUi';
@@ -44,6 +45,7 @@ export function PauseMenu({
     gameStateRef,
     levelStartScoreRef,
 }: PauseMenuProps) {
+    const debugOn = useDebugMode();
     return (
         <MenuOverlay tone="neutral" zIndex={40}>
             <FantasyPanel className="ew-rise">
@@ -137,9 +139,22 @@ export function PauseMenu({
                             Graphics: {qualityLabel(quality)}
                         </FantasyButton>
 
+                        {/* Shows diagnostic overlays, such as model load status */}
+                        <FantasyButton
+                            variant={debugOn ? 'on' : 'stone'}
+                            aria-pressed={debugOn}
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+                            onClick={() => {
+                                gameAudio.playCrispClick();
+                                setDebugMode(!debugOn);
+                            }}>
+                            <Bug size={15} className={debugOn ? '' : 'text-amber-300'} />
+                            Debug: {debugOn ? 'On' : 'Off'}
+                        </FantasyButton>
+
                         <FantasyButton
                             variant="danger"
-                            className="text-xs sm:text-sm max-sm:!tracking-normal col-span-2"
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
                             onClick={() => {
                                 gameAudio.playCrispClick();
                                 setIsGameMenuOpen(false);

@@ -15,6 +15,7 @@ import {Html} from '@react-three/drei';
 import React, {useEffect, useMemo, useState} from 'react';
 import * as THREE from 'three';
 import {type Geometry} from './crowdShapes';
+import {useDebugMode} from './debugMode';
 
 export interface CodeModelData {
   triangles: number;
@@ -89,8 +90,8 @@ export async function decodeCodeModel(model: CodeModelData): Promise<Geometry> {
 
 /**
  * Shows a converted model `height` metres tall, standing on the ground at its
- * group's origin. A red tag appears over it only if it fails to decode;
- * `showStatus` also shows the green one when it loads.
+ * group's origin. In debug mode (pause menu) a tag over it says whether it
+ * decoded, and names the bad chunk if it didn't; `showStatus` forces the tag on.
  */
 export function PackedModel({
   model,
@@ -105,6 +106,7 @@ export function PackedModel({
   position?: [number, number, number];
   rotation?: [number, number, number];
 }) {
+  const debug = useDebugMode();
   const [state, setState] = useState<{geo?: Geometry; note: string; ok: boolean; failed?: boolean}>({note: 'Loading model…', ok: false});
   const material = useMemo(() => new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.75, flatShading: true}), []);
 
@@ -144,7 +146,7 @@ export function PackedModel({
           <mesh geometry={state.geo} material={material} position={[fit.x, fit.y, fit.z]} castShadow receiveShadow />
         </group>
       )}
-      {(showStatus || state.failed) && (
+      {(showStatus || debug) && (
         <Html position={[0, height + 0.6, 0]} center zIndexRange={[10, 0]} style={{pointerEvents: 'none'}}>
           <div
             className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap"
