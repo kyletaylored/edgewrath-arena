@@ -663,20 +663,39 @@ export function HeroCharacter3D({
   );
 }
 
+const _squirePos = new THREE.Vector3();
+
 /** Quirky AI Ally Squire companion (Sir Bumbles). Facing -Z, grounded at Y = 0. */
 export function SquireAllyMesh3D({upgraded}: {upgraded: boolean}) {
+  const rootRef = useRef<THREE.Group>(null);
   const leftLeg = useRef<THREE.Group>(null);
   const rightLeg = useRef<THREE.Group>(null);
   const swordArm = useRef<THREE.Group>(null);
+  const motion = useRef({x: 0, z: 0, walk: 0, phase: 0, init: false});
 
-  useFrame(({clock}) => {
+  useFrame(({clock}, rawDt) => {
     const t = clock.getElapsedTime();
+    const dt = Math.min(rawDt, 0.1);
+    const m = motion.current;
+    // Walk only while actually moving: measure how far the squire went this frame.
+    // Jumps of several metres are respawns or the intro hiding him, not steps.
+    if (rootRef.current && dt > 0) {
+      rootRef.current.getWorldPosition(_squirePos);
+      const moved = m.init ? Math.hypot(_squirePos.x - m.x, _squirePos.z - m.z) : 0;
+      m.init = true;
+      m.x = _squirePos.x;
+      m.z = _squirePos.z;
+      const moving = moved / dt > 0.6 && moved < 3;
+      m.walk += ((moving ? 1 : 0) - m.walk) * Math.min(1, dt * 8);
+      m.phase += dt * 11 * (0.35 + 0.65 * m.walk);
+    }
     if (leftLeg.current && rightLeg.current) {
-      leftLeg.current.rotation.x = Math.sin(t * 11) * 0.45;
-      rightLeg.current.rotation.x = Math.sin(t * 11 + Math.PI) * 0.45;
+      leftLeg.current.rotation.x = Math.sin(m.phase) * 0.45 * m.walk;
+      rightLeg.current.rotation.x = Math.sin(m.phase + Math.PI) * 0.45 * m.walk;
     }
     if (swordArm.current) {
-      swordArm.current.rotation.x = -0.3 + Math.sin(t * 9) * 0.6;
+      // Swings with the stride; a slow, small sway when standing still.
+      swordArm.current.rotation.x = -0.3 + Math.sin(m.phase * 0.82) * 0.6 * m.walk + Math.sin(t * 1.6) * 0.05 * (1 - m.walk);
     }
   });
 
@@ -684,7 +703,7 @@ export function SquireAllyMesh3D({upgraded}: {upgraded: boolean}) {
   const tunicCol = upgraded ? '#0284c7' : '#2563eb';
 
   return (
-    <group scale={[0.88, 0.88, 0.88]}>
+    <group ref={rootRef} scale={[0.88, 0.88, 0.88]}>
       {/* Oversized Bucket Helm */}
       <group position={[0, 1.68, 0]}>
         <mesh castShadow>
