@@ -78,6 +78,7 @@ export default function App() {
     const gameStateRef = useRef(gameState);
     gameStateRef.current = gameState;
 
+    
     const [gameKey, setGameKey] = useState(0);
     const introUi = useIntroUi();
     const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
@@ -315,6 +316,7 @@ export default function App() {
                 volume={getConfig('defaultMusicVolume')}
             />
 
+            
             {/* Compact Single-Header Gameplay HUD (fits 360px portrait with zero overflow) */}
             {/* Hidden (but keeping its space, so the view doesn't jump) during the round intro */}
             {gameState.status === 'PLAYING' && (
@@ -343,6 +345,7 @@ export default function App() {
 
                 {!introUi.running && <GameHudOverlays {...screen} />}
             </div>
+
 
             {gameState.status === 'START' && !autoStartPending && <TitleScreen {...screen} />}
             {gameState.status === 'LEVEL_COMPLETE' && <ShopScreen {...screen} />}
