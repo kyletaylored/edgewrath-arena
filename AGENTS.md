@@ -127,16 +127,26 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
 - Weapons are authored pointing up (+y). The mount tilts them **forward** (a negative x rotation), and the wrist tilt (`wr` in `heroMotion.ts`) leads the swings. A positive tilt points them backwards, which happened once.
 - `docs/model-build-plan.md` tracks what's built and what's next.
 
-### Real 3D models through a PNG (being tested in batch 29)
+### Real 3D models as code (batch 30)
 
-The user can only upload PNG images to Playground, and code only goes in through the chat. A `.glb` can still reach the game packed inside a lossless PNG:
+Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D games get one), images attached in the chat are only visual references to its agent and can't become project files, and code only goes in through the chat. So a `.glb` reaches the game **as code**:
 
-1. **Shrink the model:** `uv run --with pillow python dev/models-packed/shrink-glb.py in.glb small.glb [colorSize=512] [otherSize=256]`. This re-encodes the texture maps as smaller JPEGs and drops tangents. The sample `docs/treasure_chest.glb` went from 3.5 MB to 253 KB.
-2. **Pack it:** `python3 dev/models-packed/pack-png.py small.glb name_model.png`. This writes an 8-bit greyscale PNG with one byte per pixel, holding a magic tag, the length and a CRC-32, then the GLB. It looks like grey static.
-3. **Upload it:** the user uploads the PNG. Playground's agent is told to save it byte for byte at `assets/models/<name>_model.png`, without compressing, resizing or converting it.
-4. **Load it:** `packedModel.tsx` (`<PackedModel url=... height=... />`) fetches the PNG, decodes it itself (no canvas, since browsers can alter canvas pixels), checks the checksum, and hands the GLB to drei's `useGLTF` through a blob URL. A small tag shows whether it unpacked.
+1. **Convert it:**
+   ```
+   uv run --with trimesh --with pyfqmr --with scipy --with pillow --with numpy python dev/models-packed/glb-to-ts.py in.glb modelName.ts MODEL_NAME --triangles 800
+   ```
+   The converter:
+   - welds texture seams
+   - simplifies the mesh to the target triangle count
+   - bakes the textures into vertex colours, which suits the game's flat, toy-like shading
+   - quantizes positions to 16 bits
+   - deflates and base64-encodes the data in about 1,000-character chunks, each prefixed with its own CRC-32
 
-Lossless re-saves of the PNG still unpack. Lossy changes (JPEG, resizing) fail with a clear message. Locally, put the PNG in `dev/assets/models/`, which is git-ignored and served by Vite at `assets/models/`.
+   The output module has no imports. The sample `docs/treasure_chest.glb` (3.5 MB, 2,407 triangles, 9 textures) became a 9.5k file at 800 triangles. 500 triangles is about 6k.
+2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data, builds the geometry and shows a small status tag. A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
+3. **Budget:** keep a model file under about 12k characters so it fits one message, sent on its own and before the code that uses it. Tell the agent to copy the chunks exactly.
+
+The earlier PNG route (batch 29: `dev/models-packed/shrink-glb.py` and `pack-png.py`) works locally but not on Playground. The image can't be saved as a project file, and `fetch` can't resolve a relative path in the game's sandboxed page ("Failed to parse URL"). Revisit it if Playground adds an asset manager for 3D games.
 
 ## Design direction (agreed with the user)
 

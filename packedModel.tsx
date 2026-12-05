@@ -1,24 +1,29 @@
 /**
- * Loads a 3D model (a .glb) that has been packed into a PNG image, for hosts
- * that only accept PNG uploads. The PNG is an 8-bit greyscale image whose
- * pixel bytes are, in order: "GLBPNG01", the payload length and its CRC-32
- * (both uint32, little-endian), then the .glb itself. The local packing tool
- * is dev/models-packed/pack-png.py.
+ * Loads a 3D model that has been converted into code. Playground's 3D games
+ * can't take uploaded model files, so dev/models-packed/glb-to-ts.py turns a
+ * .glb into a small TypeScript module: the mesh simplified, its textures
+ * baked into vertex colours, positions quantized, and the bytes deflated and
+ * base64-encoded in short chunks that each carry a CRC-32.
  *
- * The PNG is fetched and decoded here byte for byte (inflate and scanline
- * unfiltering), not drawn to a canvas, because browsers can alter canvas
- * pixels for privacy. If the host re-encodes the image the checksum fails and
- * the model reports it instead of showing garbage.
+ * This file checks every chunk, inflates the data, builds the geometry and
+ * shows it with the game's usual flat, toy-like shading. If a chunk was
+ * mistyped on its way in, the status tag names it instead of showing a
+ * broken model.
  */
 
-import {Html, useGLTF} from '@react-three/drei';
-import React, {Suspense, useEffect, useMemo, useState} from 'react';
+import {Html} from '@react-three/drei';
+import React, {useEffect, useMemo, useState} from 'react';
 import * as THREE from 'three';
+import {type Geometry} from './crowdShapes';
 
-const MAGIC = 'GLBPNG01';
+export interface CodeModelData {
+  triangles: number;
+  /** "crc32hex:base64" strings, in order. */
+  chunks: string[];
+}
 
 let crcTable: Uint32Array | null = null;
-function crc32(bytes: Uint8Array) {
+function crc32(text: string) {
   if (!crcTable) {
     crcTable = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -28,160 +33,115 @@ function crc32(bytes: Uint8Array) {
     }
   }
   let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  for (let i = 0; i < text.length; i++) crc = crcTable[(crc ^ text.charCodeAt(i)) & 0xff] ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
+async function inflate(data: Uint8Array): Promise<ArrayBuffer> {
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  return new Response(stream).arrayBuffer();
 }
 
-/** Decodes a non-interlaced 8-bit PNG and returns the first channel of every pixel (palette images give the red of each entry). */
-async function pngFirstChannel(png: Uint8Array): Promise<Uint8Array> {
-  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (!sig.every((b, i) => png[i] === b)) throw new Error('not a PNG');
-  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  let width = 0;
-  let height = 0;
-  let colorType = 0;
-  let palette: Uint8Array | null = null;
-  const idat: Uint8Array[] = [];
-  for (let off = 8; off < png.length; ) {
-    const len = view.getUint32(off);
-    const type = String.fromCharCode(png[off + 4], png[off + 5], png[off + 6], png[off + 7]);
-    const body = png.subarray(off + 8, off + 8 + len);
-    if (type === 'IHDR') {
-      width = view.getUint32(off + 8);
-      height = view.getUint32(off + 12);
-      colorType = body[9];
-      if (body[8] !== 8) throw new Error(`unsupported PNG bit depth ${body[8]}`);
-      if (body[12] !== 0) throw new Error('interlaced PNG');
-    } else if (type === 'PLTE') palette = body;
-    else if (type === 'IDAT') idat.push(body);
-    else if (type === 'IEND') break;
-    off += 12 + len;
-  }
-  const channels = ({0: 1, 2: 3, 3: 1, 4: 2, 6: 4} as Record<number, number>)[colorType];
-  if (!channels) throw new Error(`unsupported PNG colour type ${colorType}`);
-  const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
-  idat.reduce((o, c) => (joined.set(c, o), o + c.length), 0);
-  const raw = await inflate(joined);
-
-  // Undo the per-row filters (None, Sub, Up, Average, Paeth), then keep channel 0.
-  const stride = width * channels;
-  const out = new Uint8Array(width * height);
-  let prev = new Uint8Array(stride);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
-    const row = raw.slice(y * (stride + 1) + 1, (y + 1) * (stride + 1));
-    for (let x = 0; x < stride; x++) {
-      const a = x >= channels ? row[x - channels] : 0;
-      const b = prev[x];
-      const c = x >= channels ? prev[x - channels] : 0;
-      let add = 0;
-      if (filter === 1) add = a;
-      else if (filter === 2) add = b;
-      else if (filter === 3) add = (a + b) >> 1;
-      else if (filter === 4) {
-        const p = a + b - c;
-        const pa = Math.abs(p - a);
-        const pb = Math.abs(p - b);
-        const pc = Math.abs(p - c);
-        add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-      }
-      row[x] = (row[x] + add) & 0xff;
+/** Checks and decodes a converted model into an indexed geometry with vertex colours. */
+export async function decodeCodeModel(model: CodeModelData): Promise<Geometry> {
+  let b64 = '';
+  model.chunks.forEach((chunk, i) => {
+    const sep = chunk.indexOf(':');
+    const body = chunk.slice(sep + 1);
+    if (sep !== 8 || parseInt(chunk.slice(0, 8), 16) !== crc32(body)) {
+      throw new Error(`chunk ${i + 1} of ${model.chunks.length} doesn't match its checksum`);
     }
-    for (let x = 0; x < width; x++) {
-      const v = row[x * channels];
-      out[y * width + x] = palette ? palette[v * 3] : v;
-    }
-    prev = row;
+    b64 += body;
+  });
+  const bin = atob(b64);
+  const packed = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
+  const raw = await inflate(packed);
+  const view = new DataView(raw);
+  const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+  if (magic !== 'EWM1') throw new Error('not a converted model');
+  const vertexCount = view.getUint32(4, true);
+  const indexCount = view.getUint32(8, true);
+  const lo = [0, 1, 2].map((k) => view.getFloat32(12 + k * 4, true));
+  const hi = [0, 1, 2].map((k) => view.getFloat32(24 + k * 4, true));
+  const q = new Uint16Array(raw.slice(36, 36 + vertexCount * 6));
+  const rgb = new Uint8Array(raw, 36 + vertexCount * 6, vertexCount * 3);
+  const index = new Uint16Array(raw.slice(36 + vertexCount * 9, 36 + vertexCount * 9 + indexCount * 2));
+
+  const positions = new Float32Array(vertexCount * 3);
+  const colors = new Float32Array(vertexCount * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < vertexCount; i++) {
+    for (let k = 0; k < 3; k++) positions[i * 3 + k] = lo[k] + (q[i * 3 + k] / 65535) * (hi[k] - lo[k]);
+    // Colours were sampled from sRGB textures; convert them so they match the rest of the scene.
+    c.setRGB(rgb[i * 3] / 255, rgb[i * 3 + 1] / 255, rgb[i * 3 + 2] / 255, THREE.SRGBColorSpace);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
   }
-  return out;
-}
-
-/** Fetches a packed PNG and returns the .glb inside it, after checking its length and checksum. */
-export async function unpackModelPng(url: string): Promise<{glb: ArrayBuffer; bytes: number}> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`could not load ${url} (${res.status})`);
-  const pixels = await pngFirstChannel(new Uint8Array(await res.arrayBuffer()));
-  const magic = String.fromCharCode(...pixels.subarray(0, 8));
-  if (magic !== MAGIC) throw new Error('this image has no packed model in it (it may have been re-encoded)');
-  const head = new DataView(pixels.buffer, pixels.byteOffset + 8, 8);
-  const length = head.getUint32(0, true);
-  const expected = head.getUint32(4, true);
-  if (16 + length > pixels.length) throw new Error('packed model is cut short');
-  const payload = pixels.slice(16, 16 + length);
-  if (crc32(payload) !== expected) throw new Error('checksum mismatch: the image was changed after packing');
-  return {glb: payload.buffer as ArrayBuffer, bytes: length};
-}
-
-function GltfScene({url, height}: {url: string; height: number}) {
-  const {scene} = useGLTF(url);
-  // Scale to the requested height and stand it on the ground.
-  const fitted = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(scene);
-    const size = box.getSize(new THREE.Vector3());
-    const k = height / Math.max(1e-3, size.y);
-    scene.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-    });
-    return {k, x: -(box.min.x + box.max.x) / 2, y: -box.min.y, z: -(box.min.z + box.max.z) / 2};
-  }, [scene, height]);
-  return (
-    <group scale={fitted.k}>
-      <primitive object={scene} position={[fitted.x, fitted.y, fitted.z]} />
-    </group>
-  );
+  const geo: Geometry = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
- * Shows a model packed into the PNG at `url`, `height` metres tall, with a
- * small status tag above it saying whether it unpacked cleanly.
+ * Shows a converted model `height` metres tall, standing on the ground at its
+ * group's origin, with an optional status tag saying whether it decoded.
  */
 export function PackedModel({
-  url,
+  model,
   height = 1.2,
   showStatus = true,
   position,
   rotation,
 }: {
-  url: string;
+  model: CodeModelData;
   height?: number;
   showStatus?: boolean;
   position?: [number, number, number];
   rotation?: [number, number, number];
 }) {
-  const [state, setState] = useState<{blobUrl?: string; note: string; ok: boolean}>({note: 'Loading packed model…', ok: false});
+  const [state, setState] = useState<{geo?: Geometry; note: string; ok: boolean}>({note: 'Loading model…', ok: false});
+  const material = useMemo(() => new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.75, flatShading: true}), []);
 
   useEffect(() => {
-    let blobUrl: string | undefined;
     let cancelled = false;
-    unpackModelPng(url)
-      .then(({glb, bytes}) => {
-        if (cancelled) return;
-        blobUrl = URL.createObjectURL(new Blob([glb], {type: 'model/gltf-binary'}));
-        setState({blobUrl, ok: true, note: `Packed model OK · ${Math.round(bytes / 1024)} KB · checksum ✓`});
-        console.info('[packedModel]', url, 'unpacked', bytes, 'bytes');
+    let made: Geometry | undefined;
+    decodeCodeModel(model)
+      .then((geo) => {
+        made = geo;
+        if (cancelled) return geo.dispose();
+        setState({geo, ok: true, note: `Model OK · ${model.triangles} triangles · checksums ✓`});
       })
       .catch((e: Error) => {
-        if (cancelled) return;
-        setState({ok: false, note: `Packed model failed: ${e.message}`});
-        console.warn('[packedModel]', url, e);
+        if (!cancelled) setState({ok: false, note: `Model failed: ${e.message}`});
+        console.warn('[packedModel]', e);
       });
     return () => {
       cancelled = true;
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      made?.dispose();
     };
-  }, [url]);
+  }, [model]);
+  useEffect(() => () => material.dispose(), [material]);
+
+  // Scale to the requested height and stand it on the ground, centred.
+  const fit = useMemo(() => {
+    if (!state.geo) return null;
+    state.geo.computeBoundingBox();
+    const box = state.geo.boundingBox!;
+    const k = height / Math.max(1e-6, box.max.y - box.min.y);
+    return {k, x: -(box.min.x + box.max.x) / 2, y: -box.min.y, z: -(box.min.z + box.max.z) / 2};
+  }, [state.geo, height]);
 
   return (
     <group position={position} rotation={rotation}>
-      {state.blobUrl && (
-        <Suspense fallback={null}>
-          <GltfScene url={state.blobUrl} height={height} />
-        </Suspense>
+      {state.geo && fit && (
+        <group scale={fit.k}>
+          <mesh geometry={state.geo} material={material} position={[fit.x, fit.y, fit.z]} castShadow receiveShadow />
+        </group>
       )}
       {showStatus && (
         <Html position={[0, height + 0.6, 0]} center zIndexRange={[10, 0]} style={{pointerEvents: 'none'}}>

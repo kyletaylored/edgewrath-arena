@@ -76,6 +76,7 @@ import {BossIntroOverlay} from './bossIntroView';
 import {pickTunnels, tunnelExit} from './tunnels';
 import {TunnelMouths} from './tunnelsView';
 import {PackedModel} from './packedModel';
+import {TREASURE_CHEST} from './modelTreasureChest';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
@@ -128,9 +129,6 @@ const ALLY_MAX_ATTACKERS = 2;
 /** Sir Bumbles gets his breath back at this many HP per second once he's gone ALLY_CALM_SEC without a hit. */
 const ALLY_REGEN = 8;
 const ALLY_CALM_SEC = 2.5;
-
-/** Test: a treasure chest model packed into a PNG (see packedModel.tsx), shown beside the hero's start spot. */
-const PACKED_CHEST_URL = 'assets/models/treasure_chest_model.png';
 
 /** How quickly the follow camera catches up with the hero (per second); higher is tighter. */
 const CAMERA_FOLLOW_RATE = 9;
@@ -2521,7 +2519,8 @@ function Scene({
       <ColosseumEnvironment />
       <BreakablesView version={breakablesVersion} />
       <TunnelMouths arenaR={arenaR} />
-      <PackedModel url={PACKED_CHEST_URL} position={[2.8, 0, 5.4]} rotation={[0, -0.7, 0]} height={1.1} />
+      {/* Test: a treasure chest converted from a .glb into code (see packedModel.tsx), beside the hero's start spot. */}
+      <PackedModel model={TREASURE_CHEST} position={[2.8, 0, 5.4]} rotation={[0, -0.7, 0]} height={1.1} />
       <IntroFx />
 
 
