@@ -110,6 +110,7 @@ export function PackedModel({
   const [state, setState] = useState<{geo?: Geometry; note: string; ok: boolean; failed?: boolean}>({note: 'Loading model…', ok: false});
   const material = useMemo(() => new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.75, flatShading: true}), []);
 
+
   useEffect(() => {
     let cancelled = false;
     let made: Geometry | undefined;

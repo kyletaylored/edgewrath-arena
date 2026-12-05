@@ -6,6 +6,7 @@
  * screens, inside it on phones) and the mix-and-match starting weapons.
  */
 
+
 import { Repeat, ScrollText, Swords, Trophy, User } from 'lucide-react';
 import React from 'react';
 import { HERO_CLASSES, HERO_CLASS_LIST, STARTER_WEAPON_IDS, getConfig } from '../constants';
@@ -187,6 +188,7 @@ export function TitleScreen({
                         </div>
                         {!wide && <ClassPreview classId={loadout.classId} leftWeapon={loadout.leftWeapon} rightWeapon={loadout.rightWeapon} compact />}
                     </div>
+
 
                     {/* Mix-and-Match Dual-Hand Starting Weapons */}
                     <div className="w-full grid grid-cols-2 gap-2">
