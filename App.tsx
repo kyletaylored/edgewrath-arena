@@ -352,6 +352,7 @@ export default function App() {
             </div>
 
 
+
             {gameState.status === 'START' && !autoStartPending && <TitleScreen {...screen} />}
             {gameState.status === 'LEVEL_COMPLETE' && <ShopScreen {...screen} />}
             {/* Pause menu: primary status stays PLAYING */}

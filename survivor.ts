@@ -249,6 +249,7 @@ export function survivorLevel() {
   return state.level;
 }
 
+
 /**
  * Where the stage's set pieces fall along the horde timer, as fractions from
  * 0 to 1: each tunnel rush, and the finale wave (where any champion enters).

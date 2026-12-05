@@ -8,17 +8,18 @@
  * animations, same weapon placement). Classes that haven't been rebuilt from
  * their concept sheets yet fall back to `HeroCharacter3D`.
  *
- * Joints match the old model so `WeaponMesh3D` sits in the hands unchanged:
+ * Joints match the old model so weapons (heroWeapons.tsx) sit in the hands unchanged:
  * shoulders at (±0.38, 1.38, 0), hips at (±0.15, 0.72, 0), facing -Z, feet at
  * y = 0. On top of that the rig has a spine (the torso, head and arms twist
  * and lean around the waist), elbows and knees. Weapons ride the forearm,
- * offset back to the shoulder so their rest pose is the same as before.
+ * offset back to the shoulder, and tilt at the wrist during a move.
  */
+
 
 import {useFrame} from '@react-three/fiber';
 import React, {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
-import {HeroCharacter3D, WeaponMesh3D} from './components/ArenaModels';
+import {HeroCharacter3D} from './components/ArenaModels';
 import {HERO_CLASSES} from './constants';
 import {bake, createMaterials} from './crowd';
 import {type Geometry, HALF_PI, type MaterialKey} from './crowdShapes';
@@ -28,6 +29,7 @@ import {bardParts} from './heroBard';
 import {monkParts} from './heroMonk';
 import {paladinParts} from './heroPaladin';
 import {rogueParts} from './heroRogue';
+import {HeroWeapon, MOUNTS} from './heroWeapons';
 import {wizardParts} from './heroWizard';
 import {type ArmorId, type HeroClassId, type WeaponId} from './types';
 
@@ -110,6 +112,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
 
   const scaleRef = useRef<THREE.Group>(null);
   const bones = useRef({} as Partial<Record<HeroBone, THREE.Group | null>>);
+  const wrists = useRef({} as Partial<Record<'left' | 'right', THREE.Group | null>>);
   const auraRef = useRef<THREE.Mesh>(null);
   const shieldRef = useRef<THREE.Mesh>(null);
   const motion = useRef(createMotion());
@@ -159,6 +162,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
         sx: -0.12 + armWalk - 0.35 * hit + 0.02 * breath,
         sz: s * (0.08 + 0.3 * w + 0.4 * hit + 0.02 * breath),
         el: 0.1 + 0.35 * w + 0.3 * hit + Math.max(0, armWalk) * 0.6,
+        wr: 0,
         yaw: 0,
         pitch: 0,
         dip: 0,
@@ -182,7 +186,9 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
       o.sx += (p.sx - o.sx) * k;
       o.sz += (p.sz - o.sz) * k;
       o.el += (p.el - o.el) * k;
+      o.wr += (p.wr - o.wr) * k;
     }
+
 
     if (b.root) {
       // Bounce peaks at mid-stride, dips on each footfall; Wrath crouches and attacks drop the hips.
@@ -196,6 +202,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
       const o = sm[side];
       b[`${side}Arm`]?.rotation.set(o.sx, 0, o.sz);
       b[`${side}Forearm`]?.rotation.set(o.el, 0, 0);
+      wrists.current[side]?.rotation.set(o.wr * (MOUNTS[side === 'left' ? leftWeapon : rightWeapon].wrist ?? 1), 0, 0);
       // Legs: stride with a knee that folds on the swing-through, plus a wide, bent Wrath stance.
       const legPh = side === 'left' ? ph : ph + Math.PI;
       const thigh = Math.sin(legPh) * 0.6 * wb + 0.45 * w + 1.2 * dip;
@@ -239,7 +246,13 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
           {meshes(fore)}
           {/* Weapons are authored relative to the shoulder; shift them back so they sit in the fist. */}
           <group position={offset(upper, fore)}>
-            <WeaponMesh3D weaponId={weaponId} hand={side} />
+            <HeroWeapon
+              weaponId={weaponId}
+              hand={side}
+              wristRef={(g) => {
+                wrists.current[side] = g;
+              }}
+            />
           </group>
         </group>
       </group>
