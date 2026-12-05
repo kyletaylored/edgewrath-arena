@@ -468,9 +468,11 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
     }
   }
 
+  
   const progress = Math.min(1, state.elapsed / surviveSeconds(stage.level));
   const rate = spawnRate(stage.level) * (1 + SPAWN_RAMP * progress) * (state.bossSeen ? BOSS_SPAWN_MULT : 1);
   state.spawnAcc += rate * dt;
+
 
   let alive = 0;
   for (const e of sim.enemies) if (e.alive) alive++;
