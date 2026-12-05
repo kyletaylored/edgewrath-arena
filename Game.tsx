@@ -840,6 +840,7 @@ function Scene({
     allyRef.current.hp = allyRef.current.maxHp;
     allyRef.current.respawnTimer = 0;
 
+    
     resetSurvivor(stageDef);
     resetBreakables(arenaR, stageDef.level);
     setBreakablesVersion(breakablesLayoutVersion());
@@ -2003,6 +2004,7 @@ function Scene({
         sim.shakeAmp = Math.max(sim.shakeAmp, 0.25);
       }
     }
+
 
     // -----------------------------------------------------------------------
     // 6. Update Buzzing Homing 3D Bees!

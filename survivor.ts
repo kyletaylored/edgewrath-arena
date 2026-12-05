@@ -30,6 +30,7 @@
  * Upgrades and level reset at the start of every stage.
  */
 
+
 import {useSyncExternalStore} from 'react';
 import {nearestBreakable} from './breakables';
 import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
@@ -308,6 +309,7 @@ export function dropSurvivorXp(x: number, z: number, xp: number) {
     g.pulled = false;
   }
 }
+
 
 /**
  * Points the hero's aim at the nearest enemy within `range` (or, with none,
