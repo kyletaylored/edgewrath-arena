@@ -1,0 +1,116 @@
+{
+  "source": "Workshop Rumble PRD: 4-player 2.5D holiday arcade brawler for desktop and mobile browsers",
+  "default_model": "gemini-3-pro-image-preview",
+  "aspect_ratio": "16:9",
+  "image_size": "2K",
+  "style_lock": "Cel-shaded stylized 2.5D game render for a goofy holiday side-scrolling brawler in the browser, matching the look of the reference gameplay screenshot: bold clean dark outlines around characters and props, flat colors with two or three hard-edged shading tones, crisp graphic shadows, matte surfaces with no glossy highlights or plastic shine. Chunky toy-like characters with big heads and hands, built from simple rounded shapes, solid-color clothing with no knit or fabric patterns. Bright cheerful readable holiday colors. Family friendly slapstick: enemies pop into cookie crumbs, snow puffs, confetti and bonk stars only. Strictly avoid photorealism, gritty textures, fur strands, blood, injuries, gore, horror, realistic weapons, sexualized proportions, real brands or logos, religious symbols, real people, readable text, letters or numbers, watermarks, and motion blur",
+  "characters": [
+    {
+      "id": "character_lineup",
+      "name": "Elf squad lineup",
+      "prompt": "Cartoon cel-shaded look like a stylized game with an outline shader: thick dark ink outlines, flat colors with one hard-edged shadow tone, no gradients or gloss. Cel-shaded character model sheet on a plain flat light gray studio background with nothing else in the scene. The background above and around every character is completely empty flat light gray: no faint, ghosted, blurred or second copies of any character. Exactly four chunky vinyl-toy elf heroes standing side by side in a neutral stance, front view, each drawn once as one crisp full-body figure filling most of the frame height, each with a small row of flat color swatches under it. First, left: a balanced elf with a green and red outfit, a tall green pointed hat with a red zigzag brim, holding a pair of short candy-cane batons, one in each hand. Second: a lean speedy elf in sky blue with a blue pointed hat, windswept hair and a long glittery tinsel garland whip coiled in one hand. Third: a big round chunky elf in purple, a purple pointed hat, holding an oversized toy mallet with a cartoon wooden handle and a soft round striped head. Fourth, right: a gold and brown elf with a cozy brown hat with a gold bell, carrying a chunky hot-cocoa-mug-shaped launcher cannon with a white marshmallow poking out. Each elf has pointy ears, a distinct silhouette and solid-color clothing with no patterns except simple stripes on the legs. Limbs as separate, clearly attached chunky pieces, no capes. No blood, no real weapons. Absolutely no text, letters, numbers, labels or captions anywhere; swatches are plain unlabeled color squares.",
+      "ref_images": [],
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/character_lineup.png"
+    },
+    {
+      "id": "enemies_stage1_bakery",
+      "name": "Stage 1 bakery enemies and boss Chef Frosting",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Cel-shaded enemy model sheet on a plain flat light gray studio background with nothing else in the scene, thick dark outlines, flat colors with one hard-edged shadow tone, matte, no gloss. The background above and around every character is completely empty flat light gray: no faint, ghosted or second copies of any character. Draw each character only once, front three-quarter view, chunky vinyl-toy proportions, limbs as separate attached chunky pieces. Top row: four enemies of the same stage, standing in a row at similar height except the brute who is bigger. Bottom: the stage boss, drawn once, huge, centered, about twice the height of the elves' scale. A small row of flat color swatches along the bottom. Family friendly, goofy and mischievous, never scary, no weapons that look real. Absolutely no text, letters, numbers, labels or captions anywhere; swatches are plain unlabeled color squares. Stage 1 gingerbread bakery, all enemies are gingerbread-colored or baked-goods. Top row, left to right: first, a small plain gingerbread man with a frowning icing face and three candy buttons; second, a gingerbread man with a gumdrop-covered hat, holding a small sack of gumdrops; third, a thin gingerbread man in a running pose with sparkle speed-lines and a red icing headband; fourth, a big square brute made of dense fruitcake with candied-fruit studs. Bottom center: the boss, a giant gingerbread baker with a tall white chef hat, a thick icing mustache, an apron, and a huge rolling pin. The sheet contains pictures only: there is no writing of any kind on the sheet, and no name or caption under any character.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/enemies_stage1_bakery.png"
+    },
+    {
+      "id": "enemies_stage2_courtyard",
+      "name": "Stage 2 courtyard enemies and boss King Blizzard",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Cel-shaded enemy model sheet on a plain flat light gray studio background with nothing else in the scene, thick dark outlines, flat colors with one hard-edged shadow tone, matte, no gloss. The background above and around every character is completely empty flat light gray: no faint, ghosted or second copies of any character. Draw each character only once, front three-quarter view, chunky vinyl-toy proportions, limbs as separate attached chunky pieces. Top row: four enemies of the same stage, standing in a row at similar height except the brute who is bigger. Bottom: the stage boss, drawn once, huge, centered, about twice the height of the elves' scale. A small row of flat color swatches along the bottom. Family friendly, goofy and mischievous, never scary, no weapons that look real. Absolutely no text, letters, numbers, labels or captions anywhere; swatches are plain unlabeled color squares. Stage 2 frosty courtyard of snowmen. Top row, left to right: a snowball grunt, a small two-ball snowman with coal eyes and a carrot nose; an icicle lobber, a snowman with a bucket hat holding a handful of icicles; a sled-skater, a lean snowman crouched on a small wooden sled with a scarf trailing behind; a yeti-snowman brute, a huge shaggy-looking white snowman brute with a big goofy grin and a wide body. Boss: King Blizzard, a giant triple-stacked snowman with a jagged ice crown and a billowing blue scarf, the stack visibly made of three separate rolling balls.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/enemies_stage2_courtyard.png"
+    },
+    {
+      "id": "enemies_stage3_outpost",
+      "name": "Stage 3 outpost enemies and boss Captain Naughty",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Cel-shaded enemy model sheet on a plain flat light gray studio background with nothing else in the scene, thick dark outlines, flat colors with one hard-edged shadow tone, matte, no gloss. The background above and around every character is completely empty flat light gray: no faint, ghosted or second copies of any character. Draw each character only once, front three-quarter view, chunky vinyl-toy proportions, limbs as separate attached chunky pieces. Top row: four enemies of the same stage, standing in a row at similar height except the brute who is bigger. Bottom: the stage boss, drawn once, huge, centered, about twice the height of the elves' scale. A small row of flat color swatches along the bottom. Family friendly, goofy and mischievous, never scary, no weapons that look real. Absolutely no text, letters, numbers, labels or captions anywhere; swatches are plain unlabeled color squares. Stage 3 South Pole outpost: five rival elves, and EVERY one of them wears a dark teal parka or coat with orange trim and a fur-trimmed hood or teal hat, with charcoal pants and dark gloves, no green or red clothing anywhere on any of them. Top row, left to right: first, a grumpy elf in a teal parka with a fur hood, arms crossed; second, an elf carrying a chunky toy snow-blower cannon; third, an elf in a teal parka on ice skates in a skating pose; fourth, a big round elf in a teal parka hauling an oversized sack of black coal lumps on one shoulder. Bottom center: the boss, a rival elf captain in a captain's hat and teal coat, riding a bouncy wind-up toy sleigh contraption with a giant key on its back, springs and cartoon wheels. The four hero elves from the reference image must NOT appear anywhere in this image. The sheet contains pictures only, with no text of any kind.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/enemies_stage3_outpost.png"
+    },
+    {
+      "id": "enemies_stage4_toyfactory",
+      "name": "Stage 4 toy factory enemies and boss Mega-Bot 3000",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Cel-shaded enemy model sheet on a plain flat light gray studio background with nothing else in the scene, thick dark outlines, flat colors with one hard-edged shadow tone, matte, no gloss. The background above and around every character is completely empty flat light gray: no faint, ghosted or second copies of any character. Draw each character only once, front three-quarter view, chunky vinyl-toy proportions, limbs as separate attached chunky pieces. Top row: four enemies of the same stage, standing in a row at similar height except the brute who is bigger. Bottom: the stage boss, drawn once, huge, centered, about twice the height of the elves' scale. A small row of flat color swatches along the bottom. Family friendly, goofy and mischievous, never scary, no weapons that look real. Absolutely no text, letters, numbers, labels or captions anywhere; swatches are plain unlabeled color squares. Stage 4 toybox factory of mischievous tin and plastic toys. Top row, left to right: a wind-up soldier grunt, a toy soldier with a big key in its back and a tall hat; a jack-in-the-box zoner, a clown-faced spring toy popping out of a colorful box on a coiled spring; an RC car zoomer, a small chunky remote-control car with big wheels and a cheeky face; a giant nutcracker brute, a huge wooden nutcracker with a big jaw and a tall hat. Boss: Mega-Bot 3000, a clunky tin-toy robot with rivets, a glowing round window face, and big spring-loaded boxing-glove fists on coiled springs.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/enemies_stage4_toyfactory.png"
+    },
+    {
+      "id": "gameplay_bakery_brawl",
+      "name": "Gameplay mock: stage 1 brawl",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. In-game screenshot of a 2.5D side-scrolling beat 'em up (belt scroller), flat side-on camera with lane depth: a gingerbread bakery interior with long counters, giant cakes and cookie-jar props, warm lights, a conveyor belt in the background. In the foreground lanes, the four elf heroes from the model sheet fight a crowd of gingerbread enemies from the enemy sheet: the green elf mid three-hit candy-cane combo, the blue elf cracking a tinsel whip, the purple elf slamming a mallet, the gold elf firing marshmallows. Gingerbread enemies pop into cookie crumbs, confetti and comic stars. A glowing right-pointing arrow shape floats near the right edge. A breakable gift crate sits in a lane. Keep the top corners empty scenery with no HUD, no score, no digits and no symbols of any kind. Characters small but readable. Characters must match the model sheets exactly.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/gameplay_bakery_brawl.png"
+    },
+    {
+      "id": "gameplay_factory_boss",
+      "name": "Gameplay mock: boss fight with Mega-Bot 3000",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. In-game screenshot of a 2.5D side-scrolling beat 'em up boss fight in a toybox factory with conveyor belts, giant gears and toy shelves, flat side-on camera with lane depth. Mega-Bot 3000 winds up a telegraphed spring-glove punch with a big glowing warning ring on the floor below it; the four elf heroes dodge and attack around it, one performing a spinning candy-cane super attack with swirl effects. A few Jack-in-the-box and nutcracker enemies in the background. Bonk stars, hit sparks and gear pieces. Keep the top corners empty scenery with no HUD, no score, no digits and no symbols of any kind. Characters must match the model sheets exactly.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/gameplay_factory_boss.png"
+    },
+    {
+      "id": "ui_mobile_hud",
+      "name": "UI mock: mobile touch HUD",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Game HUD design mock overlaid on a softly blurred cel-shaded toy workshop side-scroller scene, in landscape phone layout. Left: a large translucent circular virtual thumbstick. Right: three big round thumb-friendly buttons in an arc, each with a simple flat icon and no text: a candy-cane bonk icon, an up-arrow jump icon, and a lightning-star dash icon. Top left: four player portrait badges of the four elves with a blank rounded health bar under each and a small super meter bar. Top center: a blank rounded combo bar. Matte solid-color panels with thick dark outlines and a subtle drop shadow, no glass, no gloss, no shiny highlights. Use blank rounded bars everywhere instead of any letters or numbers. Clean, readable, mobile-friendly.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/ui_mobile_hud.png"
+    },
+    {
+      "id": "pickups_and_fx",
+      "name": "Pickups, props and hit effects sheet",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Props parts sheet on a plain flat light gray studio background with nothing else in the scene: a neat grid of separate, isolated, evenly spaced cel-shaded 2.5D game props with thick dark outlines and flat shading: a breakable wrapped gift crate intact and a second one cracked open; a chocolate-chip cookie; a steaming mug of hot cocoa with a marshmallow; a golden ornament ball; a star tree topper in glowing gold; a big wooden barrel; a stack of toy blocks; plus a set of comic effects drawn flat: a bonk star burst, a cookie-crumb burst, a snow puff, a confetti burst, a hit spark and a dust cloud. A tiny row of flat color swatches along the bottom. Every piece fully visible and not overlapping. No text, letters or numbers.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/pickups_and_fx.png"
+    },
+    {
+      "id": "stage_backdrops",
+      "name": "Stage backdrop panels",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/workshop-rumble-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. A clean 2 by 2 grid of four wide side-scroller stage background paintings in the same cel-shaded style, each with clear separation between them by a thin gray gutter, no characters: top left, a gingerbread bakery interior with giant cakes, gumdrop lamps and counters; top right, a snowy courtyard with snowmen statues, pine trees and string lights at dusk; bottom left, a South Pole outpost with a striped pole, ice huts, crates and an aurora sky; bottom right, a toybox factory with conveyor belts, giant gears, toy shelves and glowing bulbs. Each shows a flat walkable floor strip along the bottom third and layered background depth. No text, letters or numbers anywhere.",
+      "status": "completed",
+      "output_path": "handoff/workshop-rumble-art/stage_backdrops.png"
+    }
+  ]
+}
