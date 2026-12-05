@@ -4,6 +4,7 @@
 //   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton
 //   ?cam=front    with solo, a close three-quarter view for comparing against concept art
 //   ?hero=<class>&armor=<id,id>  the hero rig alone, e.g. ?hero=barbarian&armor=dad_jeans&cam=front
+//   ?ally=1 | ?ally=golden  Sir Bumbles alone (standard or Golden Squire); attack=1 swings every 1.15 s, walk=1 walks him forward on a loop
 //   ?zoom=1.4     pull the camera back (e.g. to fit a tall hat)
 //   ?cam=side     with solo or hero, a side-on view for reading swings and lean
 //   Animation triggers, for solo rigs and the hero:
@@ -21,6 +22,7 @@ import {createRoot} from 'react-dom/client';
 import * as THREE from 'three';
 import {GoblinMesh3D, SkeletonMesh3D} from '../components/ArenaModels';
 import {CrowdRenderer, type CrowdEnemy, type CrowdHandle} from '../crowd';
+import {type AllyAnim, SquireAllyModel} from '../allyRig';
 import {HeroModel} from '../heroRig';
 import {PostEffects, SceneEnvironment} from '../lookdev';
 import type {ArmorId, HeroClassId, WeaponId} from '../types';
@@ -29,7 +31,8 @@ import {installPerfOverlay} from './perf-overlay';
 const params = new URLSearchParams(location.search);
 const hero = params.get('hero') as HeroClassId | null;
 const heroArmor = (params.get('armor')?.split(',').filter(Boolean) ?? []) as ArmorId[];
-const solo = params.get('solo') ?? (hero ? 'hero' : null);
+const ally = params.get('ally');
+const solo = params.get('solo') ?? (hero ? 'hero' : ally ? 'ally' : null);
 const cam = params.get('cam') ?? 'game';
 const attack = params.get('attack');
 const hitOn = params.get('hit') === '1';
@@ -55,7 +58,7 @@ const view = {
   target: baseView.target.map((v, i) => (i === 1 ? v * zoom : v)) as [number, number, number],
 };
 
-const kinds = hero ? [] : crowdCount ? [] : solo ? [solo] : ['skeleton', 'goblin', 'brute'];
+const kinds = hero || ally ? [] : crowdCount ? [] : solo ? [solo] : ['skeleton', 'goblin', 'brute'];
 const enemies: (CrowdEnemy & {attackCd: number; baseX: number; angle: number; radius: number})[] = kinds.map((kind, i) => ({
   kind,
   x: solo ? 0 : (i - 1) * 1.6,
@@ -165,6 +168,29 @@ function HeroPreview({classId, armor}: {classId: HeroClassId; armor: ArmorId[]})
   );
 }
 
+const allyAnim: {current: AllyAnim} = {current: {swing: 0, hitFlash: 0}};
+
+/** Mimics Game.tsx's ally block: swing jumps to 1 on a strike and decays at 4.2/s, hitFlash decays at 3/s. Walking moves him forward and loops back. */
+function AllyPreview({golden}: {golden: boolean}) {
+  const group = useRef<THREE.Group>(null);
+  const t = useRef(0);
+  useFrame((_, dt) => {
+    const prev = t.current;
+    t.current += dt;
+    const a = allyAnim.current;
+    a.swing = Math.max(0, a.swing - dt * 4.2);
+    a.hitFlash = Math.max(0, a.hitFlash - dt * 3);
+    if (attack && Math.floor(t.current / 1.15) !== Math.floor(prev / 1.15)) a.swing = 1;
+    if (hitOn && Math.floor((t.current - 0.6) / HIT_EVERY) !== Math.floor((prev - 0.6) / HIT_EVERY)) a.hitFlash = 1;
+    if (walkOn && group.current) group.current.position.z = 1.6 - ((t.current * 1.6) % 3.2);
+  });
+  return (
+    <group ref={group}>
+      <SquireAllyModel upgraded={golden} animRef={allyAnim} />
+    </group>
+  );
+}
+
 // Deterministic stepping for frame captures: advance in 1/60 s steps up to the requested time.
 let manualTime = 0;
 (window as any).__advanceTo = (target: number) => {
@@ -196,6 +222,7 @@ function App() {
       )}
       <Driver />
       {hero && <HeroPreview classId={hero} armor={heroArmor} />}
+      {ally && <AllyPreview golden={ally === 'golden'} />}
       <PostEffects />
       <OrbitControls target={view.target} />
     </Canvas>
