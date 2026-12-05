@@ -32,3 +32,6 @@ handoff/**/*.png
 handoff/**/*.jpg
 handoff/**/*.jpeg
 handoff/**/*.webp
+
+# Packed model images served by the local dev server (generated; the user uploads them to Playground)
+dev/assets/

@@ -127,6 +127,17 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
 - Weapons are authored pointing up (+y). The mount tilts them **forward** (a negative x rotation), and the wrist tilt (`wr` in `heroMotion.ts`) leads the swings. A positive tilt points them backwards, which happened once.
 - `docs/model-build-plan.md` tracks what's built and what's next.
 
+### Real 3D models through a PNG (being tested in batch 29)
+
+The user can only upload PNG images to Playground, and code only goes in through the chat. A `.glb` can still reach the game packed inside a lossless PNG:
+
+1. **Shrink the model:** `uv run --with pillow python dev/models-packed/shrink-glb.py in.glb small.glb [colorSize=512] [otherSize=256]`. This re-encodes the texture maps as smaller JPEGs and drops tangents. The sample `docs/treasure_chest.glb` went from 3.5 MB to 253 KB.
+2. **Pack it:** `python3 dev/models-packed/pack-png.py small.glb name_model.png`. This writes an 8-bit greyscale PNG with one byte per pixel, holding a magic tag, the length and a CRC-32, then the GLB. It looks like grey static.
+3. **Upload it:** the user uploads the PNG. Playground's agent is told to save it byte for byte at `assets/models/<name>_model.png`, without compressing, resizing or converting it.
+4. **Load it:** `packedModel.tsx` (`<PackedModel url=... height=... />`) fetches the PNG, decodes it itself (no canvas, since browsers can alter canvas pixels), checks the checksum, and hands the GLB to drei's `useGLTF` through a blob URL. A small tag shows whether it unpacked.
+
+Lossless re-saves of the PNG still unpack. Lossy changes (JPEG, resizing) fail with a clear message. Locally, put the PNG in `dev/assets/models/`, which is git-ignored and served by Vite at `assets/models/`.
+
 ## Design direction (agreed with the user)
 
 The goal is a survivor-style game: one-thumb movement, auto-fire, XP crystals, choose one of three upgrades, tunnel spawns, and a champion at the end of stages. The user compares against Deep Rock Galactic: Survivor screenshots, and that's the reference for the HUD layout and feel.
