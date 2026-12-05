@@ -2524,6 +2524,8 @@ function Scene({
       <IntroFx />
 
 
+
+
       {/* Player Hero RigidBody Rig */}
       <RigidBody
         ref={playerBodyRef}
