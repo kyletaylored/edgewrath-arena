@@ -702,6 +702,7 @@ export function SquireAllyMesh3D({upgraded}: {upgraded: boolean}) {
   const armorCol = upgraded ? '#facc15' : '#94a3b8';
   const tunicCol = upgraded ? '#0284c7' : '#2563eb';
 
+  
   return (
     <group ref={rootRef} scale={[0.88, 0.88, 0.88]}>
       {/* Oversized Bucket Helm */}
