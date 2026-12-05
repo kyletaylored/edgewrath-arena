@@ -8,7 +8,7 @@
  * animations, same weapon placement). Classes that haven't been rebuilt from
  * their concept sheets yet fall back to `HeroCharacter3D`.
  *
- * Joints match the old model so `WeaponMesh3D` sits in the hands unchanged:
+ * Joints match the old model so weapons (heroWeapons.tsx) sit in the hands unchanged:
  * shoulders at (±0.38, 1.38, 0), hips at (±0.15, 0.72, 0), facing -Z, feet at
  * y = 0. On top of that the rig has a spine (the torso, head and arms twist
  * and lean around the waist), elbows and knees. Weapons ride the forearm,
@@ -18,7 +18,7 @@
 import {useFrame} from '@react-three/fiber';
 import React, {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
-import {HeroCharacter3D, WeaponMesh3D} from './components/ArenaModels';
+import {HeroCharacter3D} from './components/ArenaModels';
 import {HERO_CLASSES} from './constants';
 import {bake, createMaterials} from './crowd';
 import {type Geometry, HALF_PI, type MaterialKey} from './crowdShapes';
@@ -28,6 +28,7 @@ import {bardParts} from './heroBard';
 import {monkParts} from './heroMonk';
 import {paladinParts} from './heroPaladin';
 import {rogueParts} from './heroRogue';
+import {HeroWeapon} from './heroWeapons';
 import {wizardParts} from './heroWizard';
 import {type ArmorId, type HeroClassId, type WeaponId} from './types';
 
@@ -239,7 +240,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
           {meshes(fore)}
           {/* Weapons are authored relative to the shoulder; shift them back so they sit in the fist. */}
           <group position={offset(upper, fore)}>
-            <WeaponMesh3D weaponId={weaponId} hand={side} />
+            <HeroWeapon weaponId={weaponId} hand={side} />
           </group>
         </group>
       </group>

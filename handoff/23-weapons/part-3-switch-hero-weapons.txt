@@ -1,0 +1,196 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 3 of 3 of batch 23 (new hero weapons). It adds the weapon component and switches the hero rig over to it. It needs heroWeaponParts.ts and heroWeaponPartsRanged.ts from parts 1 and 2. Leave WeaponMesh3D in components/ArenaModels.tsx as it is.
+
+**1. Create a new file `heroWeapons.tsx`** with exactly this code:
+
+```tsx
+/**
+ * Hero weapons built from simple shapes (parts in heroWeaponParts.ts and
+ * heroWeaponPartsRanged.ts), baked into one mesh per material like the hero
+ * rig. `<HeroWeapon />` is a drop-in for `WeaponMesh3D`: same props, and each
+ * weapon is authored relative to the shoulder with the same mount (grip
+ * position and tilt) as before, so the arm moves in heroMotion.ts line up
+ * unchanged.
+ */
+
+import {useFrame} from '@react-three/fiber';
+import React, {useMemo, useRef} from 'react';
+import * as THREE from 'three';
+import {bake, createMaterials} from './crowd';
+import {type Geometry, type MaterialKey, type Part, type Vec3} from './crowdShapes';
+import {chiKnuckles, cleaver, greatsword, mace, shiv, type WeaponParts} from './heroWeaponParts';
+import {beeStaff, dragonCannon, lute, pistol, swarmScepter} from './heroWeaponPartsRanged';
+import {type WeaponId} from './types';
+
+/** Where the grip sits relative to the shoulder, and how the weapon tilts there. */
+export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3}> = {
+  battle_axe: {pos: [0, -0.58, -0.22], rot: [Math.PI * 0.42, 0, 0]},
+  magic_staff: {pos: [0, -0.55, -0.26], rot: [Math.PI * 0.38, 0, 0]},
+  duck_wand: {pos: [0, -0.55, -0.26], rot: [Math.PI * 0.38, 0, 0]},
+  flintlock: {pos: [0, -0.58, -0.22]},
+  dragon_handcannon: {pos: [0, -0.58, -0.22]},
+  battle_lute: {pos: [0, -0.58, -0.25], rot: [Math.PI * 0.4, 0, 0]},
+  twin_dagger: {pos: [0, -0.6, -0.24], rot: [Math.PI / 2, 0, 0]},
+  sun_mace: {pos: [0, -0.58, -0.24], rot: [Math.PI * 0.42, 0, 0]},
+  chi_glove: {pos: [0, -0.66, -0.06]},
+  greatsword: {pos: [0, -0.58, -0.32], rot: [Math.PI * 0.42, 0, 0]},
+};
+
+/** The part builder for each weapon; `m` is 1 in the right hand and -1 in the left. */
+const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
+  battle_axe: cleaver,
+  magic_staff: beeStaff,
+  duck_wand: swarmScepter,
+  flintlock: pistol,
+  dragon_handcannon: dragonCannon,
+  battle_lute: lute,
+  twin_dagger: shiv,
+  sun_mace: mace,
+  chi_glove: chiKnuckles,
+  greatsword,
+};
+
+/** Point the bees circle, in the weapon's own frame, and their speed in radians per second. */
+const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
+  magic_staff: {center: [0, 0.86, 0], speed: 1.6},
+  duck_wand: {center: [0, 0.68, 0], speed: 2.4},
+};
+
+interface BakedMesh {
+  geometry: Geometry;
+  material: THREE.Material;
+  castShadow: boolean;
+}
+
+let sharedMaterials: Record<MaterialKey, THREE.Material> | null = null;
+/** Baked weapons are shared by every hero and rival holding them, so they are built once and kept. */
+const cache = new Map<string, {parts: BakedMesh[]; spin: BakedMesh[]}>();
+
+function bakeByMaterial(parts: Part[], pivot: Vec3): BakedMesh[] {
+  if (!sharedMaterials) sharedMaterials = createMaterials();
+  const materials = sharedMaterials;
+  const out: BakedMesh[] = [];
+  for (const key of ['body', 'metal', 'glow'] as MaterialKey[]) {
+    const list = parts.filter((p) => (p.mat ?? 'body') === key);
+    if (list.length) out.push({geometry: bake(list, pivot), material: materials[key], castShadow: key !== 'glow'});
+  }
+  return out;
+}
+
+function bakedWeapon(weaponId: WeaponId, hand: 'left' | 'right') {
+  const key = `${weaponId}:${hand}`;
+  let built = cache.get(key);
+  if (!built) {
+    const {parts, spin} = WEAPON_PARTS[weaponId](hand === 'left' ? -1 : 1);
+    built = {parts: bakeByMaterial(parts, [0, 0, 0]), spin: spin ? bakeByMaterial(spin, SPIN[weaponId]!.center) : []};
+    cache.set(key, built);
+  }
+  return built;
+}
+
+export function HeroWeapon({weaponId, hand = 'right'}: {weaponId: WeaponId; hand?: 'left' | 'right'}) {
+  const baked = useMemo(() => bakedWeapon(weaponId, hand), [weaponId, hand]);
+  const spinRef = useRef<THREE.Group>(null);
+  const spin = SPIN[weaponId];
+  useFrame(({clock}) => {
+    if (spinRef.current && spin) spinRef.current.rotation.y = clock.getElapsedTime() * spin.speed * (hand === 'left' ? -1 : 1);
+  });
+  const mount = MOUNTS[weaponId];
+  const meshes = (list: BakedMesh[]) =>
+    list.map((m, i) => <mesh key={i} geometry={m.geometry} material={m.material} castShadow={m.castShadow} />);
+  return (
+    <group position={mount.pos} rotation={mount.rot ?? [0, 0, 0]}>
+      {meshes(baked.parts)}
+      {spin && (
+        <group ref={spinRef} position={spin.center}>
+          {meshes(baked.spin)}
+        </group>
+      )}
+    </group>
+  );
+}
+```
+
+**2. `heroRig.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+ * their concept sheets yet fall back to `HeroCharacter3D`.
+ *
+ * Joints match the old model so `WeaponMesh3D` sits in the hands unchanged:
+ * shoulders at (±0.38, 1.38, 0), hips at (±0.15, 0.72, 0), facing -Z, feet at
+ * y = 0. On top of that the rig has a spine (the torso, head and arms twist
+```
+
+and replace it with:
+
+```
+ * their concept sheets yet fall back to `HeroCharacter3D`.
+ *
+ * Joints match the old model so weapons (heroWeapons.tsx) sit in the hands unchanged:
+ * shoulders at (±0.38, 1.38, 0), hips at (±0.15, 0.72, 0), facing -Z, feet at
+ * y = 0. On top of that the rig has a spine (the torso, head and arms twist
+```
+
+2) Find this exact block:
+
+```
+import React, {useEffect, useMemo, useRef} from 'react';
+import * as THREE from 'three';
+import {HeroCharacter3D, WeaponMesh3D} from './components/ArenaModels';
+import {HERO_CLASSES} from './constants';
+import {bake, createMaterials} from './crowd';
+```
+
+and replace it with:
+
+```
+import React, {useEffect, useMemo, useRef} from 'react';
+import * as THREE from 'three';
+import {HeroCharacter3D} from './components/ArenaModels';
+import {HERO_CLASSES} from './constants';
+import {bake, createMaterials} from './crowd';
+```
+
+3) Find this exact block:
+
+```
+import {paladinParts} from './heroPaladin';
+import {rogueParts} from './heroRogue';
+import {wizardParts} from './heroWizard';
+import {type ArmorId, type HeroClassId, type WeaponId} from './types';
+```
+
+and replace it with:
+
+```
+import {paladinParts} from './heroPaladin';
+import {rogueParts} from './heroRogue';
+import {HeroWeapon} from './heroWeapons';
+import {wizardParts} from './heroWizard';
+import {type ArmorId, type HeroClassId, type WeaponId} from './types';
+```
+
+4) Find this exact block:
+
+```
+          {/* Weapons are authored relative to the shoulder; shift them back so they sit in the fist. */}
+          <group position={offset(upper, fore)}>
+            <WeaponMesh3D weaponId={weaponId} hand={side} />
+          </group>
+        </group>
+```
+
+and replace it with:
+
+```
+          {/* Weapons are authored relative to the shoulder; shift them back so they sit in the fist. */}
+          <group position={offset(upper, fore)}>
+            <HeroWeapon weaponId={weaponId} hand={side} />
+          </group>
+        </group>
+```
+
+That's the full change.
