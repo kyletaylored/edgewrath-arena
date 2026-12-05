@@ -1,10 +1,10 @@
 /**
  * Hero weapons built from simple shapes (parts in heroWeaponParts.ts and
  * heroWeaponPartsRanged.ts), baked into one mesh per material like the hero
- * rig. `<HeroWeapon />` is a drop-in for `WeaponMesh3D`: same props, and each
- * weapon is authored relative to the shoulder with the same mount (grip
- * position and tilt) as before, so the arm moves in heroMotion.ts line up
- * unchanged.
+ * rig. `<HeroWeapon />` takes the same props as `WeaponMesh3D`, and each
+ * weapon is placed relative to the shoulder with the same grip positions as
+ * before. The hero faces -Z, so a negative X tilt leans a weapon forward. The
+ * rig turns `wristRef` during a move (see `wr` in heroMotion.ts).
  */
 
 import {useFrame} from '@react-three/fiber';
@@ -16,18 +16,22 @@ import {chiKnuckles, cleaver, greatsword, mace, shiv, type WeaponParts} from './
 import {beeStaff, dragonCannon, lute, pistol, swarmScepter} from './heroWeaponPartsRanged';
 import {type WeaponId} from './types';
 
-/** Where the grip sits relative to the shoulder, and how the weapon tilts there. */
-export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3}> = {
-  battle_axe: {pos: [0, -0.58, -0.22], rot: [Math.PI * 0.42, 0, 0]},
-  magic_staff: {pos: [0, -0.55, -0.26], rot: [Math.PI * 0.38, 0, 0]},
-  duck_wand: {pos: [0, -0.55, -0.26], rot: [Math.PI * 0.38, 0, 0]},
+/**
+ * Where the grip sits relative to the shoulder and how the weapon tilts there
+ * at rest (Y and Z tilts mirror in the left hand). `wrist` scales the wrist
+ * tilt from heroMotion.ts; the knuckles are the fist, so they don't tilt.
+ */
+export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> = {
+  battle_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, 0, 0]},
+  magic_staff: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
+  duck_wand: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
   flintlock: {pos: [0, -0.58, -0.22]},
   dragon_handcannon: {pos: [0, -0.58, -0.22]},
-  battle_lute: {pos: [0, -0.58, -0.25], rot: [Math.PI * 0.4, 0, 0]},
-  twin_dagger: {pos: [0, -0.6, -0.24], rot: [Math.PI / 2, 0, 0]},
-  sun_mace: {pos: [0, -0.58, -0.24], rot: [Math.PI * 0.42, 0, 0]},
-  chi_glove: {pos: [0, -0.66, -0.06]},
-  greatsword: {pos: [0, -0.58, -0.32], rot: [Math.PI * 0.42, 0, 0]},
+  battle_lute: {pos: [0, -0.58, -0.25], rot: [-0.15, 0, 0.85]},
+  twin_dagger: {pos: [0, -0.6, -0.24], rot: [-0.7, 0, 0]},
+  sun_mace: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
+  chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
+  greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
 };
 
 /** The part builder for each weapon; `m` is 1 in the right hand and -1 in the left. */
@@ -82,24 +86,38 @@ function bakedWeapon(weaponId: WeaponId, hand: 'left' | 'right') {
   return built;
 }
 
-export function HeroWeapon({weaponId, hand = 'right'}: {weaponId: WeaponId; hand?: 'left' | 'right'}) {
+export function HeroWeapon({
+  weaponId,
+  hand = 'right',
+  wristRef,
+}: {
+  weaponId: WeaponId;
+  hand?: 'left' | 'right';
+  wristRef?: React.Ref<THREE.Group>;
+}) {
+  const m = hand === 'left' ? -1 : 1;
   const baked = useMemo(() => bakedWeapon(weaponId, hand), [weaponId, hand]);
   const spinRef = useRef<THREE.Group>(null);
   const spin = SPIN[weaponId];
   useFrame(({clock}) => {
-    if (spinRef.current && spin) spinRef.current.rotation.y = clock.getElapsedTime() * spin.speed * (hand === 'left' ? -1 : 1);
+    if (spinRef.current && spin) spinRef.current.rotation.y = clock.getElapsedTime() * spin.speed * m;
   });
   const mount = MOUNTS[weaponId];
+  const [rx, ry, rz] = mount.rot ?? [0, 0, 0];
   const meshes = (list: BakedMesh[]) =>
-    list.map((m, i) => <mesh key={i} geometry={m.geometry} material={m.material} castShadow={m.castShadow} />);
+    list.map((b, i) => <mesh key={i} geometry={b.geometry} material={b.material} castShadow={b.castShadow} />);
   return (
-    <group position={mount.pos} rotation={mount.rot ?? [0, 0, 0]}>
-      {meshes(baked.parts)}
-      {spin && (
-        <group ref={spinRef} position={spin.center}>
-          {meshes(baked.spin)}
+    <group position={mount.pos}>
+      <group ref={wristRef}>
+        <group rotation={[rx, ry * m, rz * m]}>
+          {meshes(baked.parts)}
+          {spin && (
+            <group ref={spinRef} position={spin.center}>
+              {meshes(baked.spin)}
+            </group>
+          )}
         </group>
-      )}
+      </group>
     </group>
   );
 }

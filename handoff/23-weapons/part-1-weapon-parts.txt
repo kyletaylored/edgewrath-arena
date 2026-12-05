@@ -1,6 +1,6 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
 
-This is part 1 of 3 of batch 23 (new hero weapons). It adds one new file with the close-range weapon models and the shared colours. Nothing uses it yet; part 3 switches it on.
+This is part 1 of 4 of batch 23 (new hero weapons). It adds one new file with the close-range weapon models and the shared colours. Nothing uses it yet; part 4 switches it on.
 
 **1. Create a new file `heroWeaponParts.ts`** with exactly this code:
 

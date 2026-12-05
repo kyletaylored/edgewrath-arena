@@ -10,11 +10,13 @@ import {type WeaponId} from './types';
 /** Walk-cycle radians per second, matching HeroCharacter3D's stride. */
 export const WALK_RATE = 12;
 
-/** One arm's pose plus what it adds to the torso: shoulder pitch and roll, elbow bend, torso twist, lean and hip drop. */
+/** One arm's pose plus what it adds to the torso: shoulder pitch and roll, elbow bend, wrist tilt, torso twist, lean and hip drop. */
 export interface Pose {
   sx: number;
   sz: number;
   el: number;
+  /** Tilts the weapon in the fist (negative tips it forward), so heads lead the swing and guns stay level when the arm comes up. */
+  wr: number;
   yaw: number;
   pitch: number;
   dip: number;
@@ -41,18 +43,18 @@ export const ATTACK_END = 0.48;
 
 /** Close-range move: arm raised overhead, torso turned back, then a fast sweep down and across. */
 const MELEE: AttackStyle = {
-  windup: {sx: 2.75, sz: 0.65, el: 1.9, yaw: -0.38, pitch: 0.12, dip: 0},
-  strike: {sx: 0.8, sz: -0.12, el: 0.12, yaw: 0.36, pitch: -0.24, dip: 0.05},
-  follow: {sx: 0.4, sz: -0.18, el: 0.28, yaw: 0.42, pitch: -0.27, dip: 0.06},
+  windup: {sx: 2.75, sz: 0.65, el: 1.9, wr: -1.1, yaw: -0.38, pitch: 0.12, dip: 0},
+  strike: {sx: 0.8, sz: -0.12, el: 0.12, wr: -2.27, yaw: 0.36, pitch: -0.24, dip: 0.05},
+  follow: {sx: 0.4, sz: -0.18, el: 0.28, wr: -2.23, yaw: 0.42, pitch: -0.27, dip: 0.06},
   times: [0.075, 0.15, 0.22],
   strikeEase: easeIn,
 };
 
 /** Long-range move: point, small bounce back, settle. */
 const RANGED: AttackStyle = {
-  windup: {sx: 1.5, sz: -0.05, el: 0.1, yaw: 0.25, pitch: -0.05, dip: 0},
-  strike: {sx: 1.95, sz: 0, el: 0.38, yaw: 0.12, pitch: 0.1, dip: 0},
-  follow: {sx: 1.4, sz: -0.05, el: 0.15, yaw: 0.2, pitch: 0, dip: 0.02},
+  windup: {sx: 1.5, sz: -0.05, el: 0.1, wr: -1.6, yaw: 0.25, pitch: -0.05, dip: 0},
+  strike: {sx: 1.95, sz: 0, el: 0.38, wr: -2.0, yaw: 0.12, pitch: 0.1, dip: 0},
+  follow: {sx: 1.4, sz: -0.05, el: 0.15, wr: -1.55, yaw: 0.2, pitch: 0, dip: 0.02},
   times: [0.06, 0.11, 0.24],
   strikeEase: easeOut,
 };
@@ -89,6 +91,7 @@ export function sampleAttack(style: AttackStyle, time: number, base: Pose, side:
     sx: lerp(from.sx, to.sx, u),
     sz: lerp(from.sz, to.sz, u),
     el: lerp(from.el, to.el, u),
+    wr: lerp(from.wr, to.wr, u),
     yaw: lerp(from.yaw, to.yaw, u),
     pitch: lerp(from.pitch, to.pitch, u),
     dip: lerp(from.dip, to.dip, u),
@@ -107,7 +110,7 @@ interface ArmMotion {
 
 export function createMotion() {
   const arm = (): ArmMotion => ({prevSwing: 0, time: ATTACK_END});
-  const smooth = () => ({sx: 0, sz: 0, el: 0});
+  const smooth = () => ({sx: 0, sz: 0, el: 0, wr: 0});
   return {
     walk: 0,
     phase: 0,
