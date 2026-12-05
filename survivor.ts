@@ -510,6 +510,7 @@ function pickSpawnSpot(sim: SurvivorSim, arenaR: number) {
   return clampToArena(x, z, arenaR);
 }
 
+
 function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' {
   let skeletons = 0;
   let goblins = 0;
@@ -526,6 +527,7 @@ function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin'
   if (r < skeletons + goblins) return 'goblin';
   return brutes > 0 ? 'brute' : 'skeleton';
 }
+
 
 /** Matches the per-kind numbers in Game.tsx's spawnWave, with lower gold and score per kill. */
 function createEnemy(stage: SurvivorStage, progress: number, x: number, z: number): SurvivorEnemy {

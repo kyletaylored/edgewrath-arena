@@ -622,6 +622,7 @@ function Scene({
       const spawnDist = 17;
       let idxCounter = 0;
 
+
       const addEnemy = (
         kind: EnemyKind,
         name: string,
@@ -723,6 +724,7 @@ function Scene({
         return a + towardCentre;
       };
 
+
       for (let i = 0; i < wave.skeletons; i++) {
         addEnemy(
           'skeleton',
@@ -761,9 +763,11 @@ function Scene({
         });
       }
 
+      
       if (wave.boss) {
         addEnemy('dragon', wave.boss.name, wave.boss.hp, bossAngle, 15);
       }
+
 
       // Later waves join the horde already in the arena.
       const sim = simRef.current;
@@ -2156,6 +2160,7 @@ function Scene({
     );
     camera.lookAt(_camLookAt);
 
+
     // -----------------------------------------------------------------------
     // 10. Throttled HUD Telemetry Push (~12 Hz)
     // -----------------------------------------------------------------------
@@ -2541,6 +2546,7 @@ export function Game({
                 />
               </Physics>
 
+              
               <PostEffects />
               <QualityMonitor />
               <SceneReadySignal />
