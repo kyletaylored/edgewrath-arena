@@ -1,0 +1,170 @@
+# Agent guide: EdgeWrath Arena (and other Playground games here)
+
+Read this before changing anything. It records how these games are built, tested and shipped, so a new agent can pick up the work without the conversation that produced it.
+
+## What lives here
+
+- **EdgeWrath Arena** (the repo root): a Deep Rock Galactic: Survivor-style horde game in React, three.js and @react-three/fiber. You pick one of six hero classes and survive ten colosseum stages against crowds of skeletons and goblins, with rival champions and a final dragon. It runs on **Google Playground**.
+- **Workshop Rumble** (`docs/workshop-rumble/`): a separate 2D HTML5 brawler with multiplayer, also a Playground game, optimized in its own session. See [Workshop Rumble](#workshop-rumble-docsworkshop-rumble) below.
+- Reference material: `docs/model-build-plan.md` (how concept sheets become models), `docs/art-brief.md`, `docs/holiday-game-agent-brief.md`, and the concept sheets in `assets/characters/` (with `manifest.json` holding each image's generation prompt).
+
+## The one big constraint: Playground
+
+The user **cannot edit code in Playground directly**. Every change reaches the game through Playground's own chat agent, which takes pasted text (and image uploads, but not code or text files). So all work is done like this:
+
+1. Build and test the change locally, in this repo.
+2. Turn it into **paste-ready messages** in `handoff/NN-short-name/`.
+3. The user pastes them into Playground, one at a time.
+4. The user downloads what Playground actually applied into `handoff/NN-short-name/returned/` (one file, several, or the whole project).
+5. Diff those against the local files, adopt Playground's copies, and commit.
+
+Rules learned the hard way:
+
+- **About 14k characters of code per message, at most.** The cap is on what Playground's agent has to write back. A 24k whole-file replacement was silently dropped, while 31k of find/replace text with small replacements went through. Keep each message's new or replaced code under about 14k. Split files that grow past about 12k into several files.
+- **Order the parts so the game works between pastes.** Early parts only add new files that nothing imports yet. The last part switches everything on. If a part must change an existing import, keep the old export alive until the part that removes its last user.
+- **Refresh Playground before each paste.** Its chat sometimes hangs after sending, and a message sent from a hung page can vanish. Confirm success from the file explorer, not the chat.
+- **Playground reformats every file it saves** (indentation, brace spacing, stray blank lines), even when told not to. The code has always come back semantically identical. Always compare with `diff -w -B`, then replace the local copy with Playground's so later find blocks match exactly.
+- Downloads sometimes start with a stray first line that is just the file name. Strip it locally; don't send a fix.
+- **Keep code comments in neutral wording.** Messages heavy with combat words ("kill", "attack", "damage") in comments seemed to get dropped. Prefer "hit", "knock out", "health", "defeat".
+- **Content rating:** the user's IARC answers allow fantasy violence against humans but no gore and nothing graphic. No blood: splats, debris and effects should read as dust, sparks, confetti, sweets.
+- **No binary 3D models so far.** EdgeWrath's models are built in code from primitive shapes (see [Art and models](#art-and-models)). Playground does manage custom assets for its 2D games (Workshop Rumble loads `assets/images/*.png` and `assets/audio/*.mp3` by relative path); whether it will also serve a `.glb` for a three.js game is untested.
+- **Playground SDK:** `scoreUpdated` and `showLeaderboard` are real (the leaderboard can't be read back). EdgeWrath is single-player. The player's display name comes from the lobby info (`getLobby`, the player with `isCurrentPlayer`). Playground supports multiplayer for 2D games (Workshop Rumble uses it).
+- **Size of Playground files:** `Game.tsx` is about 97k and only ever receives find/replace edits, never a whole-file replacement.
+
+## The batch workflow, step by step
+
+Batches are numbered (`handoff/01-...` up to `handoff/28-rival-walk-fix/`). Each one is a single, reviewable change.
+
+1. **Copy the original files first.** Before editing, copy every file you will touch into a base folder in your scratch directory (for example `scratch/base29/`). This is what the messages are generated against.
+2. **Make and test the change locally** (see [Local harness](#local-harness)).
+3. **Generate the messages** with `dev/handoff/mkpart.py`:
+   ```
+   python3 dev/handoff/mkpart.py <base_dir> handoff/29-name/part-1-what.txt "This is part 1 of 2 for batch 29 (...). It only adds new files that nothing uses yet." new:newFile.ts,edit:survivor.ts
+   ```
+   Item kinds: `new:path` (create), `replace:path` (rewrite a whole file), `edit:path` (exact find/replace blocks). Each message starts with a fixed header telling Playground's agent to apply exactly, keep formatting, and list the files it changed. Write the intro sentence in plain words: what the part does, and whether the game changes yet.
+4. **Check the sizes** (`wc -c handoff/29-name/*.txt`) and split if any part is over about 14k.
+5. **Replay-verify:** `python3 dev/handoff/replay.py <base_dir> part-1.txt part-2.txt ...` must print `True` for every file. That proves the parts, applied in order to the originals, reproduce exactly the tested code.
+6. **Type-check** (`npm run typecheck`) and **commit** the code and the `handoff/` messages together. The message should describe what changed and why, ending in `(batch NN)`.
+7. **Tell the user** the parts in paste order with sizes, what each does, and which files to download afterwards.
+8. **When files come back:** for each returned file, `diff -w -B` it against the local file. If there's a real difference, find out why before adopting anything. Then copy Playground's versions over the local ones, type-check, and commit as "Adopt Playground's formatting of the batch NN files". Move the returned copies out of the repo (they break `tsc` because their relative imports don't resolve from `returned/`). `returned/` folders are git-ignored.
+9. **When several batches are waiting,** check that later batches still apply on top of earlier ones: `python3 dev/handoff/applycheck.py part-*.txt` reports whether every find block still matches. Regenerate a batch whose blocks no longer match.
+
+Commit messages: what changed and why, with no hard wrapping and no mention of AI or Co-Authored-By trailers. Never commit screenshots or images (`handoff/**/*.png` etc. are ignored). Don't push unless the user asks.
+
+## Local harness
+
+The repo root mirrors Playground's file tree, plus local-only tooling that is never uploaded: `package.json`, `vite.config.ts`, `.gitignore`, `dev/`, `docs/`, `handoff/`.
+
+- `npm ci` once, then `npm run dev` (Vite on port 5199, root `dev/`) and `npm run typecheck`.
+- `dev/index.html` loads the game with Playground's bundled fake SDK (`utils/playground-fake.ts`) and injects `playground_config.json` values as `globalThis.playgroundConfig`.
+- `@react-three/postprocessing` 3.0.2 (the version Playground lists) was published without its build, so locally we use 3.0.4 (same API).
+- **Model viewer** `dev/models.html`:
+  - `?hero=<class>&armor=<id,id>&weapons=<left>,<right>`
+  - `?cam=front|game|side`, `?zoom=1.35`
+  - `?attack=1|left|right|both`, `?walk=1`, `?hit=1`, `?wrath=0.8`
+  - `?ally=1` / `?ally=golden` for Sir Bumbles
+  - `?solo=<enemy kind>` for crowd rigs, `?crowd=150` for a stress test
+- **Weapons sheet:** `dev/weapons.html` (`?hand=left` for the mirrored set).
+- **Headless test scripts** in `dev/bench/`. They drive headless Chrome over the DevTools protocol with real mouse, keyboard and touch input, because synthetic `.click()` is ignored by the menus. Always launch Chrome with `--mute-audio`: the user hears the game while working on other things.
+  - `screenshot.mjs <outDir> <url> [shot.png]`: loads a page, reports console errors, optionally saves a screenshot.
+  - `playtest.mjs <outDir> <url> <seconds> [kite]`: plays a round and logs HUD state every second. Env: `CLASS=Wizard`, `MOBILE=1`, `SEG=2.5` (seconds per kiting direction; 2.5 makes wide loops), `EXTRA='<js expression>'` (logged every second), `CDP_PORT`.
+  - `intro-shots.mjs <outDir> <url>`: screenshots the round intro. Env: `CLASS`, `STEP`, `SHOTS`.
+  - `menus.mjs <outDir> <url>`: screenshots every menu, HUD and shop screen. Env: `MOBILE=1` for 375px, `NO_PREVIEW=1`.
+  - `frames.mjs` and `tier-check.mjs`: frame-by-frame captures and quality-tier checks.
+- **Contact sheets:** `uv run --with pillow python dev/handoff/contact-sheet.py <dir> '*.jpg' 3`.
+- **Reading values from the running game:** add a temporary line such as `(window as any).__dbg = {...}; // DBG` in the frame loop, log it with `EXTRA='JSON.stringify(window.__dbg)'`, then delete every `// DBG` line (`sed -i '' '/\/\/ DBG$/d' <files>`) before generating messages. Permanent hooks for the harness are `data-testid` attributes (`hud-level`, `hud-foes`, `boss-intro`, `mobile-joystick`, `menu-button`) and `data-hero-hp` on the hero's health bar.
+- **Parallel sessions** must use their own Vite port (5200+) and `CDP_PORT` range so they don't clash, and must never kill another session's processes.
+- The headless frame rate sometimes reads 30 fps because the machine is throttled. Compare against the last committed build before blaming a change.
+- The embedded Browser preview pane can't render the game reliably. Use the headless scripts, or a real Chrome tab or phone.
+
+## Code map (EdgeWrath)
+
+- `Game.tsx` (about 97k): the scene and the per-frame loop. Its numbered sections:
+  1. movement and aim
+  2. weapons and the special move
+  3. Sir Bumbles (the ally)
+  4. enemy AI and attacks
+  5. projectiles and bees
+  6. particles
+  7. rings
+  8. waves and stage completion
+  9. the follow camera
+  10. the HUD push
+
+  The round intro and the champion entrance run as early-return branches before the fight. `spawnWave` places the stage's hand-placed waves and champions.
+- `survivor.ts`: the survivor loop, covering XP crystals, level-ups and the three upgrade cards, horde spawning from tunnels, tunnel rushes, the survival timer, champion enrage phases, and the horde retreating. `survivorUpgrades.ts` and `survivorUi.tsx` hold the upgrade data and its UI.
+- `tunnels.ts` / `tunnelsView.tsx`: burrow holes the horde spawns from (always off screen) and retreats into.
+- `breakables.ts` / `breakablesView.tsx`: crates, barrels, pots, gold veins, crystals and pillars, which kept clear of the tunnels.
+- **Crowd rendering:** `crowd.tsx` instances horde enemies, with each bone baked into one mesh per material. The rigs are in `crowdShapes.ts`, `crowdRigs.ts` and `crowdGoblins.ts`.
+- **Heroes:** `heroRig.tsx` (renderer and the class table), `heroParts.ts` (bones, joints, Barbarian), `heroShared.ts` (head, crown and bathrobe overlays), and one file per class (`heroWizard.ts`, `heroBard.ts`, `heroPaladin.ts`, `heroRogue.ts`, `heroMonk.ts`). `heroMotion.ts` holds walk, attack and recoil animation. Weapons are in `heroWeapons.tsx`, `heroWeaponParts.ts` and `heroWeaponPartsRanged.ts`. Rivals use the same `HeroModel` at 1.18x scale.
+- **Sir Bumbles:** `allyRig.tsx` / `allyParts.ts`.
+- **Cinematics:**
+  - `intro.ts` / `introEntrances.ts` / `introFx.ts` / `introView.tsx`: the round intro, with a unique entrance per class.
+  - `bossIntro.ts` / `bossIntroView.tsx`: the champion entrance.
+- **HUD:**
+  - `components/GameHud.tsx`: the top bar (XP line, level, stage progress or the champion's health, counters).
+  - `components/GameHudBottom.tsx`: the banner, the equipment tray and the touch layer.
+  - `components/hudParts.tsx`: small shared pieces.
+  - `components/OneHandControls.tsx`: drag anywhere to move, double-tap for the special.
+  - `components/TouchControls.tsx`: touch state and detection.
+- `App.tsx` and `components/*Screen.tsx`: menus, shop, pause, standings, end screens. `components/useLeaderboard.ts` handles the username (defaulting to the Playground display name) and score submission.
+- **Tuning:** `constants.ts` has stage definitions, classes, weapons and armor. `playground_config.json` has the values Playground exposes as sliders, read with `getConfig()`.
+
+## Art and models
+
+- Concept sheets are generated with an image pipeline (Gemini image models, key in `.env` as `GEMINI_API_KEY`, never committed). Each sheet shows front, three-quarter and top-down views in a chunky, toy-like, cel-shaded vinyl style. The prompts are in `assets/characters/manifest.json`.
+- Models are **built in code from primitives** (spheres, capsules, cylinders, cones, tori, boxes, extruded stars). A part list per bone is baked into one geometry per material (`body`, `metal`, `glow`), so a whole hero is about a dozen draw calls. Rigs share one body plan:
+  - shoulders at (±0.38, 1.38)
+  - hips at (±0.15, 0.72)
+  - facing -Z, with feet at y = 0
+- **The modelling loop:**
+  1. Crop and zoom the sheet.
+  2. List its silhouette features and colours.
+  3. Build.
+  4. Compare in `dev/models.html` with `cam=front`, then `cam=game` and `cam=side`, plus `attack=1` and every armor overlay.
+  5. Play a real round.
+  6. Show the user a contact sheet.
+- Weapons are authored pointing up (+y). The mount tilts them **forward** (a negative x rotation), and the wrist tilt (`wr` in `heroMotion.ts`) leads the swings. A positive tilt points them backwards, which happened once.
+- `docs/model-build-plan.md` tracks what's built and what's next.
+
+## Design direction (agreed with the user)
+
+The goal is a survivor-style game: one-thumb movement, auto-fire, XP crystals, choose one of three upgrades, tunnel spawns, and a champion at the end of stages. The user compares against Deep Rock Galactic: Survivor screenshots, and that's the reference for the HUD layout and feel.
+
+## Status and backlog (as of batch 28)
+
+Done:
+- arena and look passes
+- crowd rendering
+- the survivor loop
+- camera and feel
+- all six heroes, the weapons and Sir Bumbles on rigs
+- difficulty passes and breakable props
+- round intro and champion entrances
+- tunnels and the horde retreat
+- the DRG-style HUD and one-hand phone controls
+
+Next, in the user's rough order:
+1. A playthrough and balance check of stages 2 to 10.
+2. A distinct look for each rival (palette plus a signature accessory).
+3. Rebuilding Ignis Rex, the stage 10 dragon, which is still an old model.
+4. Floating damage numbers.
+5. Renaming the "1v1 Duel" stages (the title font makes "1v1" read as "Ivi").
+6. New enemy types with their own behaviour: Skeleton Archer, Bat Imp, Pumpkin Bomber, Shield Bearer.
+7. Arena life: spectators, a crowd-hype meter and crowd gifts. Regenerate the tomato splat concept first, since it reads as blood.
+
+## Working in parallel
+
+The main checkout holds the batches. Separate tasks can run as parallel sessions in their own git worktrees under `.claude/worktrees/`:
+- Give each session ownership of specific files, so two sessions don't edit the same regions.
+- Have it generate its parts against the main commit it started from.
+- Before the user pastes, run `applycheck.py` against the current main and type-check the combination. A scratch copy is fine: `git archive HEAD | tar -x -C <dir>`, symlink `node_modules`, apply the parts.
+- A shared type can change underneath another batch: batch 23 added a required field that batch 24 didn't set. Make code compile with and without the other batch, or regenerate.
+- After the user's returned files are adopted, merge the session branches with `-X ours`, so main keeps Playground's versions. Confirm game files are unchanged (`git diff <adopt-commit> HEAD -- . ':!dev' ':!handoff' ':!docs'` is empty), then remove the worktree and branch.
+
+## Workshop Rumble (`docs/workshop-rumble/`)
+
+A 2D HTML5 brawler with multiplayer (`usePlaygroundMultiplayer.ts`, `useMultiplayerLobby.ts`, `delta_compression.ts`), sprite rendering (`SpriteRenderer.ts`, `brawlerRenderer.ts`), the game loop in `brawlerEngine.ts`, and art and music under `assets/` (listed in `design/asset_manifest.json`). It is being optimized in its own session. The same Playground rules apply (paste-ready messages, the 14k cap, adopting returned files, IARC limits, neutral comments). The differences from EdgeWrath:
+- Playground **manages custom assets** for it, so new sprites and audio can be generated and uploaded as files instead of being drawn in code.
+- Playground **supports multiplayer** for 2D games, so its lobby and networking code is in scope.
+- It needs its own local harness, separate from EdgeWrath's Vite setup. EdgeWrath's root `tsconfig.json` includes `**/*.ts`, so `npm run typecheck` currently checks this folder too (it passes). If its files start breaking EdgeWrath's type check, give it its own `tsconfig.json` and exclude `docs/` locally, rather than changing EdgeWrath's Playground files.
