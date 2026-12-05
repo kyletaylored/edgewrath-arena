@@ -42,23 +42,35 @@ export const MAX_GEMS = 300;
 const BASE_MAGNET_RADIUS = 3.2;
 const COLLECT_RADIUS = 0.7;
 /** XP needed to go from `level` to `level + 1`; later stages drop more XP, so they ask for more. */
-const xpToNext = (level: number) => Math.round((12 + level * 9) * (1 + 0.12 * ((state.stage?.level ?? 1) - 1)));
+const xpToNext = (level: number) => Math.round((16 + level * 11) * (1 + 0.12 * ((state.stage?.level ?? 1) - 1)));
 /** Horde survival timer in seconds for a stage level. */
 const surviveSeconds = (level: number) => 72 + level * 4;
 /** Enemies kept alive at most during the horde timer. */
-const aliveCap = (level: number) => 42 + level * 4;
+const aliveCap = (level: number) => 64 + level * 8;
 /** Horde spawns per second at the start of the timer; it climbs as the timer runs. */
-const spawnRate = (level: number) => 1.3 + level * 0.05;
+const spawnRate = (level: number) => 1.4 + level * 0.12;
+/** How much faster the horde spawns by the end of the timer than at the start (1 = twice as fast). */
+const SPAWN_RAMP = 1.8;
+/** Horde enemies spawned at once when a stage starts, so the fight opens busy. */
+const OPENING_SPAWN = 2;
+/** Seconds between ring spawns that close in on the hero from every side, and when the first one comes. */
+const RING_EVERY = 24;
+const RING_FIRST = 25;
+/** Enemies in each ring, and its distance from the hero. */
+const ringSize = (level: number) => 10 + level;
+const RING_RADIUS = 14;
 /** Fraction of the timer after which the finale wave (and its boss) enters. */
 const FINALE_AT = 0.65;
 /** Kills that bring the finale in early. */
-const finaleKills = (level: number) => 50 + level * 8;
+const finaleKills = (level: number) => 140 + level * 20;
 /** While a boss is up the horde keeps coming, much thinner than during the timer, so it can't screen the boss. */
 const BOSS_SPAWN_MULT = 0.25;
 /** Boss HP fractions where it enrages. Early rivals get one enrage, later bosses two. */
 const enrageAt = (level: number) => (level <= 3 ? [0.5] : [0.66, 0.33]);
 /** Horde enemies come in numbers, so each one is much weaker than a hand-placed wave enemy. */
-const HORDE_HP_MULT = 0.25;
+const HORDE_HP_MULT = 0.32;
+/** How much tougher horde enemies are by the end of the timer than at the start. */
+const HORDE_HP_RAMP = 0.7;
 /** Horde enemies also hit softer, since several are usually in contact at once. */
 const HORDE_DAMAGE_MULT = 0.3;
 /** XP dropped per kill. Rivals and the dragon drop nothing so duels don't end on a card. */
@@ -150,6 +162,8 @@ const state = {
   timeLeft: 0,
   elapsed: 0,
   spawnAcc: 0,
+  /** Seconds until the next ring of enemies closes in. */
+  ringTimer: 0,
   kills: 0,
   /** Set once the stage's rival or dragon has entered; the timer stops then. */
   bossSeen: false,
@@ -231,7 +245,8 @@ export function resetSurvivor(stage: SurvivorStage) {
   for (const g of state.gems) g.active = false;
   state.timeLeft = surviveSeconds(stage.level);
   state.elapsed = 0;
-  state.spawnAcc = 0;
+  state.spawnAcc = OPENING_SPAWN;
+  state.ringTimer = RING_FIRST;
   state.kills = 0;
   state.bossSeen = false;
   state.bossPhase = 0;
@@ -454,7 +469,7 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
   }
 
   const progress = Math.min(1, state.elapsed / surviveSeconds(stage.level));
-  const rate = spawnRate(stage.level) * (1 + 0.6 * progress) * (state.bossSeen ? BOSS_SPAWN_MULT : 1);
+  const rate = spawnRate(stage.level) * (1 + SPAWN_RAMP * progress) * (state.bossSeen ? BOSS_SPAWN_MULT : 1);
   state.spawnAcc += rate * dt;
 
   let alive = 0;
@@ -473,6 +488,30 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
     }
   }
   if (alive >= cap) state.spawnAcc = Math.min(state.spawnAcc, 1);
+
+  // Now and then a ring closes in from every side, so standing still in one spot gets crowded.
+  if (!state.bossSeen) {
+    state.ringTimer -= dt;
+    if (state.ringTimer <= 0) {
+      state.ringTimer = RING_EVERY;
+      const n = Math.min(ringSize(stage.level), cap + 12 - alive);
+      const turn = Math.random() * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const a = turn + (i / n) * Math.PI * 2;
+        const p = clampToArena(
+          sim.playerPos.x + Math.sin(a) * RING_RADIUS,
+          sim.playerPos.z + Math.cos(a) * RING_RADIUS,
+          arenaR,
+        );
+        sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
+      }
+      if (n > 0 && sim.bannerTimer <= 0.1) {
+        sim.bannerText = 'SURROUNDED! KEEP MOVING!';
+        sim.bannerAccent = '#f97316';
+        sim.bannerTimer = 1.6;
+      }
+    }
+  }
 
   // Drop dead horde entries now and then so the array doesn't grow all stage.
   if (sim.enemies.length > alive * 2 + 40) {
@@ -534,7 +573,7 @@ function createEnemy(stage: SurvivorStage, progress: number, x: number, z: numbe
   const kind = pickKind(stage, progress);
   // Horde toughness climbs slower across stages than hand-placed enemies', so late hordes stay killable.
   const L = 1 + (stage.level - 1) * 0.6;
-  const hpScale = HORDE_HP_MULT * (1 + 0.3 * progress);
+  const hpScale = HORDE_HP_MULT * (1 + HORDE_HP_RAMP * progress);
   const hp = Math.round(
     (kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
   );

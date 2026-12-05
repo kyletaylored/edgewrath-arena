@@ -30,8 +30,10 @@ for (let s = 0; s < Number(SECS); s++) {
   if (MOVE) {
     // Kite in a wide circle, the way players run from a horde.
     const dirs = [['w'], ['w', 'd'], ['d'], ['s', 'd'], ['s'], ['s', 'a'], ['a'], ['w', 'a']];
+    // SEG=n holds each direction for n seconds, for wide loops around the arena.
+    const seg = Number(process.env.SEG ?? 0.5);
     for (let h = 0; h < 2; h++) {
-      const ks = dirs[(s * 2 + h) % 8];
+      const ks = dirs[Math.floor((s + h * 0.5) / seg) % 8];
       for (const k of ks) await key(k, 'Key' + k.toUpperCase(), k.toUpperCase().charCodeAt(0), 'keyDown');
       await sleep(500);
       for (const k of ks) await key(k, 'Key' + k.toUpperCase(), k.toUpperCase().charCodeAt(0), 'keyUp');
