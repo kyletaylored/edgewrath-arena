@@ -164,7 +164,7 @@ export function barbarianParts(a: Armor): HeroParts {
  * Bare muscular arm with a leather bracer, as [upper arm, forearm]; `side` is
  * -1 for left, 1 for right.
  */
-function heroArm(side: number, skin: string, leather: string, robe: boolean): [Part[], Part[]] {
+export function heroArm(side: number, skin: string, leather: string, robe: boolean): [Part[], Part[]] {
   const x = 0.38 * side;
   const upper: Part[] = [
     {geo: sphere(0.12, 14, 10), color: robe ? '#f9c6d9' : skin, pos: [x, 1.38, 0]},
