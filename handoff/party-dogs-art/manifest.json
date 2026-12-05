@@ -1,0 +1,38 @@
+{
+  "source": "Party Dogs concept: goofy physics-driven 3D party game, pick a dog breed and party hat, 4 themed worlds",
+  "default_model": "gemini-3-pro-image-preview",
+  "aspect_ratio": "16:9",
+  "image_size": "2K",
+  "style_lock": "Cel-shaded stylized 3D game render for a goofy party brawler game in the browser, matching the look of the reference gameplay screenshot: bold clean dark outlines around characters and props, flat colors with two or three hard-edged shading tones, crisp graphic shadows, matte surfaces with no glossy highlights or plastic shine. Chunky wobbly toy-like dog characters with big heads, big paws and floppy ears, built from simple rounded shapes (spheres, capsules, cylinders, cones, boxes), solid-color fur and clothing with no fur strands, knit or fabric patterns. Bright sunny party-day light with cool blue graphic shadows, colorful bunting and balloons, bright readable colors. Family friendly slapstick: tackles and knockdowns show bonk stars, swirls and confetti puffs only. Strictly avoid photorealism, gritty textures, blood, injuries, gore, horror, sexualized proportions, real brands or logos, religious symbols, real people, readable text, letters or numbers, watermarks, and motion blur",
+  "characters": [
+    {
+      "id": "character_lineup",
+      "name": "Dog breed and party hat lineup",
+      "prompt": "Cartoon cel-shaded look like a stylized 3D game with an outline shader: thick dark ink outlines, flat colors with one hard-edged shadow tone, no gradients or gloss. Cel-shaded character model sheet with bold dark outlines and flat hard-edged shading, matte surfaces on a plain flat light gray studio background with nothing else in the scene. A single row of exactly five chunky wobbly vinyl-toy dog characters standing side by side in a neutral relaxed pose, front view, all about the same height, each wearing a different simple party hat (cone hat, crown, top hat, propeller beanie, jester hat) in solid colors, with a small row of plain flat color swatches under each: a golden retriever with floppy cream-gold ears; a pug with a squished face and curled tail; a dalmatian with simple big black spots; a corgi with huge upright ears and a stubby body; a husky with a gray and white mask. Limbs as separate, clearly attached chunky pieces, no collars with tags, no capes. Absolutely no numbers, letters, labels or captions anywhere on the sheet. The background above and around every dog is completely empty flat light gray: no faint, ghosted, blurred, smeared or second copies of any dog, head or hat anywhere. Draw each dog only once, as one crisp sharp full-body figure, filling most of the frame height",
+      "status": "completed",
+      "output_path": "handoff/party-dogs-art/character_lineup.png"
+    },
+    {
+      "id": "gameplay_brawl",
+      "name": "Gameplay mock: backyard party brawl",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/party-dogs-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. In-game screenshot matching the reference images: third-person camera about 45 degrees from above, a sunny backyard birthday party arena with a picnic table, a big cake, bunting and balloons, four of the dogs from the model sheet wobbling and tackling each other, one dog launched mid-air as a floppy ragdoll with paws flailing, a cake splat of frosting puffs and bonk stars at the impact, a few party hats flying off. Keep the top corners empty scenery with no HUD, no score, no digits and no symbols of any kind. Characters small but readable. The dogs must match the model sheet exactly",
+      "status": "completed",
+      "output_path": "handoff/party-dogs-art/gameplay_brawl.png"
+    },
+    {
+      "id": "ui_world_select",
+      "name": "UI mock: world select with party hat picker",
+      "ref_images": [
+        "handoff/holiday-art/gameplay_snowball_fight.png",
+        "handoff/party-dogs-art/character_lineup.png"
+      ],
+      "prompt": "Create a brand-new image with its own composition; use the reference images only for the art style and the character designs, never copy their scene. Game menu screen design in the same cel-shaded style: a world select screen with four large rounded cards in a row, each a small flat cel-shaded illustration of a themed party world (a backyard barbecue, a pool party with floating rings, a bakery with giant cupcakes, a neon roller-disco). Restrained and flat: matte solid-color panels with a thick dark outline and a subtle drop shadow, no glass, no gloss, no shiny highlights, no puffy bubble shapes; a thin confetti-stripe accent only on the selected card. Along the bottom, a row of five round dog avatar badges (golden retriever, pug, dalmatian, corgi, husky) with a row of small party hat icons beside it, and one solid-color play button with a simple play triangle. A softly blurred sunny party yard behind the panels. Use blank rounded bars where labels would go instead of any letters, numbers or words. Clean, readable, mobile-friendly layout",
+      "status": "completed",
+      "output_path": "handoff/party-dogs-art/ui_world_select.png"
+    }
+  ]
+}
