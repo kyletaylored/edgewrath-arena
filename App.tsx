@@ -318,6 +318,8 @@ export default function App() {
             />
 
             
+            
+            
             {/* Main 3D Viewport Container */}
             <div className="flex-1 w-full min-h-0 relative overflow-hidden">
                 <Game

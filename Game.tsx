@@ -196,6 +196,7 @@ interface EnemyRuntime {
   fleeTimer?: number;
 }
 
+
 interface ProjectileRuntime {
   active: boolean;
   fromPlayer: boolean;
@@ -415,6 +416,7 @@ function Scene({
   const heroHpRef = useRef<HTMLDivElement>(null);
   const heroHpFillRef = useRef<HTMLDivElement>(null);
   const [playerMoving, setPlayerMoving] = useState(false);
+
 
   // Hero animation ref (no React re-renders)
   const heroAnimRef = useRef({
@@ -680,6 +682,7 @@ function Scene({
       let idxCounter = 0;
 
 
+
       const addEnemy = (
         kind: EnemyKind,
         name: string,
@@ -791,6 +794,7 @@ function Scene({
         const p = minionSpot();
         addEnemy('brute', 'Goblin Bruiser', 165 + stageDef.level * 26, p.angle, p.dist);
       }
+
 
       // Bosses enter on the arena-centre side of the hero.
       const bossAngle = towardCentre;
@@ -1732,6 +1736,7 @@ function Scene({
       }
       aliveCount++;
 
+
       // Knockback velocity decay
       e.x += e.vx * dt;
       e.z += e.vz * dt;
@@ -1891,6 +1896,7 @@ function Scene({
             ? 4.6
             : e.radius + 0.95;
 
+        
         if (dist > desiredDist) {
           // Cap the step at the enemy's own speed, so a crowd pushing from behind can't
           // carry the front runners faster than the hero can run.
@@ -2337,6 +2343,7 @@ function Scene({
 
 
 
+
     // -----------------------------------------------------------------------
     // 10. Throttled HUD Telemetry Push (~12 Hz)
     // -----------------------------------------------------------------------
@@ -2381,6 +2388,7 @@ function Scene({
       <BreakablesView version={breakablesVersion} />
       <TunnelMouths arenaR={arenaR} />
       <IntroFx />
+
 
       {/* Player Hero RigidBody Rig */}
       <RigidBody

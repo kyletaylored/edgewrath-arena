@@ -257,6 +257,7 @@ export function SurvivorOverlay({visible}: {visible: boolean}) {
     return () => window.removeEventListener('keydown', onKey);
   }, [s.offer]);
 
+  
   if (!visible) return null;
 
   return (

@@ -37,6 +37,7 @@ import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades
 import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
 import {gameAudio} from './utils/helper';
 
+
 // ============================================================================
 // Tuning
 // ============================================================================
@@ -128,6 +129,7 @@ export interface SurvivorEnemy {
   fleeTimer?: number;
 }
 
+
 export interface SurvivorSim {
   playerPos: {x: number; z: number};
   rotY: number;
@@ -213,6 +215,7 @@ export interface SurvivorUi {
 let ui: SurvivorUi = {level: 1, xp: 0, xpNext: xpToNext(1), timeLeft: null, timeTotal: surviveSeconds(1), offer: null};
 const listeners = new Set<() => void>();
 
+
 function publish(patch: Partial<SurvivorUi>) {
   ui = {...ui, ...patch};
   for (const l of listeners) l();
@@ -251,6 +254,7 @@ export function stageMilestones(level: number) {
   for (let t = RING_FIRST; t < total - 2; t += RING_EVERY) rushes.push(t / total);
   return {rushes, finale: FINALE_AT};
 }
+
 
 // ============================================================================
 // Hooks called from Game.tsx
@@ -463,6 +467,7 @@ function sendHordeHome(sim: SurvivorSim, arenaR: number) {
   }
 }
 
+
 /** Notices the boss entering and falling, and runs its enrage phases. */
 function updateBoss(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: number) {
   if (state.routed) return;
@@ -576,6 +581,8 @@ function clampToArena(x: number, z: number, arenaR: number) {
   const d = Math.hypot(x, z);
   return d > max ? {x: (x / d) * max, z: (z / d) * max} : {x, z};
 }
+
+
 
 
 
