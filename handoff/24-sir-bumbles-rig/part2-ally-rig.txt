@@ -115,14 +115,16 @@ export function SquireAllyModel({upgraded, animRef}: {upgraded: boolean; animRef
     const sway = Math.sin(t * 1.6);
     // Arms swing against the leg on the same side.
     const armWalk = -sinP * 0.5 * wb;
-    const base: Pose = {
+    // Asserted rather than annotated so it type-checks whether or not Pose has the wrist field `wr`.
+    const base = {
       sx: -0.1 - armWalk - 0.3 * hit + 0.04 * sway * idle,
       sz: 0.1 + 0.3 * hit,
       el: 0.15 + 0.25 * hit + Math.max(0, -armWalk) * 0.5,
       yaw: 0,
       pitch: 0,
       dip: 0,
-    };
+      wr: 0,
+    } as Pose;
     const sword = sampleAttack(SWORD_STYLE, m.time, base, 1);
     const pitch = -0.1 * wb + 0.4 * hit + sword.pitch + 0.015 * sway * idle;
     const yaw = 0.2 * sinP * wb + 0.12 * m.hitSide * hit + sword.yaw + 0.05 * sway * idle;
