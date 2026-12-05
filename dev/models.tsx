@@ -4,6 +4,7 @@
 //   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton
 //   ?cam=front    with solo, a close three-quarter view for comparing against concept art
 //   ?hero=<class>&armor=<id,id>  the hero rig alone, e.g. ?hero=barbarian&armor=dad_jeans&cam=front
+//   ?zoom=1.4     pull the camera back (e.g. to fit a tall hat)
 //   ?cam=side     with solo or hero, a side-on view for reading swings and lean
 //   Animation triggers, for solo rigs and the hero:
 //     ?attack=1   enemies count down attackCd and attack every 1.45 s (hero: alternates hands; or left|right|both)
@@ -47,7 +48,7 @@ const CAMERAS: Record<string, {position: [number, number, number]; fov: number; 
 };
 const baseView = CAMERAS[crowdCount ? 'crowd' : cam] ?? CAMERAS.game;
 // Bigger rigs need the camera further back.
-const zoom = solo === 'brute' ? 1.55 : 1;
+const zoom = solo === 'brute' ? 1.55 : Number(params.get('zoom') ?? 1);
 const view = {
   ...baseView,
   position: baseView.position.map((v, i) => (i === 1 ? v : v * zoom)) as [number, number, number],

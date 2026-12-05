@@ -10,7 +10,6 @@
  */
 
 import {box, capsule, cone, cyl, dome, HALF_PI, type Part, ring, sphere, torus, type Vec3} from './crowdShapes';
-import {type HeroClassId} from './types';
 
 export type HeroBone =
   | 'root'
@@ -70,7 +69,7 @@ export type HeroParts = Record<HeroBone, Part[]>;
 // Barbarian (assets/characters/hero_barbarian.png and the armor_* sheets)
 // ============================================================================
 
-function barbarianParts(a: Armor): HeroParts {
+export function barbarianParts(a: Armor): HeroParts {
   const skin = '#f0b083';
   const skinDark = '#d9936a';
   const tunic = '#8b1d1d';
@@ -184,8 +183,8 @@ function heroArm(side: number, skin: string, leather: string, robe: boolean): [P
   return [upper, fore];
 }
 
-/** Leg with pants and either big cuffed boots or socks and sandals, as [thigh, shin]. */
-function heroLeg(x: number, pants: string, a: Armor): [Part[], Part[]] {
+/** Leg with pants and either big cuffed boots (red unless `boot` says otherwise) or socks and sandals, as [thigh, shin]. */
+export function heroLeg(x: number, pants: string, a: Armor, boot = '#e23b3b'): [Part[], Part[]] {
   const thigh: Part[] = [{geo: capsule(0.12, 0.2), color: pants, pos: [x, 0.54, 0]}];
   // Knee ball in the pants colour bridges thigh and boot when the knee bends.
   const parts: Part[] = [{geo: sphere(0.118, 14, 10), color: pants, pos: [x, 0.4, 0]}];
@@ -198,7 +197,6 @@ function heroLeg(x: number, pants: string, a: Armor): [Part[], Part[]] {
       {geo: box(0.25, 0.03, 0.05), color: '#3b2416', pos: [x, 0.09, 0.05]},
     );
   } else {
-    const boot = '#e23b3b';
     parts.push(
       {geo: cyl(0.14, 0.14, 0.26, 16), color: boot, pos: [x, 0.2, 0]},
       {geo: torus(0.14, 0.045), color: a.jeans ? '#8fb3d9' : boot, pos: [x, 0.33, 0], rot: [HALF_PI, 0, 0]},
@@ -207,7 +205,3 @@ function heroLeg(x: number, pants: string, a: Armor): [Part[], Part[]] {
   }
   return [thigh, parts];
 }
-
-export const PART_BUILDERS: Partial<Record<HeroClassId, (a: Armor) => HeroParts>> = {
-  barbarian: barbarianParts,
-};

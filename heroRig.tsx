@@ -23,8 +23,15 @@ import {HERO_CLASSES} from './constants';
 import {bake, createMaterials} from './crowd';
 import {type Geometry, HALF_PI, type MaterialKey} from './crowdShapes';
 import {ATTACK_END, attackStyle, createMotion, easeInOut, easeOut, type Pose, sampleAttack, WALK_RATE} from './heroMotion';
-import {type Armor, type HeroBone, offset, PART_BUILDERS, PIVOTS} from './heroParts';
+import {type Armor, barbarianParts, type HeroBone, type HeroParts, offset, PIVOTS} from './heroParts';
+import {wizardParts} from './heroWizard';
 import {type ArmorId, type HeroClassId, type WeaponId} from './types';
+
+/** Classes rebuilt on the rig so far; the rest fall back to HeroCharacter3D. */
+const PART_BUILDERS: Partial<Record<HeroClassId, (a: Armor) => HeroParts>> = {
+  barbarian: barbarianParts,
+  wizard: wizardParts,
+};
 
 // ============================================================================
 // Component
