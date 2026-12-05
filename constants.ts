@@ -230,12 +230,12 @@ export const CONFIG = {
     step: 1,
   },
   arenaRadius: {
-    value: 24,
+    value: 40,
     type: 'number',
     label: 'Arena Radius',
     group: 'Physics',
     min: 12,
-    max: 30,
+    max: 48,
     step: 0.5,
   },
 

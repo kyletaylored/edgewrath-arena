@@ -84,6 +84,15 @@ const PLAYER_SPAWN_POS: [number, number, number] = [0, 0, 8];
 const SUN_FOCUS_DISTANCE = 10;
 const SUN_OFFSET: readonly [number, number, number] = [14, 26, 16];
 const SUN_SHADOW_EXTENT = 26;
+/** Seconds the hero keeps facing a target after each shot before turning back to walk. */
+const AIM_HOLD_SEC = 0.55;
+/** How quickly the hero eases toward the target (aiming) or the walking direction (per second). */
+const AIM_TURN_RATE = 16;
+const MOVE_TURN_RATE = 9;
+/** Fastest the hero can turn, in radians per second. */
+const TURN_MAX_SPEED = 14;
+/** Most the camera leans toward the arena centre when the hero is near a wall, in metres. */
+const CAMERA_CENTRE_PULL = 5;
 const MAX_PROJ = 200;
 const MAX_BEES = 48;
 const MAX_PARTICLES = 320;
@@ -404,6 +413,9 @@ function Scene({
     velX: 0,
     velZ: 0,
     rotY: 0,
+    // Facing the hero turns toward after each shot, and how long it holds it.
+    aimRotY: 0,
+    aimHold: 0,
     hp: heroStats.maxHp,
     maxHp: heroStats.maxHp,
     wrath: 0,
@@ -603,7 +615,11 @@ function Scene({
 
       const nextRuntime: EnemyRuntime[] = [];
       const nextDescs: EnemyDescriptor[] = [];
-      const spawnDist = Math.min(arenaR - 3.0, 12.5);
+      // Waves arrive around the hero, from the side facing the arena centre, so a
+      // hero near the wall isn't crowded from behind and no one walks half the arena.
+      const origin = simRef.current.playerPos;
+      const towardCentre = Math.atan2(-origin.x, -origin.z);
+      const spawnDist = 17;
       let idxCounter = 0;
 
       const addEnemy = (
@@ -619,8 +635,8 @@ function Scene({
         },
       ) => {
         const id = `s${stageDef.level}-w${waveIdx}-${kind}-${idxCounter++}`;
-        const x = Math.sin(angle) * dist;
-        const z = Math.cos(angle) * dist - 2.5;
+        const x = origin.x + Math.sin(angle) * dist;
+        const z = origin.z + Math.cos(angle) * dist;
         const clampedDist = Math.hypot(x, z);
         const fx =
           clampedDist > arenaR - 2.2 ? (x / clampedDist) * (arenaR - 2.2) : x;
@@ -704,7 +720,7 @@ function Scene({
           -Math.PI * 0.65 +
           ((mIdx + 0.5) / Math.max(1, totalMinions)) * Math.PI * 1.3;
         mIdx++;
-        return a + Math.PI;
+        return a + towardCentre;
       };
 
       for (let i = 0; i < wave.skeletons; i++) {
@@ -735,10 +751,10 @@ function Scene({
         );
       }
 
-      // Bosses enter on the far side from the hero.
-      const bossAngle = Math.atan2(-simRef.current.playerPos.x, -simRef.current.playerPos.z);
+      // Bosses enter on the arena-centre side of the hero.
+      const bossAngle = towardCentre;
       if (wave.rival) {
-        addEnemy('rival', wave.rival.name, wave.rival.hp, bossAngle, 9.5, {
+        addEnemy('rival', wave.rival.name, wave.rival.hp, bossAngle, 15, {
           classId: wave.rival.classId,
           leftWeapon: wave.rival.leftWeapon,
           rightWeapon: wave.rival.rightWeapon,
@@ -746,7 +762,7 @@ function Scene({
       }
 
       if (wave.boss) {
-        addEnemy('dragon', wave.boss.name, wave.boss.hp, bossAngle, 8.5);
+        addEnemy('dragon', wave.boss.name, wave.boss.hp, bossAngle, 15);
       }
 
       // Later waves join the horde already in the arena.
@@ -949,7 +965,8 @@ function Scene({
       const sim = simRef.current;
       const w = WEAPONS[weaponId];
       const aim = computeAimDirection(sim.rotY, Math.max(w.range + 4, 15), usingTouch);
-      sim.rotY = aim.rotY;
+      sim.aimRotY = aim.rotY;
+      sim.aimHold = AIM_HOLD_SEC;
 
       if (hand === 'left') {
         heroAnimRef.current.leftSwing = 1.0;
@@ -1185,7 +1202,8 @@ function Scene({
       } else if (cls === 'rogue') {
         gameAudio.playSwordClash();
         const aim = computeAimDirection(sim.rotY, 16, usingTouch);
-        sim.rotY = aim.rotY;
+        sim.aimRotY = aim.rotY;
+        sim.aimHold = AIM_HOLD_SEC;
         // Blink dash forward safely inside arena
         const body = playerBodyRef.current;
         if (body && isBodyAlive(body)) {
@@ -1231,7 +1249,8 @@ function Scene({
         // Monk: Chi Hurricane Palm
         gameAudio.playChiptuneExplosion();
         const aim = computeAimDirection(sim.rotY, 16, usingTouch);
-        sim.rotY = aim.rotY;
+        sim.aimRotY = aim.rotY;
+        sim.aimHold = AIM_HOLD_SEC;
         spawnRing(px, pz, 6.8, '#fb923c', 0.48, false);
         for (let i = -1; i <= 1; i++) {
           const ang = aim.rotY + i * 0.32;
@@ -1417,15 +1436,22 @@ function Scene({
     const isMovingNow = moveLenSq > 0.002;
     if (moveLenSq > 1) _moveDir.normalize();
 
-    if (isMovingNow) {
-      const targetRotY = Math.atan2(_moveDir.x, _moveDir.z) + Math.PI;
+    // Face the last target for a moment after each shot, otherwise face the way
+    // the hero is walking. Both turns ease in, so the hero never snaps round.
+    sim.aimHold = Math.max(0, sim.aimHold - dt);
+    const aiming = sim.aimHold > 0;
+    if (aiming || isMovingNow) {
+      const targetRotY = aiming
+        ? sim.aimRotY
+        : Math.atan2(_moveDir.x, _moveDir.z) + Math.PI;
       const turn =
         THREE.MathUtils.euclideanModulo(
           targetRotY - sim.rotY + Math.PI,
           Math.PI * 2,
         ) - Math.PI;
-      const maxTurn = 11 * dt;
-      sim.rotY += THREE.MathUtils.clamp(turn, -maxTurn, maxTurn);
+      const rate = aiming ? AIM_TURN_RATE : MOVE_TURN_RATE;
+      const maxTurn = TURN_MAX_SPEED * dt;
+      sim.rotY += THREE.MathUtils.clamp(turn * Math.min(1, rate * dt), -maxTurn, maxTurn);
     }
     if (isMovingNow !== playerMoving) setPlayerMoving(isMovingNow);
 
@@ -2112,13 +2138,22 @@ function Scene({
       shakeY = (Math.random() - 0.5) * sim.shakeAmp;
     }
     const lead = cameraLead(sim.velX, sim.velZ, dt);
+    // Lean the view a little toward the arena centre near the walls, capped so the
+    // hero stays near the middle of the screen in a big arena.
+    const fromCentre = Math.hypot(sim.playerPos.x, sim.playerPos.z);
+    const camPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.28, CAMERA_CENTRE_PULL) / fromCentre : 0;
+    const lookPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.35, CAMERA_CENTRE_PULL * 1.25) / fromCentre : 0;
     _camDesired.set(
-      sim.playerPos.x * 0.72 + lead.x + getConfig('cameraX') + shakeX,
+      sim.playerPos.x * (1 - camPull) + lead.x + getConfig('cameraX') + shakeX,
       getConfig('cameraY') * portraitPullback * bossZoom + shakeY,
-      sim.playerPos.z * 0.72 + lead.z + getConfig('cameraZ') * portraitPullback * bossZoom,
+      sim.playerPos.z * (1 - camPull) + lead.z + getConfig('cameraZ') * portraitPullback * bossZoom,
     );
     camera.position.lerp(_camDesired, Math.min(1, 5.5 * dt));
-    _camLookAt.set(sim.playerPos.x * 0.65 + lead.x, 1.2, sim.playerPos.z * 0.65 + lead.z - 1.2);
+    _camLookAt.set(
+      sim.playerPos.x * (1 - lookPull) + lead.x,
+      1.2,
+      sim.playerPos.z * (1 - lookPull) + lead.z - 1.2,
+    );
     camera.lookAt(_camLookAt);
 
     // -----------------------------------------------------------------------

@@ -430,10 +430,8 @@ function updateBoss(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: 
     const adds = 4 + Math.floor(stage.level / 2);
     for (let i = 0; i < adds; i++) {
       const a = (i / adds) * Math.PI * 2;
-      const e = createEnemy(stage, 0.5, 0, arenaR);
-      e.x = boss.x + Math.sin(a) * 2.6;
-      e.z = boss.z + Math.cos(a) * 2.6;
-      sim.enemies.push(e);
+      const p = clampToArena(boss.x + Math.sin(a) * 2.6, boss.z + Math.cos(a) * 2.6, arenaR);
+      sim.enemies.push(createEnemy(stage, 0.5, p.x, p.z));
     }
   }
   // Each enrage also makes its attacks come around faster.
@@ -463,13 +461,14 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
   for (const e of sim.enemies) if (e.alive) alive++;
   const cap = Math.round(aliveCap(stage.level) * (state.bossSeen ? BOSS_SPAWN_MULT : 1));
 
-  // Spawn in small clumps from one edge so groups arrive together.
+  // Spawn in small clumps just off screen around the hero so groups arrive together.
   while (state.spawnAcc >= 1 && alive < cap) {
     const clump = Math.min(cap - alive, Math.floor(state.spawnAcc), 2 + Math.floor(Math.random() * 3));
     state.spawnAcc -= clump;
-    const angle = pickSpawnAngle(sim, arenaR);
+    const spot = pickSpawnSpot(sim, arenaR);
     for (let i = 0; i < clump; i++) {
-      sim.enemies.push(createEnemy(stage, progress, angle + (Math.random() - 0.5) * 0.35, arenaR));
+      const p = clampToArena(spot.x + (Math.random() - 0.5) * 4, spot.z + (Math.random() - 0.5) * 4, arenaR);
+      sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
       alive++;
     }
   }
@@ -483,15 +482,32 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
   }
 }
 
-/** A spawn angle on the arena edge at least ~9 m from the player. */
-function pickSpawnAngle(sim: SurvivorSim, arenaR: number) {
-  const r = arenaR - 2.2;
-  let angle = 0;
-  for (let tries = 0; tries < 8; tries++) {
-    angle = Math.random() * Math.PI * 2;
-    if (Math.hypot(Math.sin(angle) * r - sim.playerPos.x, Math.cos(angle) * r - sim.playerPos.z) > 9) break;
+/** Distance from the hero to the edge of the view: short toward the camera (+z), long away from it. */
+function offscreenDistance(angle: number) {
+  const c = Math.cos(angle);
+  return c > 0 ? 19 - 6 * c : 19 - 4 * c;
+}
+
+/** Keeps a point inside the arena wall. */
+function clampToArena(x: number, z: number, arenaR: number) {
+  const max = arenaR - 2.2;
+  const d = Math.hypot(x, z);
+  return d > max ? {x: (x / d) * max, z: (z / d) * max} : {x, z};
+}
+
+/** A spot just off screen around the hero, inside the arena, preferring one that needs no clamping. */
+function pickSpawnSpot(sim: SurvivorSim, arenaR: number) {
+  const max = arenaR - 2.2;
+  let x = 0;
+  let z = 0;
+  for (let tries = 0; tries < 10; tries++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = offscreenDistance(angle);
+    x = sim.playerPos.x + Math.sin(angle) * r;
+    z = sim.playerPos.z + Math.cos(angle) * r;
+    if (Math.hypot(x, z) <= max) return {x, z};
   }
-  return angle;
+  return clampToArena(x, z, arenaR);
 }
 
 function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' {
@@ -512,7 +528,7 @@ function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin'
 }
 
 /** Matches the per-kind numbers in Game.tsx's spawnWave, with lower gold and score per kill. */
-function createEnemy(stage: SurvivorStage, progress: number, angle: number, arenaR: number): SurvivorEnemy {
+function createEnemy(stage: SurvivorStage, progress: number, x: number, z: number): SurvivorEnemy {
   const kind = pickKind(stage, progress);
   // Horde toughness climbs slower across stages than hand-placed enemies', so late hordes stay killable.
   const L = 1 + (stage.level - 1) * 0.6;
@@ -520,9 +536,6 @@ function createEnemy(stage: SurvivorStage, progress: number, angle: number, aren
   const hp = Math.round(
     (kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
   );
-  const r = arenaR - 2.2 - Math.random() * 1.5;
-  const x = Math.sin(angle) * r;
-  const z = Math.cos(angle) * r;
   return {
     id: `sv-${state.spawnCounter++}`,
     kind,

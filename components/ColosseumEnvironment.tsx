@@ -7,7 +7,7 @@ import { FlameGlow } from '../lookdev';
 import { createSeededRandom } from '../utils';
 
 /** Procedural canvas texture helper for weathered sandstone cobblestone arena. */
-function createArenaFloorTexture(): THREE.CanvasTexture {
+function createArenaFloorTexture(arenaR: number): THREE.CanvasTexture {
     const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -55,7 +55,9 @@ function createArenaFloorTexture(): THREE.CanvasTexture {
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(7, 7);
+    // Keep the flagstones about the same size whatever the arena radius.
+    const tiles = Math.round((arenaR + 2.5) * 0.27);
+    tex.repeat.set(tiles, tiles);
     return tex;
 }
 
@@ -163,11 +165,14 @@ function HazeWall({
 export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
     const arenaR = getConfig('arenaRadius');
     const skyColor = getConfig('backgroundColor');
-    const floorTex = useMemo(() => createArenaFloorTexture(), []);
+    const floorTex = useMemo(() => createArenaFloorTexture(arenaR), [arenaR]);
+    // The canyon rim and horizon haze sit a fixed distance outside the walls.
+    const rimOuterR = arenaR + 44;
+    const hazeR = arenaR + 38;
 
     // Surrounding undulating desert/mountain canyon rim outside the colosseum walls
     const outerTerrainGeo = useMemo(() => {
-        const geom = new THREE.RingGeometry(arenaR + 2.5, 68, 40, 10);
+        const geom = new THREE.RingGeometry(arenaR + 2.5, rimOuterR, 48, 10);
         geom.rotateX(-Math.PI / 2);
         const pos = geom.attributes.position;
         const rng = createSeededRandom(9001);
@@ -184,10 +189,11 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
         }
         geom.computeVertexNormals();
         return geom;
-    }, [arenaR]);
+    }, [arenaR, rimOuterR]);
 
     const wallSegments = useMemo(() => {
-        const count = 16;
+        // About one wall segment every 11 m of wall, so pillars and banners stay evenly spaced.
+        const count = Math.max(16, Math.round(arenaR * 0.55));
         const segLen = (2 * Math.PI * (arenaR + 0.6)) / count;
         const bannerColors = ['#dc2626', '#2563eb', '#d97706', '#7c3aed'];
         return Array.from({ length: count }, (_, i) => {
@@ -203,7 +209,7 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
                 z,
                 segLen,
                 bannerColor: bannerColors[i % bannerColors.length],
-                hasBrazier: i % 2 === 0 && !isFrontCutaway,
+                hasBrazier: i % 3 === 0 && !isFrontCutaway,
                 isFrontCutaway,
             };
         });
@@ -213,7 +219,7 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
     const dustRef = useRef<THREE.InstancedMesh>(null);
     const dustSeeds = useMemo(() => {
         const rng = createSeededRandom(777);
-        return Array.from({ length: 48 }, () => ({
+        return Array.from({ length: 64 }, () => ({
             x: (rng() - 0.5) * arenaR * 2,
             y: 0.8 + rng() * 6.5,
             z: (rng() - 0.5) * arenaR * 2,
@@ -249,7 +255,7 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
             <RigidBody type="fixed" friction={1} colliders={false}>
                 <CuboidCollider args={[arenaR + 6, 1, arenaR + 6]} position={[0, -1, 0]} />
                 <mesh position={[0, -0.5, 0]} receiveShadow>
-                    <cylinderGeometry args={[arenaR + 2.5, arenaR + 3.2, 1, 36]} />
+                    <cylinderGeometry args={[arenaR + 2.5, arenaR + 3.2, 1, 56]} />
                     <meshStandardMaterial
                         map={floorTex}
                         roughness={0.88}
@@ -269,7 +275,7 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
                 />
             </mesh>
             <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-                <ringGeometry args={[arenaR - 1.2, arenaR - 0.85, 48]} />
+                <ringGeometry args={[arenaR - 1.2, arenaR - 0.85, 72]} />
                 <meshStandardMaterial color="#92400e" roughness={0.8} />
             </mesh>
 
@@ -367,7 +373,7 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
             </instancedMesh>
 
             {/* Atmospheric Horizon Haze Wall */}
-            <HazeWall radius={62} height={24} color={skyColor} />
+            <HazeWall radius={hazeR} height={24} color={skyColor} />
         </group>
     );
 });
