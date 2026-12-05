@@ -127,7 +127,7 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
 - Weapons are authored pointing up (+y). The mount tilts them **forward** (a negative x rotation), and the wrist tilt (`wr` in `heroMotion.ts`) leads the swings. A positive tilt points them backwards, which happened once.
 - `docs/model-build-plan.md` tracks what's built and what's next.
 
-### Real 3D models as code (batch 30)
+### Real 3D models as code (batch 30, confirmed working on Playground)
 
 Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D games get one), images attached in the chat are only visual references to its agent and can't become project files, and code only goes in through the chat. So a `.glb` reaches the game **as code**:
 
@@ -143,7 +143,7 @@ Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D game
    - deflates and base64-encodes the data in about 1,000-character chunks, each prefixed with its own CRC-32
 
    The output module has no imports. The sample `docs/treasure_chest.glb` (3.5 MB, 2,407 triangles, 9 textures) became a 9.5k file at 800 triangles. 500 triangles is about 6k.
-2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data, builds the geometry and shows a small status tag. A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
+2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data and builds the geometry. A red tag appears over the model only if it fails (`showStatus` also shows the green one). A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
 3. **Budget:** keep a model file under about 12k characters so it fits one message, sent on its own and before the code that uses it. Tell the agent to copy the chunks exactly.
 
 The earlier PNG route (batch 29: `dev/models-packed/shrink-glb.py` and `pack-png.py`) works locally but not on Playground. The image can't be saved as a project file, and `fetch` can't resolve a relative path in the game's sandboxed page ("Failed to parse URL"). Revisit it if Playground adds an asset manager for 3D games.

@@ -89,12 +89,13 @@ export async function decodeCodeModel(model: CodeModelData): Promise<Geometry> {
 
 /**
  * Shows a converted model `height` metres tall, standing on the ground at its
- * group's origin, with an optional status tag saying whether it decoded.
+ * group's origin. A red tag appears over it only if it fails to decode;
+ * `showStatus` also shows the green one when it loads.
  */
 export function PackedModel({
   model,
   height = 1.2,
-  showStatus = true,
+  showStatus = false,
   position,
   rotation,
 }: {
@@ -104,7 +105,7 @@ export function PackedModel({
   position?: [number, number, number];
   rotation?: [number, number, number];
 }) {
-  const [state, setState] = useState<{geo?: Geometry; note: string; ok: boolean}>({note: 'Loading model…', ok: false});
+  const [state, setState] = useState<{geo?: Geometry; note: string; ok: boolean; failed?: boolean}>({note: 'Loading model…', ok: false});
   const material = useMemo(() => new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.75, flatShading: true}), []);
 
   useEffect(() => {
@@ -117,7 +118,7 @@ export function PackedModel({
         setState({geo, ok: true, note: `Model OK · ${model.triangles} triangles · checksums ✓`});
       })
       .catch((e: Error) => {
-        if (!cancelled) setState({ok: false, note: `Model failed: ${e.message}`});
+        if (!cancelled) setState({ok: false, failed: true, note: `Model failed: ${e.message}`});
         console.warn('[packedModel]', e);
       });
     return () => {
@@ -143,7 +144,7 @@ export function PackedModel({
           <mesh geometry={state.geo} material={material} position={[fit.x, fit.y, fit.z]} castShadow receiveShadow />
         </group>
       )}
-      {showStatus && (
+      {(showStatus || state.failed) && (
         <Html position={[0, height + 0.6, 0]} center zIndexRange={[10, 0]} style={{pointerEvents: 'none'}}>
           <div
             className="px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap"
