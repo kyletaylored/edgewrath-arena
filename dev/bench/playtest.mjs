@@ -40,6 +40,8 @@ for (let s = 0; s < Number(SECS); s++) {
     }
   } else await sleep(1000);
   const st = await ev(`(() => { const txt = document.body.innerText; const lv = txt.match(/LV (\\d+)/)?.[1]; const surv = txt.match(/Survive (\\d+:\\d+)/)?.[1]; const foes = txt.match(/Foes: (\\d+)/)?.[1]; const hp = txt.match(/(\\d+)\\/(\\d+)/)?.[0]; const pts = txt.match(/(\\d+) pts/)?.[1]; const card = /Choose an upgrade/i.test(txt); const over = /(Defeat|Game Over|Victory|Stage Clear|Complete)/i.exec(txt)?.[0]; return {lv, surv, foes, hp, pts, card, over, fps: Math.round(window.__perf?.fps ?? 0), draws: window.__perf?.draws}; })()`);
+  // EXTRA=<js expression> is evaluated every second and logged as `extra`.
+  if (process.env.EXTRA) st.extra = await ev(process.env.EXTRA);
   log.push({s, ...st});
   if (st.card) {
     cards++;

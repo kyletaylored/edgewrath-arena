@@ -31,6 +31,7 @@
  */
 
 import {useSyncExternalStore} from 'react';
+import {nearestBreakable} from './breakables';
 import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
 import {gameAudio} from './utils/helper';
 
@@ -73,6 +74,9 @@ const HORDE_HP_MULT = 0.32;
 const HORDE_HP_RAMP = 0.7;
 /** Horde enemies also hit softer, since several are usually in contact at once. */
 const HORDE_DAMAGE_MULT = 0.3;
+/** How close a prop must be for auto-fire to take it over an enemy, and how far that enemy must be. */
+const PROP_REACH = 3.5;
+const PROP_ENEMY_CLEAR = 5;
 /** XP dropped per kill. Rivals and the dragon drop nothing so duels don't end on a card. */
 const XP_BY_KIND: Record<string, number> = {skeleton: 1, goblin: 1, brute: 5};
 
@@ -120,6 +124,9 @@ export interface SurvivorEnemy {
 export interface SurvivorSim {
   playerPos: {x: number; z: number};
   rotY: number;
+  /** Facing the hero eases toward after a shot, and how long it holds it (see Game.tsx). */
+  aimRotY: number;
+  aimHold: number;
   hp: number;
   maxHp: number;
   enemies: SurvivorEnemy[];
@@ -280,8 +287,11 @@ export function survivorDamageScale(e: {id: string}) {
 
 export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
   state.kills++;
-  let xp = XP_BY_KIND[e.kind] ?? 0;
-  // Bigger kills drop a few crystals in a little burst.
+  dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? 0);
+}
+
+/** Drops `xp` worth of crystals at (x, z); bigger amounts scatter as a few crystals. */
+export function dropSurvivorXp(x: number, z: number, xp: number) {
   const drops = xp >= 5 ? 3 : 1;
   for (let i = 0; i < drops && xp > 0; i++) {
     const value = i === drops - 1 ? xp : Math.floor(xp / drops);
@@ -291,8 +301,8 @@ export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
     const a = Math.random() * Math.PI * 2;
     const r = drops > 1 ? 0.4 + Math.random() * 0.5 : 0;
     g.active = true;
-    g.x = e.x + Math.cos(a) * r;
-    g.z = e.z + Math.sin(a) * r;
+    g.x = x + Math.cos(a) * r;
+    g.z = z + Math.sin(a) * r;
     g.value = value;
     g.age = 0;
     g.pulled = false;
@@ -300,9 +310,10 @@ export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
 }
 
 /**
- * Turns the hero toward the nearest enemy within `range` and returns true if
- * there is one, meaning the hand should fire. Every other shot goes to the
- * rival or dragon instead when it is in range, so the horde can't screen it.
+ * Points the hero's aim at the nearest enemy within `range` (or, with none,
+ * the nearest breakable prop) and returns true if there is one, meaning the
+ * hand should fire. Every other shot goes to the rival or dragon instead when
+ * it is in range, so the horde can't screen it.
  */
 export function survivorAutoAim(sim: SurvivorSim, range: number): boolean {
   let best: SurvivorEnemy | null = null;
@@ -320,8 +331,14 @@ export function survivorAutoAim(sim: SurvivorSim, range: number): boolean {
   }
   state.aimAtBoss = !state.aimAtBoss;
   if (boss && state.aimAtBoss) best = boss;
-  if (!best) return false;
-  sim.rotY = Math.atan2(best.x - sim.playerPos.x, best.z - sim.playerPos.z) + Math.PI;
+  // Walking right up to a crate, vein or crystal breaks it open unless an enemy is close;
+  // with no enemy in range at all, any prop in range will do.
+  const prop = nearestBreakable(sim.playerPos.x, sim.playerPos.z, best ? Math.min(range, PROP_REACH) : range);
+  const target = prop && (!best || bestDist > PROP_ENEMY_CLEAR) ? prop : best;
+  if (!target) return false;
+  // Set the facing to ease toward rather than turning the hero instantly.
+  sim.aimRotY = Math.atan2(target.x - sim.playerPos.x, target.z - sim.playerPos.z) + Math.PI;
+  sim.aimHold = Math.max(sim.aimHold, 0.05);
   return true;
 }
 

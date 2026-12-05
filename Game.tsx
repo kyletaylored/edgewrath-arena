@@ -42,6 +42,7 @@ import {type InputSnapshot, useInput} from './input';
 import {CrowdRenderer, type CrowdHandle, isCrowdKind, SpatialGrid} from './crowd';
 import {PostEffects, SceneEnvironment} from './lookdev';
 import {
+  dropSurvivorXp,
   onSurvivorKill,
   resetSurvivor,
   survivorAutoAim,
@@ -54,6 +55,19 @@ import {
 } from './survivor';
 import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
 import {SceneReadySignal} from './components/LoadingScreen';
+import {
+  BREAKABLES,
+  breakableBlocks,
+  breakablesLayoutVersion,
+  hitBreakableAt,
+  hitBreakablesInArc,
+  hitBreakablesInRadius,
+  pushOutOfBreakables,
+  resetBreakables,
+  takeBrokenProps,
+  updateBreakables,
+} from './breakables';
+import {BreakablesView} from './breakablesView';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
@@ -387,6 +401,8 @@ function Scene({
 
   // Discrete React enemy list (updated ONLY on wave spawn or enemy death)
   const [enemyDescs, setEnemyDescs] = useState<EnemyDescriptor[]>([]);
+  // Bumped when a stage lays out a new set of breakable props, so the renderer rebuilds.
+  const [breakablesVersion, setBreakablesVersion] = useState(0);
   const [bossHpRatio, setBossHpRatio] = useState(1);
   const enemyGroupsRef = useRef<Map<string, THREE.Group>>(new Map());
   const registerEnemyRef = useCallback(
@@ -825,6 +841,8 @@ function Scene({
     allyRef.current.respawnTimer = 0;
 
     resetSurvivor(stageDef);
+    resetBreakables(arenaR, stageDef.level);
+    setBreakablesVersion(breakablesLayoutVersion());
     spawnWave(0);
   }, [allyEnabled, heroStats.hasSquireUpgrade, heroStats.maxHp, spawnWave, stageDef]);
 
@@ -968,7 +986,9 @@ function Scene({
     (hand: 'left' | 'right', weaponId: WeaponId, usingTouch: boolean) => {
       const sim = simRef.current;
       const w = WEAPONS[weaponId];
-      const aim = computeAimDirection(sim.rotY, Math.max(w.range + 4, 15), usingTouch);
+      // Auto-fire has just pointed the aim at its target; manual fire aims from the current facing.
+      const aimFrom = sim.aimHold > 0 ? sim.aimRotY : sim.rotY;
+      const aim = computeAimDirection(aimFrom, Math.max(w.range + 4, 15), usingTouch);
       sim.aimRotY = aim.rotY;
       sim.aimHold = AIM_HOLD_SEC;
 
@@ -1026,6 +1046,7 @@ function Scene({
             }
           }
         }
+        hitBreakablesInArc(sim.playerPos.x, sim.playerPos.z, aim.dirX, aim.dirZ, w.range, w.damage * heroStats.damageMult);
         // Monk Chi Glove also throws a short chi wave!
         if (weaponId === 'chi_glove') {
           spawnProjectile({
@@ -1092,6 +1113,7 @@ function Scene({
       computeAimDirection,
       damageEnemy,
       heroStats.attackSpeedMult,
+      heroStats.damageMult,
       heroStats.extraBeeChance,
       heroStats.hasBeesEverywhere,
       loadout.classId,
@@ -1133,6 +1155,7 @@ function Scene({
             e.stunTimer = 0.65;
           }
         }
+        hitBreakablesInRadius(px, pz, 6.8, 44 * mult);
         sim.bannerText = 'RAGE SLAM!';
         sim.bannerAccent = '#ef4444';
         sim.bannerTimer = 1.2;
@@ -1477,6 +1500,10 @@ function Scene({
       } else {
         sim.playerPos.set(t.x, Math.max(0, t.y), t.z);
       }
+      // Props are solid: slide the hero round them.
+      if (pushOutOfBreakables(sim.playerPos, 0.6)) {
+        body.setTranslation({x: sim.playerPos.x, y: sim.playerPos.y, z: sim.playerPos.z}, true);
+      }
       pGroup.rotation.y = sim.rotY;
     }
 
@@ -1574,6 +1601,7 @@ function Scene({
           ally.x = (ally.x / ad) * (arenaR - 1.3);
           ally.z = (ally.z / ad) * (arenaR - 1.3);
         }
+        pushOutOfBreakables(ally, 0.5);
         allyGroupRef.current.position.set(ally.x, 0, ally.z);
         allyGroupRef.current.rotation.y = ally.rotY;
       }
@@ -1595,6 +1623,8 @@ function Scene({
       // Knockback velocity decay
       e.x += e.vx * dt;
       e.z += e.vz * dt;
+      // Props are solid for enemies too; they slide round them.
+      pushOutOfBreakables(e, e.radius * 0.8);
       e.vx *= Math.exp(-9 * dt);
       e.vz *= Math.exp(-9 * dt);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
@@ -1903,9 +1933,18 @@ function Scene({
             }
           }
         }
+        // Shots that miss every enemy can still break a prop.
+        if (p.active && hitBreakableAt(p.x, p.z, p.radius, p.damage * heroStats.damageMult)) {
+          if (p.explosive) hitBreakablesInRadius(p.x, p.z, 3.6, p.damage * 0.55);
+          spawnParticles(p.x, 1.0, p.z, p.color, 4, 3.5, 0.13);
+          p.active = false;
+        }
       } else {
-        // Enemy projectile vs Player / Ally
-        if (Math.hypot(sim.playerPos.x - p.x, sim.playerPos.z - p.z) <= p.radius + 0.6) {
+        // Enemy projectile vs Player / Ally; props in the way soak it up, so pillars work as cover.
+        if (breakableBlocks(p.x, p.z, p.radius, p.damage)) {
+          spawnParticles(p.x, 1.0, p.z, '#e7d3b1', 4, 3, 0.13);
+          p.active = false;
+        } else if (Math.hypot(sim.playerPos.x - p.x, sim.playerPos.z - p.z) <= p.radius + 0.6) {
           damagePlayer(p.damage);
           p.active = false;
         } else if (
@@ -1939,6 +1978,30 @@ function Scene({
     if (projMesh) {
       projMesh.instanceMatrix.needsUpdate = true;
       if (projMesh.instanceColor) projMesh.instanceColor.needsUpdate = true;
+    }
+
+    // Pay out props that broke this frame and puff out their debris.
+    updateBreakables(dt);
+    for (const b of takeBrokenProps()) {
+      const def = BREAKABLES[b.kind];
+      const big = b.kind === 'pillar' || b.kind === 'goldVein' || b.kind === 'crystal';
+      spawnParticles(b.x, 0.8, b.z, def.debris[0], big ? 16 : 9, big ? 6 : 4.5, big ? 0.3 : 0.22);
+      spawnParticles(b.x, 0.6, b.z, def.debris[1], big ? 10 : 6, 3.5, 0.2);
+      spawnRing(b.x, b.z, b.radius + 1.4, '#f5e6c8', 0.35, false);
+      if (def.gold > 0) {
+        onAddGold(Math.round(def.gold * getConfig('goldMultiplier')));
+        gameAudio.playCoinPickup();
+      }
+      if (def.xp > 0) dropSurvivorXp(b.x, b.z, def.xp);
+      if (def.heal > 0 && sim.hp > 0) {
+        sim.hp = Math.min(sim.maxHp, sim.hp + def.heal);
+        spawnParticles(sim.playerPos.x, 1.4, sim.playerPos.z, '#4ade80', 8, 3, 0.16);
+      }
+      if (big) {
+        gameAudio.playChiptuneExplosion();
+        sim.shakeTime = Math.max(sim.shakeTime, 0.2);
+        sim.shakeAmp = Math.max(sim.shakeAmp, 0.25);
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -2195,6 +2258,7 @@ function Scene({
     <group>
       {/* Golden-Hour Colosseum Environment */}
       <ColosseumEnvironment />
+      <BreakablesView version={breakablesVersion} />
 
       {/* Player Hero RigidBody Rig */}
       <RigidBody
