@@ -22,8 +22,8 @@ import {
   GoblinMesh3D,
   HeroCharacter3D,
   SkeletonMesh3D,
-  SquireAllyMesh3D,
 } from './components/ArenaModels';
+import {SquireAllyModel} from './allyRig';
 import {ColosseumEnvironment} from './components/ColosseumEnvironment';
 import {
   approach,
@@ -443,6 +443,8 @@ function Scene({
 
   // Ally Companion Ref
   const allyGroupRef = useRef<THREE.Group>(null);
+  // Sir Bumbles' sword swing and hit recoil (both decay 1 -> 0), plus the HP he had last frame.
+  const allyAnimRef = useRef({swing: 0, hitFlash: 0, hp: 0});
   const allyEnabled =
     stageDef.hasAlly && Boolean(getConfig('enableAllyCompanion'));
   const allyRef = useRef({
@@ -1721,6 +1723,12 @@ function Scene({
     // -----------------------------------------------------------------------
     const ally = allyRef.current;
     if (ally.active && allyGroupRef.current) {
+      // Any HP he lost since last frame plays a hit; respawns and heals only go up.
+      const allyAnim = allyAnimRef.current;
+      allyAnim.swing = Math.max(0, allyAnim.swing - dt * 4.2);
+      allyAnim.hitFlash = Math.max(0, allyAnim.hitFlash - dt * 3);
+      if (ally.hp < allyAnim.hp && ally.hp > 0) allyAnim.hitFlash = 1;
+      allyAnim.hp = ally.hp;
       if (ally.hp <= 0) {
         allyGroupRef.current.visible = false;
         ally.respawnTimer -= dt;
@@ -1758,6 +1766,7 @@ function Scene({
             ally.attackCd = heroStats.hasSquireUpgrade ? 0.88 : 1.15;
             const allyDmg = heroStats.hasSquireUpgrade ? 17 : 10;
             damageEnemy(nearest, allyDmg, dx, dz, 4.5, false);
+            allyAnim.swing = 1;
             spawnParticles(nearest.x, 1.1, nearest.z, '#38bdf8', 4, 4, 0.14);
           }
         } else {
@@ -2523,9 +2532,9 @@ function Scene({
       {/* AI Ally Squire Companion (Stages 1, 3, 5) */}
       {allyEnabled && (
         <group ref={allyGroupRef} position={[-3, 0, 8.2]}>
-          <SquireAllyMesh3D upgraded={heroStats.hasSquireUpgrade} />
+          <SquireAllyModel upgraded={heroStats.hasSquireUpgrade} animRef={allyAnimRef} />
           {showWorldLabels && (
-            <Html position={[0, 2.3, 0]} center zIndexRange={[10, 0]}>
+            <Html position={[0, 2.05, 0]} center zIndexRange={[10, 0]}>
               <div className="pointer-events-none select-none px-1.5 py-0.5 rounded bg-sky-950/85 border border-sky-400/70 text-[9px] font-bold text-sky-200 whitespace-nowrap">
                 Sir Bumbles
               </div>

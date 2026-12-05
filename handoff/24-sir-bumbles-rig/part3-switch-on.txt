@@ -1,0 +1,116 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+Part 3 of 3 of rebuilding Sir Bumbles: this switches the game over to the new model from parts 1 and 2 (allyParts.ts and allyRig.tsx must already exist). Game.tsx tells him when to swing his sword (when he deals damage) and when to flinch (when he loses HP), and his name tag moves down to suit his shorter height. The old SquireAllyMesh3D stays in ArenaModels.tsx, just unused.
+
+**1. `Game.tsx`** (5 edits):
+
+1) Find this exact block:
+
+```
+  HeroCharacter3D,
+  SkeletonMesh3D,
+  SquireAllyMesh3D,
+} from './components/ArenaModels';
+import {ColosseumEnvironment} from './components/ColosseumEnvironment';
+import {
+```
+
+and replace it with:
+
+```
+  HeroCharacter3D,
+  SkeletonMesh3D,
+} from './components/ArenaModels';
+import {SquireAllyModel} from './allyRig';
+import {ColosseumEnvironment} from './components/ColosseumEnvironment';
+import {
+```
+
+2) Find this exact block:
+
+```
+  // Ally Companion Ref
+  const allyGroupRef = useRef<THREE.Group>(null);
+  const allyEnabled =
+    stageDef.hasAlly && Boolean(getConfig('enableAllyCompanion'));
+```
+
+and replace it with:
+
+```
+  // Ally Companion Ref
+  const allyGroupRef = useRef<THREE.Group>(null);
+  // Sir Bumbles' sword swing and hit recoil (both decay 1 -> 0), plus the HP he had last frame.
+  const allyAnimRef = useRef({swing: 0, hitFlash: 0, hp: 0});
+  const allyEnabled =
+    stageDef.hasAlly && Boolean(getConfig('enableAllyCompanion'));
+```
+
+3) Find this exact block:
+
+```
+    const ally = allyRef.current;
+    if (ally.active && allyGroupRef.current) {
+      if (ally.hp <= 0) {
+        allyGroupRef.current.visible = false;
+```
+
+and replace it with:
+
+```
+    const ally = allyRef.current;
+    if (ally.active && allyGroupRef.current) {
+      // Any HP he lost since last frame plays a hit; respawns and heals only go up.
+      const allyAnim = allyAnimRef.current;
+      allyAnim.swing = Math.max(0, allyAnim.swing - dt * 4.2);
+      allyAnim.hitFlash = Math.max(0, allyAnim.hitFlash - dt * 3);
+      if (ally.hp < allyAnim.hp && ally.hp > 0) allyAnim.hitFlash = 1;
+      allyAnim.hp = ally.hp;
+      if (ally.hp <= 0) {
+        allyGroupRef.current.visible = false;
+```
+
+4) Find this exact block:
+
+```
+            const allyDmg = heroStats.hasSquireUpgrade ? 17 : 10;
+            damageEnemy(nearest, allyDmg, dx, dz, 4.5, false);
+            spawnParticles(nearest.x, 1.1, nearest.z, '#38bdf8', 4, 4, 0.14);
+          }
+```
+
+and replace it with:
+
+```
+            const allyDmg = heroStats.hasSquireUpgrade ? 17 : 10;
+            damageEnemy(nearest, allyDmg, dx, dz, 4.5, false);
+            allyAnim.swing = 1;
+            spawnParticles(nearest.x, 1.1, nearest.z, '#38bdf8', 4, 4, 0.14);
+          }
+```
+
+5) Find this exact block:
+
+```
+      {allyEnabled && (
+        <group ref={allyGroupRef} position={[-3, 0, 8.2]}>
+          <SquireAllyMesh3D upgraded={heroStats.hasSquireUpgrade} />
+          {showWorldLabels && (
+            <Html position={[0, 2.3, 0]} center zIndexRange={[10, 0]}>
+              <div className="pointer-events-none select-none px-1.5 py-0.5 rounded bg-sky-950/85 border border-sky-400/70 text-[9px] font-bold text-sky-200 whitespace-nowrap">
+                Sir Bumbles
+```
+
+and replace it with:
+
+```
+      {allyEnabled && (
+        <group ref={allyGroupRef} position={[-3, 0, 8.2]}>
+          <SquireAllyModel upgraded={heroStats.hasSquireUpgrade} animRef={allyAnimRef} />
+          {showWorldLabels && (
+            <Html position={[0, 2.05, 0]} center zIndexRange={[10, 0]}>
+              <div className="pointer-events-none select-none px-1.5 py-0.5 rounded bg-sky-950/85 border border-sky-400/70 text-[9px] font-bold text-sky-200 whitespace-nowrap">
+                Sir Bumbles
+```
+
+That's the full change.
