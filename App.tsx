@@ -26,6 +26,7 @@ import {
     getConfig,
 } from './constants';
 import { Game } from './Game';
+import { useIntroUi } from './intro';
 import { createInitialInputSnapshot, type InputSnapshot } from './input';
 import { useQuality } from './quality';
 import { type HeroLoadout, type LiveHudSnapshot } from './types';
@@ -78,6 +79,7 @@ export default function App() {
     gameStateRef.current = gameState;
 
     const [gameKey, setGameKey] = useState(0);
+    const introUi = useIntroUi();
     const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
     const [isHowToPlayOpen, setIsHowToPlayOpen] = useState(false);
     const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
@@ -314,7 +316,12 @@ export default function App() {
             />
 
             {/* Compact Single-Header Gameplay HUD (fits 360px portrait with zero overflow) */}
-            {gameState.status === 'PLAYING' && <GameHudHeader {...screen} />}
+            {/* Hidden (but keeping its space, so the view doesn't jump) during the round intro */}
+            {gameState.status === 'PLAYING' && (
+                <div style={{ opacity: introUi.running ? 0 : 1, transition: 'opacity .3s' }}>
+                    <GameHudHeader {...screen} />
+                </div>
+            )}
 
             {/* Main 3D Viewport Container */}
             <div className="flex-1 w-full min-h-0 relative overflow-hidden">
@@ -334,7 +341,7 @@ export default function App() {
                     assistOnRef={assistOnRef}
                 />
 
-                <GameHudOverlays {...screen} />
+                {!introUi.running && <GameHudOverlays {...screen} />}
             </div>
 
             {gameState.status === 'START' && !autoStartPending && <TitleScreen {...screen} />}

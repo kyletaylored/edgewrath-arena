@@ -68,6 +68,8 @@ import {
   updateBreakables,
 } from './breakables';
 import {BreakablesView} from './breakablesView';
+import {introActive, startIntro, stopIntro, updateIntro, useIntroUi} from './intro';
+import {IntroFx, IntroOverlay} from './introView';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
@@ -91,6 +93,9 @@ const _sunForward = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
 const _tmpColor = new THREE.Color();
 const _sparkTarget = new THREE.Vector3();
+/** Gameplay camera target and the camera the round intro asks for, both reused each frame. */
+const _introGame = {pos: new THREE.Vector3(), look: new THREE.Vector3()};
+const _introCam = {pos: new THREE.Vector3(), look: new THREE.Vector3()};
 /** Neighbour lookup for enemy separation, rebuilt every frame. */
 const _enemyGrid = new SpatialGrid(2.5);
 
@@ -107,6 +112,35 @@ const MOVE_TURN_RATE = 9;
 const TURN_MAX_SPEED = 14;
 /** Most the camera leans toward the arena centre when the hero is near a wall, in metres. */
 const CAMERA_CENTRE_PULL = 5;
+
+/**
+ * Where the follow camera sits and looks for a hero at (px, pz), before shake.
+ * Shared by the fight and the round intro, which pulls back to this view.
+ */
+function followCameraTarget(
+  px: number,
+  pz: number,
+  leadX: number,
+  leadZ: number,
+  aspect: number,
+  bossZoom: number,
+  pos: THREE.Vector3,
+  look: THREE.Vector3,
+) {
+  const portraitPullback =
+    aspect < 1 ? Math.min(1.5, 1 / Math.sqrt(Math.max(aspect, 0.45))) : 1.0;
+  // Lean the view a little toward the arena centre near the walls, capped so the
+  // hero stays near the middle of the screen in a big arena.
+  const fromCentre = Math.hypot(px, pz);
+  const camPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.28, CAMERA_CENTRE_PULL) / fromCentre : 0;
+  const lookPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.35, CAMERA_CENTRE_PULL * 1.25) / fromCentre : 0;
+  pos.set(
+    px * (1 - camPull) + leadX + getConfig('cameraX'),
+    getConfig('cameraY') * portraitPullback * bossZoom,
+    pz * (1 - camPull) + leadZ + getConfig('cameraZ') * portraitPullback * bossZoom,
+  );
+  look.set(px * (1 - lookPull) + leadX, 1.2, pz * (1 - lookPull) + leadZ - 1.2);
+}
 const MAX_PROJ = 200;
 const MAX_BEES = 48;
 const MAX_PARTICLES = 320;
@@ -814,9 +848,11 @@ function Scene({
     sim.invulnTimer = 0.7;
     sim.waveIndex = 0;
     sim.stageDone = false;
-    sim.bannerText = `STAGE ${stageDef.level}: ${stageDef.name.toUpperCase()}`;
-    sim.bannerAccent = '#fbbf24';
-    sim.bannerTimer = 2.4;
+    // The round intro's title card names the stage, so no banner here.
+    sim.bannerText = null;
+    sim.bannerTimer = 0;
+    sim.rotY = 0;
+    sim.aimHold = 0;
 
     // Reset pools
     sim.projectiles.forEach((p) => {
@@ -845,7 +881,9 @@ function Scene({
     resetBreakables(arenaR, stageDef.level);
     setBreakablesVersion(breakablesLayoutVersion());
     spawnWave(0);
-  }, [allyEnabled, heroStats.hasSquireUpgrade, heroStats.maxHp, spawnWave, stageDef]);
+    startIntro(loadout.classId, PLAYER_SPAWN_POS[0], PLAYER_SPAWN_POS[2]);
+    return () => stopIntro();
+  }, [allyEnabled, heroStats.hasSquireUpgrade, heroStats.maxHp, loadout.classId, spawnWave, stageDef]);
 
   // Helper: damage an enemy and handle death / score / gold / wrath
   const damageEnemy = useCallback(
@@ -1411,6 +1449,68 @@ function Scene({
       }
       return;
     }
+
+    // Round intro: the cinematic and countdown run instead of the fight until GO.
+    if (introActive()) {
+      const introBody = playerBodyRef.current;
+      if (introBody && isBodyAlive(introBody)) {
+        introBody.setLinvel({x: 0, y: introBody.linvel().y, z: 0}, true);
+      }
+      followCameraTarget(
+        sim.playerPos.x,
+        sim.playerPos.z,
+        0,
+        0,
+        aspect,
+        stageDef.mode === 'boss' ? 1.15 : 1.0,
+        _introGame.pos,
+        _introGame.look,
+      );
+      const pose = updateIntro(dt, _introGame, _introCam);
+      camera.position.copy(_introCam.pos);
+      camera.lookAt(_introCam.look);
+      const anim = heroAnimRef.current;
+      anim.leftSwing = Math.max(0, anim.leftSwing - dt * 4.2);
+      anim.rightSwing = Math.max(0, anim.rightSwing - dt * 4.2);
+      anim.shieldTime = Math.max(0, anim.shieldTime - dt);
+      const introGroup = playerGroupRef.current;
+      if (introGroup) {
+        if (pose) {
+          // Squash keeps the volume roughly the same: shorter and wider.
+          const wide = pose.scale * (1 + (1 - pose.squash) * 0.6);
+          introGroup.visible = pose.visible;
+          introGroup.position.set(pose.x, pose.y, pose.z);
+          introGroup.rotation.set(pose.rotX, sim.rotY + pose.rotY, 0);
+          introGroup.scale.set(wide, pose.scale * pose.squash, wide);
+          if (pose.swingLeft) anim.leftSwing = 1;
+          if (pose.swingRight) anim.rightSwing = 1;
+          if (pose.shield) anim.shieldTime = Math.max(anim.shieldTime, 0.3);
+          if (pose.walking !== playerMoving) setPlayerMoving(pose.walking);
+        } else {
+          // GO: hand the hero back to the fight.
+          introGroup.visible = true;
+          introGroup.position.set(0, 0, 0);
+          introGroup.rotation.set(0, sim.rotY, 0);
+          introGroup.scale.set(1, 1, 1);
+          if (playerMoving) setPlayerMoving(false);
+        }
+      }
+      // The waiting horde turns to watch the hero arrive.
+      for (const e of sim.enemies) {
+        if (e.alive) e.rotY = Math.atan2(sim.playerPos.x - e.x, sim.playerPos.z - e.z) + Math.PI;
+      }
+      crowdRef.current?.sync(sim.enemies, dt);
+      const introAlly = allyRef.current;
+      if (allyGroupRef.current) {
+        // Out of the close-up: dropped below the floor, so its name tag leaves the shot too.
+        const allyShown = pose?.allyVisible ?? true;
+        allyGroupRef.current.visible = introAlly.active && allyShown;
+        allyGroupRef.current.position.set(introAlly.x, allyShown ? 0 : -60, introAlly.z);
+      }
+      return;
+    }
+    // Lets the GO fade out and the last intro sparkles settle.
+    updateIntro(dt, _introGame, _introCam);
 
     // Survivor loop: crystals, spawning, and a full stop while the upgrade card is open.
     if (updateSurvivor(sim, dt, arenaR)) return;
@@ -2196,8 +2296,6 @@ function Scene({
     // -----------------------------------------------------------------------
     // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
     // -----------------------------------------------------------------------
-    const portraitPullback =
-      aspect < 1 ? Math.min(1.5, 1 / Math.sqrt(Math.max(aspect, 0.45))) : 1.0;
     const bossZoom = stageDef.mode === 'boss' ? 1.15 : 1.0;
     let shakeX = 0;
     let shakeY = 0;
@@ -2207,22 +2305,10 @@ function Scene({
       shakeY = (Math.random() - 0.5) * sim.shakeAmp;
     }
     const lead = cameraLead(sim.velX, sim.velZ, dt);
-    // Lean the view a little toward the arena centre near the walls, capped so the
-    // hero stays near the middle of the screen in a big arena.
-    const fromCentre = Math.hypot(sim.playerPos.x, sim.playerPos.z);
-    const camPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.28, CAMERA_CENTRE_PULL) / fromCentre : 0;
-    const lookPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.35, CAMERA_CENTRE_PULL * 1.25) / fromCentre : 0;
-    _camDesired.set(
-      sim.playerPos.x * (1 - camPull) + lead.x + getConfig('cameraX') + shakeX,
-      getConfig('cameraY') * portraitPullback * bossZoom + shakeY,
-      sim.playerPos.z * (1 - camPull) + lead.z + getConfig('cameraZ') * portraitPullback * bossZoom,
-    );
+    followCameraTarget(sim.playerPos.x, sim.playerPos.z, lead.x, lead.z, aspect, bossZoom, _camDesired, _camLookAt);
+    _camDesired.x += shakeX;
+    _camDesired.y += shakeY;
     camera.position.lerp(_camDesired, Math.min(1, 5.5 * dt));
-    _camLookAt.set(
-      sim.playerPos.x * (1 - lookPull) + lead.x,
-      1.2,
-      sim.playerPos.z * (1 - lookPull) + lead.z - 1.2,
-    );
     camera.lookAt(_camLookAt);
 
 
@@ -2261,6 +2347,7 @@ function Scene({
       {/* Golden-Hour Colosseum Environment */}
       <ColosseumEnvironment />
       <BreakablesView version={breakablesVersion} />
+      <IntroFx />
 
       {/* Player Hero RigidBody Rig */}
       <RigidBody
@@ -2531,6 +2618,8 @@ export function Game({
   const bgColor = getConfig('backgroundColor');
   const {preset: quality} = useQuality();
   const survivorUi = useSurvivorUi();
+  const intro = useIntroUi();
+  const introStage = ARENA_STAGES[Math.max(0, Math.min(ARENA_STAGES.length - 1, (gameState.level || 1) - 1))];
 
   const createGlRenderer = useCallback(
     (defaultProps: Record<string, unknown>) => {
@@ -2623,7 +2712,10 @@ export function Game({
         <WebGlUnavailableFallback />
       )}
       <FeelOverlay />
-      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused} />
+      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused && !intro.running} />
+      {gameState.status === 'PLAYING' && (
+        <IntroOverlay stageLevel={introStage.level} stageName={introStage.name} stageCount={ARENA_STAGES.length} />
+      )}
     </div>
   );
 }
