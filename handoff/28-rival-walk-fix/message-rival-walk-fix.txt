@@ -1,0 +1,82 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This fixes rivals running in place: their walk cycle was always on, even while dropping in during their entrance or standing still to shoot. Now each rival walks only while it's actually moving.
+
+**1. `Game.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+  });
+
+  const setRef = useCallback(
+    (node: THREE.Group | null) => {
+      registerRef(desc.id, node);
+    },
+    [desc.id, registerRef],
+  );
+
+  return (
+```
+
+and replace it with:
+
+```
+  });
+
+  const groupRef = useRef<THREE.Group | null>(null);
+  const setRef = useCallback(
+    (node: THREE.Group | null) => {
+      groupRef.current = node;
+      registerRef(desc.id, node);
+    },
+    [desc.id, registerRef],
+  );
+
+  // A rival walks only while it's actually covering ground: not while it stands to shoot,
+  // and not while it drops in during its entrance. The walk switches after a short hold so it doesn't flicker.
+  const [rivalMoving, setRivalMoving] = useState(false);
+  const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false});
+  useFrame((_, rawDt) => {
+    const g = groupRef.current;
+    if (desc.kind !== 'rival' || !g) return;
+    const dt = Math.min(rawDt, 0.1);
+    const m = rivalMotion.current;
+    const moved = m.init ? Math.hypot(g.position.x - m.x, g.position.z - m.z) : 0;
+    m.init = true;
+    m.x = g.position.x;
+    m.z = g.position.z;
+    const airborne = g.position.y > 0.3;
+    const want = !airborne && dt > 0 && moved / dt > 0.8 && moved < 3;
+    m.hold = want === m.moving ? 0 : m.hold + dt;
+    if (m.hold > 0.12) {
+      m.moving = want;
+      m.hold = 0;
+      setRivalMoving(want);
+    }
+  });
+
+  return (
+```
+
+2) Find this exact block:
+
+```
+            ownedArmor={[]}
+            animRef={rivalAnimRef}
+            isMoving={true}
+          />
+        </group>
+```
+
+and replace it with:
+
+```
+            ownedArmor={[]}
+            animRef={rivalAnimRef}
+            isMoving={rivalMoving}
+          />
+        </group>
+```
+
+That's the full change.

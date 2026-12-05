@@ -351,12 +351,37 @@ const EnemyVisual = React.memo(function EnemyVisual({
     hitFlash: 0,
   });
 
+  const groupRef = useRef<THREE.Group | null>(null);
   const setRef = useCallback(
     (node: THREE.Group | null) => {
+      groupRef.current = node;
       registerRef(desc.id, node);
     },
     [desc.id, registerRef],
   );
+
+  // A rival walks only while it's actually covering ground: not while it stands to shoot,
+  // and not while it drops in during its entrance. The walk switches after a short hold so it doesn't flicker.
+  const [rivalMoving, setRivalMoving] = useState(false);
+  const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false});
+  useFrame((_, rawDt) => {
+    const g = groupRef.current;
+    if (desc.kind !== 'rival' || !g) return;
+    const dt = Math.min(rawDt, 0.1);
+    const m = rivalMotion.current;
+    const moved = m.init ? Math.hypot(g.position.x - m.x, g.position.z - m.z) : 0;
+    m.init = true;
+    m.x = g.position.x;
+    m.z = g.position.z;
+    const airborne = g.position.y > 0.3;
+    const want = !airborne && dt > 0 && moved / dt > 0.8 && moved < 3;
+    m.hold = want === m.moving ? 0 : m.hold + dt;
+    if (m.hold > 0.12) {
+      m.moving = want;
+      m.hold = 0;
+      setRivalMoving(want);
+    }
+  });
 
   return (
     <group ref={setRef}>
@@ -371,7 +396,7 @@ const EnemyVisual = React.memo(function EnemyVisual({
             rightWeapon={desc.rightWeapon ?? 'flintlock'}
             ownedArmor={[]}
             animRef={rivalAnimRef}
-            isMoving={true}
+            isMoving={rivalMoving}
           />
         </group>
       )}
