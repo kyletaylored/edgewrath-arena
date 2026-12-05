@@ -166,7 +166,7 @@ export function TitleScreen({
                                         type="button"
                                         aria-pressed={selected}
                                         onClick={() => selectClass(cls.id)}
-                                        className={`ew-slot min-h-[64px] [@media(max-height:450px)]:min-h-[44px] px-1 py-1.5 flex flex-col [@media(max-height:450px)]:flex-row items-center justify-center gap-1 ${selected ? 'ew-slot--active' : ''}`}>
+                                        className={`ew-slot min-h-[78px] [@media(max-height:450px)]:min-h-[46px] px-2 pt-3 pb-2 [@media(max-height:450px)]:py-1.5 flex flex-col [@media(max-height:450px)]:flex-row items-center justify-center gap-1.5 [@media(max-height:450px)]:gap-2.5 ${selected ? 'ew-slot--active' : ''}`}>
                                         <Medallion
                                             size={30}
                                             color={selected ? '#fbbf24' : ci?.color}>
@@ -205,7 +205,7 @@ export function TitleScreen({
                                     key={hand}
                                     type="button"
                                     onClick={() => cycleStarterWeapon(hand)}
-                                    className="ew-slot min-h-[52px] px-2 py-1.5 flex items-center gap-2 text-left">
+                                    className="ew-slot min-h-[56px] pl-3 pr-2.5 py-2 flex items-center gap-3 text-left">
                                     <Medallion size={32} color={color}>
                                         <WeaponIcon size={16} />
                                     </Medallion>

@@ -161,7 +161,7 @@ export function ShopScreen({
                                 return (
                                     <div
                                         key={a.id}
-                                        className={`ew-slot flex items-center gap-2.5 p-2 ${owned ? 'ew-slot--active' : ''}`}>
+                                        className={`ew-slot flex items-center gap-3 py-2.5 pl-3 pr-2.5 ${owned ? 'ew-slot--active' : ''}`}>
                                         <Medallion size={38} color={owned ? '#6ee7b7' : '#fbbf24'}>
                                             <ItemIcon size={18} />
                                         </Medallion>
@@ -197,7 +197,7 @@ export function ShopScreen({
                                 return (
                                     <div
                                         key={wId}
-                                        className={`ew-slot flex items-center gap-2 p-2 ${inLeft || inRight ? 'ew-slot--active' : ''}`}>
+                                        className={`ew-slot flex items-center gap-3 py-2.5 pl-3 pr-2.5 ${inLeft || inRight ? 'ew-slot--active' : ''}`}>
                                         <Medallion size={36} color={owned ? '#fbbf24' : '#a8a29e'}>
                                             <ItemIcon size={17} />
                                         </Medallion>
@@ -242,7 +242,7 @@ export function ShopScreen({
                                 return (
                                     <div
                                         key={u.id}
-                                        className={`ew-slot flex items-center gap-2.5 p-2 ${owned ? 'ew-slot--active' : ''}`}>
+                                        className={`ew-slot flex items-center gap-3 py-2.5 pl-3 pr-2.5 ${owned ? 'ew-slot--active' : ''}`}>
                                         <Medallion size={38} color={owned ? '#6ee7b7' : '#c084fc'}>
                                             <ItemIcon size={18} />
                                         </Medallion>

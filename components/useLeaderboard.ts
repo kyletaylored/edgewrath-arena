@@ -101,6 +101,33 @@ export function useLeaderboard(sdk: Playground['sdk'], onGameEventRef: Playgroun
         [sdk, username],
     );
 
+    // Until the player picks a hero name, use their Playground display name if the SDK has one.
+    // It isn't saved, so it follows the Playground name; typing a name saves that instead.
+    useEffect(() => {
+        if (!sdk) return;
+        let saved: string | null = null;
+        try {
+            saved = window.localStorage.getItem(USERNAME_STORAGE_KEY);
+        } catch { }
+        if (saved && saved.trim() && saved.trim() !== 'ArenaHero') return;
+        let cancelled = false;
+        const adopt = (lobby: any) => {
+            if (cancelled) return;
+            const me = Array.isArray(lobby?.players) ? lobby.players.find((p: any) => p?.isCurrentPlayer) : null;
+            const name = typeof me?.displayName === 'string' ? me.displayName.trim() : '';
+            // Skip placeholder names such as "Player 1 (Host)".
+            if (!name || /^player\s*\d/i.test(name)) return;
+            setUsername((cur) => (cur.trim() === '' || cur.trim() === 'ArenaHero' ? name.slice(0, 18) : cur));
+        };
+        try {
+            const result = sdk.getLobby(adopt);
+            if (result && typeof result.then === 'function') result.then(adopt, () => { });
+        } catch { }
+        return () => {
+            cancelled = true;
+        };
+    }, [sdk]);
+
     // Merge any leaderboard scores broadcast over the Playground SDK network API
     useEffect(() => {
         onGameEventRef.current = (event: any) => {

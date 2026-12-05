@@ -61,7 +61,7 @@ await shot('06-hud-later');
 await click('/Menu/i'); await shot('07-pause'); await click('/Resume/i');
 await setAppState(['classId', 'gold'], {gold: 260});
 await setAppState(['status', 'level', 'score'], {status: 'LEVEL_COMPLETE', score: 1840});
-await sleep(800); await shot('08-shop-armor');
+await sleep(800); await click('/Dismiss Leaderboard/i'); await shot('08-shop-armor');
 await click('/Dual Hands/i'); await shot('09-shop-weapons');
 await click('/^\\s*Moves\\s*$/i'); await shot('10-shop-moves');
 await setAppState(['status', 'level', 'score'], {status: 'GAME_OVER', level: 3, score: 2650});
