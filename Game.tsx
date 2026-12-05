@@ -70,6 +70,8 @@ import {
 import {BreakablesView} from './breakablesView';
 import {introActive, startIntro, stopIntro, updateIntro, useIntroUi} from './intro';
 import {IntroFx, IntroOverlay} from './introView';
+import {pickTunnels, tunnelExit} from './tunnels';
+import {TunnelMouths} from './tunnelsView';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {QualityMonitor, useQuality} from './quality';
@@ -88,6 +90,8 @@ import {gameAudio, type GameState} from './utils/helper';
 const _moveDir = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
 const _camLookAt = new THREE.Vector3();
+/** The point the follow camera tracks: the hero plus a little lead, smoothed. */
+const _camFocus = new THREE.Vector3();
 const _sunFocus = new THREE.Vector3();
 const _sunForward = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
@@ -110,8 +114,8 @@ const AIM_TURN_RATE = 16;
 const MOVE_TURN_RATE = 9;
 /** Fastest the hero can turn, in radians per second. */
 const TURN_MAX_SPEED = 14;
-/** Most the camera leans toward the arena centre when the hero is near a wall, in metres. */
-const CAMERA_CENTRE_PULL = 5;
+/** How quickly the follow camera catches up with the hero (per second); higher is tighter. */
+const CAMERA_FOLLOW_RATE = 9;
 
 /**
  * Where the follow camera sits and looks for a hero at (px, pz), before shake.
@@ -129,17 +133,13 @@ function followCameraTarget(
 ) {
   const portraitPullback =
     aspect < 1 ? Math.min(1.5, 1 / Math.sqrt(Math.max(aspect, 0.45))) : 1.0;
-  // Lean the view a little toward the arena centre near the walls, capped so the
-  // hero stays near the middle of the screen in a big arena.
-  const fromCentre = Math.hypot(px, pz);
-  const camPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.28, CAMERA_CENTRE_PULL) / fromCentre : 0;
-  const lookPull = fromCentre > 0.01 ? Math.min(fromCentre * 0.35, CAMERA_CENTRE_PULL * 1.25) / fromCentre : 0;
+  // A fixed offset from the hero, so the view angle never changes and the hero stays centred.
   pos.set(
-    px * (1 - camPull) + leadX + getConfig('cameraX'),
+    px + leadX + getConfig('cameraX'),
     getConfig('cameraY') * portraitPullback * bossZoom,
-    pz * (1 - camPull) + leadZ + getConfig('cameraZ') * portraitPullback * bossZoom,
+    pz + leadZ + getConfig('cameraZ') * portraitPullback * bossZoom,
   );
-  look.set(px * (1 - lookPull) + leadX, 1.2, pz * (1 - lookPull) + leadZ - 1.2);
+  look.set(px + leadX, 1.2, pz + leadZ - 1.2);
 }
 const MAX_PROJ = 200;
 const MAX_BEES = 48;
@@ -189,6 +189,11 @@ interface EnemyRuntime {
   leftWeapon?: WeaponId;
   rightWeapon?: WeaponId;
   alive: boolean;
+  /** Horde enemies heading back down a tunnel at (exitX, exitZ); see survivor.ts. */
+  fleeing?: boolean;
+  exitX?: number;
+  exitZ?: number;
+  fleeTimer?: number;
 }
 
 interface ProjectileRuntime {
@@ -665,11 +670,11 @@ function Scene({
 
       const nextRuntime: EnemyRuntime[] = [];
       const nextDescs: EnemyDescriptor[] = [];
-      // Waves arrive around the hero, from the side facing the arena centre, so a
-      // hero near the wall isn't crowded from behind and no one walks half the arena.
+      // Minions come up from off-screen tunnels near the hero; champions enter on the
+      // arena-centre side of the hero.
       const origin = simRef.current.playerPos;
       const towardCentre = Math.atan2(-origin.x, -origin.z);
-      const spawnDist = 17;
+      const waveTunnels = pickTunnels(origin.x, origin.z, getConfig('arenaRadius'), 3);
       let idxCounter = 0;
 
 
@@ -764,43 +769,25 @@ function Scene({
         });
       };
 
-      const totalMinions = wave.skeletons + wave.goblins + wave.brutes;
+      // Each minion's spot is a tunnel mouth, given as an angle and distance from the hero.
       let mIdx = 0;
-      const minionAngle = () => {
-        const a =
-          -Math.PI * 0.65 +
-          ((mIdx + 0.5) / Math.max(1, totalMinions)) * Math.PI * 1.3;
-        mIdx++;
-        return a + towardCentre;
+      const minionSpot = () => {
+        const p = tunnelExit(waveTunnels[mIdx++ % waveTunnels.length], 1.8);
+        return {angle: Math.atan2(p.x - origin.x, p.z - origin.z), dist: Math.hypot(p.x - origin.x, p.z - origin.z)};
       };
 
 
       for (let i = 0; i < wave.skeletons; i++) {
-        addEnemy(
-          'skeleton',
-          'Rattlebone Skeleton',
-          78 + stageDef.level * 15,
-          minionAngle(),
-          spawnDist,
-        );
+        const p = minionSpot();
+        addEnemy('skeleton', 'Rattlebone Skeleton', 78 + stageDef.level * 15, p.angle, p.dist);
       }
       for (let i = 0; i < wave.goblins; i++) {
-        addEnemy(
-          'goblin',
-          'Sneaky Goblin',
-          58 + stageDef.level * 12,
-          minionAngle(),
-          spawnDist - 1.2,
-        );
+        const p = minionSpot();
+        addEnemy('goblin', 'Sneaky Goblin', 58 + stageDef.level * 12, p.angle, p.dist);
       }
       for (let i = 0; i < wave.brutes; i++) {
-        addEnemy(
-          'brute',
-          'Goblin Bruiser',
-          165 + stageDef.level * 26,
-          minionAngle(),
-          spawnDist - 2.0,
-        );
+        const p = minionSpot();
+        addEnemy('brute', 'Goblin Bruiser', 165 + stageDef.level * 26, p.angle, p.dist);
       }
 
       // Bosses enter on the arena-centre side of the hero.
@@ -1467,6 +1454,7 @@ function Scene({
         _introGame.look,
       );
       const pose = updateIntro(dt, _introGame, _introCam);
+      _camFocus.set(sim.playerPos.x, 0, sim.playerPos.z);
       camera.position.copy(_introCam.pos);
       camera.lookAt(_introCam.look);
       const anim = heroAnimRef.current;
@@ -1719,6 +1707,26 @@ function Scene({
     for (let i = 0; i < sim.enemies.length; i++) {
       const e = sim.enemies[i];
       if (!e.alive) continue;
+
+      if (e.fleeing) {
+        // Scattering: run to the tunnel without attacking, and leave the arena down it.
+        const fx = (e.exitX ?? e.x) - e.x;
+        const fz = (e.exitZ ?? e.z) - e.z;
+        const fd = Math.hypot(fx, fz);
+        e.fleeTimer = (e.fleeTimer ?? 6) - dt;
+        if (fd < 0.9 || e.fleeTimer <= 0) {
+          e.alive = false;
+          spawnParticles(e.x, 0.4, e.z, '#a8a29e', 5, 3, 0.16);
+          continue;
+        }
+        e.x += (fx / fd) * e.speed * 1.35 * dt + e.vx * dt;
+        e.z += (fz / fd) * e.speed * 1.35 * dt + e.vz * dt;
+        e.vx *= Math.exp(-9 * dt);
+        e.vz *= Math.exp(-9 * dt);
+        e.rotY = Math.atan2(fx, fz) + Math.PI;
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
+        continue;
+      }
       aliveCount++;
 
       // Knockback velocity decay
@@ -1881,8 +1889,18 @@ function Scene({
             : e.radius + 0.95;
 
         if (dist > desiredDist) {
-          e.x += ((dx / dist) * e.speed * assistSpeedMult + sepX) * dt;
-          e.z += ((dz / dist) * e.speed * assistSpeedMult + sepZ) * dt;
+          // Cap the step at the enemy's own speed, so a crowd pushing from behind can't
+          // carry the front runners faster than the hero can run.
+          const top = e.speed * assistSpeedMult;
+          let mx = (dx / dist) * top + sepX;
+          let mz = (dz / dist) * top + sepZ;
+          const m = Math.hypot(mx, mz);
+          if (m > top) {
+            mx *= top / m;
+            mz *= top / m;
+          }
+          e.x += mx * dt;
+          e.z += mz * dt;
         } else {
           e.x += sepX * dt;
           e.z += sepZ * dt;
@@ -2304,11 +2322,14 @@ function Scene({
       shakeX = (Math.random() - 0.5) * sim.shakeAmp;
       shakeY = (Math.random() - 0.5) * sim.shakeAmp;
     }
+    // Track a smoothed focus point (hero plus a short lead toward where they're heading) and
+    // place the camera and its look point at fixed offsets from it, so nothing swings or drifts.
     const lead = cameraLead(sim.velX, sim.velZ, dt);
-    followCameraTarget(sim.playerPos.x, sim.playerPos.z, lead.x, lead.z, aspect, bossZoom, _camDesired, _camLookAt);
-    _camDesired.x += shakeX;
-    _camDesired.y += shakeY;
-    camera.position.lerp(_camDesired, Math.min(1, 5.5 * dt));
+    const follow = 1 - Math.exp(-CAMERA_FOLLOW_RATE * dt);
+    _camFocus.x += (sim.playerPos.x + lead.x - _camFocus.x) * follow;
+    _camFocus.z += (sim.playerPos.z + lead.z - _camFocus.z) * follow;
+    followCameraTarget(_camFocus.x, _camFocus.z, 0, 0, aspect, bossZoom, _camDesired, _camLookAt);
+    camera.position.set(_camDesired.x + shakeX, _camDesired.y + shakeY, _camDesired.z);
     camera.lookAt(_camLookAt);
 
 
@@ -2348,6 +2369,7 @@ function Scene({
       {/* Golden-Hour Colosseum Environment */}
       <ColosseumEnvironment />
       <BreakablesView version={breakablesVersion} />
+      <TunnelMouths arenaR={arenaR} />
       <IntroFx />
 
       {/* Player Hero RigidBody Rig */}

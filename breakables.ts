@@ -16,6 +16,8 @@
  * The renderer lives in breakablesView.tsx.
  */
 
+import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+
 export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'goldVein' | 'crystal' | 'pillar';
 
 export interface BreakableDef {
@@ -95,6 +97,8 @@ export function resetBreakables(arenaR: number, stageLevel: number) {
     const d = Math.hypot(x, z);
     if (d < 6 || d > maxR - r) return false;
     if (Math.hypot(x - START_X, z - START_Z) < 5 + r) return false;
+    // Keep the tunnel mouths clear so the horde can get out.
+    for (const t of tunnelSpots(arenaR)) if (Math.hypot(t.x - x, t.z - z) < TUNNEL_RADIUS + r + 1.6) return false;
     for (const p of props) {
       // Leave room for a crowd to squeeze between props.
       if (Math.hypot(p.x - x, p.z - z) < p.radius + r + 1.4) return false;

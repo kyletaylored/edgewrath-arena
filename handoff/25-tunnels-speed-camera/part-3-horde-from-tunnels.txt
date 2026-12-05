@@ -1,0 +1,371 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 3 of 3 for batch 25. The horde now spawns from off-screen tunnels (never next to the hero), the rush event pours out of several tunnels at once, the horde runs back down the tunnels when it scatters or when a champion arrives instead of vanishing, and props are kept clear of the tunnel mouths.
+
+**1. `survivor.ts`** (12 edits):
+
+1) Find this exact block:
+
+```
+import {nearestBreakable} from './breakables';
+import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
+import {gameAudio} from './utils/helper';
+
+```
+
+and replace it with:
+
+```
+import {nearestBreakable} from './breakables';
+import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
+import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
+import {gameAudio} from './utils/helper';
+
+```
+
+2) Find this exact block:
+
+```
+/** Horde enemies spawned at once when a stage starts, so the fight opens busy. */
+const OPENING_SPAWN = 2;
+/** Seconds between ring spawns that close in on the hero from every side, and when the first one comes. */
+const RING_EVERY = 24;
+const RING_FIRST = 25;
+/** Enemies in each ring, and its distance from the hero. */
+const ringSize = (level: number) => 10 + level;
+const RING_RADIUS = 14;
+/** Fraction of the timer after which the finale wave (and its boss) enters. */
+const FINALE_AT = 0.65;
+```
+
+and replace it with:
+
+```
+/** Horde enemies spawned at once when a stage starts, so the fight opens busy. */
+const OPENING_SPAWN = 2;
+/** Seconds between rushes that pour out of several tunnels at once, and when the first one comes. */
+const RING_EVERY = 24;
+const RING_FIRST = 25;
+/** Enemies in each rush, and how many tunnels they come out of. */
+const ringSize = (level: number) => 10 + level;
+const RUSH_TUNNELS = 4;
+/** Fraction of the timer after which the finale wave (and its boss) enters. */
+const FINALE_AT = 0.65;
+```
+
+3) Find this exact block:
+
+```
+  scoreValue: number;
+  alive: boolean;
+}
+
+```
+
+and replace it with:
+
+```
+  scoreValue: number;
+  alive: boolean;
+  /** Set when the horde scatters: the enemy runs back to the tunnel at (exitX, exitZ) and leaves the arena there. */
+  fleeing?: boolean;
+  exitX?: number;
+  exitZ?: number;
+  fleeTimer?: number;
+}
+
+```
+
+4) Find this exact block:
+
+```
+}
+
+/** Horde enemies give up and drop where they stand; hand-placed ones fight on. */
+function routHorde(sim: SurvivorSim) {
+  state.routed = true;
+  for (const e of sim.enemies) if (e.alive && e.id.startsWith('sv-')) e.alive = false;
+}
+
+```
+
+and replace it with:
+
+```
+}
+
+/** Horde enemies give up and run back down the nearest tunnel; hand-placed ones fight on. */
+function routHorde(sim: SurvivorSim, arenaR: number) {
+  state.routed = true;
+  sendHordeHome(sim, arenaR);
+}
+
+/** Sends every horde enemy back to its nearest tunnel. Game.tsx moves them there and removes them on arrival. */
+function sendHordeHome(sim: SurvivorSim, arenaR: number) {
+  for (const e of sim.enemies) {
+    if (!e.alive || e.fleeing || !e.id.startsWith('sv-')) continue;
+    const t = nearestTunnel(e.x, e.z, arenaR);
+    e.fleeing = true;
+    e.exitX = t.x;
+    e.exitZ = t.z;
+    e.fleeTimer = 6;
+  }
+}
+
+```
+
+5) Find this exact block:
+
+```
+  if (!boss) {
+    if (state.bossSeen) {
+      routHorde(sim);
+      sim.bannerText = 'CHAMPION DOWN! THE HORDE SCATTERS!';
+      sim.bannerAccent = '#34d399';
+```
+
+and replace it with:
+
+```
+  if (!boss) {
+    if (state.bossSeen) {
+      routHorde(sim, arenaR);
+      sim.bannerText = 'CHAMPION DOWN! THE HORDE SCATTERS!';
+      sim.bannerAccent = '#34d399';
+```
+
+6) Find this exact block:
+
+```
+  }
+  if (!state.bossSeen) {
+    // The horde parts for the champion; it trickles back in while the duel goes on.
+    state.bossSeen = true;
+    state.bossPhase = 0;
+    for (const e of sim.enemies) if (e.alive && e.id.startsWith('sv-')) e.alive = false;
+  }
+  const thresholds = enrageAt(stage.level);
+```
+
+and replace it with:
+
+```
+  }
+  if (!state.bossSeen) {
+    // The horde clears off down the tunnels for the champion; it trickles back in while the duel goes on.
+    state.bossSeen = true;
+    state.bossPhase = 0;
+    sendHordeHome(sim, arenaR);
+  }
+  const thresholds = enrageAt(stage.level);
+```
+
+7) Find this exact block:
+
+```
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft === 0) {
+      routHorde(sim);
+      sim.bannerText = 'SURVIVED! THE HORDE SCATTERS!';
+      sim.bannerAccent = '#34d399';
+```
+
+and replace it with:
+
+```
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft === 0) {
+      routHorde(sim, arenaR);
+      sim.bannerText = 'SURVIVED! THE HORDE SCATTERS!';
+      sim.bannerAccent = '#34d399';
+```
+
+8) Find this exact block:
+
+```
+  const cap = Math.round(aliveCap(stage.level) * (state.bossSeen ? BOSS_SPAWN_MULT : 1));
+
+  // Spawn in small clumps just off screen around the hero so groups arrive together.
+  while (state.spawnAcc >= 1 && alive < cap) {
+    const clump = Math.min(cap - alive, Math.floor(state.spawnAcc), 2 + Math.floor(Math.random() * 3));
+    state.spawnAcc -= clump;
+    const spot = pickSpawnSpot(sim, arenaR);
+    for (let i = 0; i < clump; i++) {
+      const p = clampToArena(spot.x + (Math.random() - 0.5) * 4, spot.z + (Math.random() - 0.5) * 4, arenaR);
+      sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
+      alive++;
+```
+
+and replace it with:
+
+```
+  const cap = Math.round(aliveCap(stage.level) * (state.bossSeen ? BOSS_SPAWN_MULT : 1));
+
+  // Spawn in small clumps from an off-screen tunnel near the hero so groups arrive together.
+  while (state.spawnAcc >= 1 && alive < cap) {
+    const clump = Math.min(cap - alive, Math.floor(state.spawnAcc), 2 + Math.floor(Math.random() * 3));
+    state.spawnAcc -= clump;
+    const tunnel = pickTunnels(sim.playerPos.x, sim.playerPos.z, arenaR, 3)[Math.floor(Math.random() * 3)] ??
+      pickTunnels(sim.playerPos.x, sim.playerPos.z, arenaR, 1)[0];
+    for (let i = 0; i < clump; i++) {
+      const p = tunnelExit(tunnel);
+      sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
+      alive++;
+```
+
+9) Find this exact block:
+
+```
+  if (alive >= cap) state.spawnAcc = Math.min(state.spawnAcc, 1);
+
+  // Now and then a ring closes in from every side, so standing still in one spot gets crowded.
+  if (!state.bossSeen) {
+    state.ringTimer -= dt;
+```
+
+and replace it with:
+
+```
+  if (alive >= cap) state.spawnAcc = Math.min(state.spawnAcc, 1);
+
+  // Now and then several nearby tunnels empty out at once, so standing still in one spot gets crowded.
+  if (!state.bossSeen) {
+    state.ringTimer -= dt;
+```
+
+10) Find this exact block:
+
+```
+      state.ringTimer = RING_EVERY;
+      const n = Math.min(ringSize(stage.level), cap + 12 - alive);
+      const turn = Math.random() * Math.PI * 2;
+      for (let i = 0; i < n; i++) {
+        const a = turn + (i / n) * Math.PI * 2;
+        const p = clampToArena(
+          sim.playerPos.x + Math.sin(a) * RING_RADIUS,
+          sim.playerPos.z + Math.cos(a) * RING_RADIUS,
+          arenaR,
+        );
+        sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
+      }
+      if (n > 0 && sim.bannerTimer <= 0.1) {
+        sim.bannerText = 'SURROUNDED! KEEP MOVING!';
+        sim.bannerAccent = '#f97316';
+        sim.bannerTimer = 1.6;
+```
+
+and replace it with:
+
+```
+      state.ringTimer = RING_EVERY;
+      const n = Math.min(ringSize(stage.level), cap + 12 - alive);
+      const tunnels = pickTunnels(sim.playerPos.x, sim.playerPos.z, arenaR, RUSH_TUNNELS);
+      for (let i = 0; i < n; i++) {
+        const p = tunnelExit(tunnels[i % tunnels.length], 1.8);
+        sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
+      }
+      if (n > 0 && sim.bannerTimer <= 0.1) {
+        sim.bannerText = 'THE TUNNELS RUMBLE! KEEP MOVING!';
+        sim.bannerAccent = '#f97316';
+        sim.bannerTimer = 1.6;
+```
+
+11) Find this exact block:
+
+```
+}
+
+/** Distance from the hero to the edge of the view: short toward the camera (+z), long away from it. */
+function offscreenDistance(angle: number) {
+  const c = Math.cos(angle);
+  return c > 0 ? 19 - 6 * c : 19 - 4 * c;
+}
+
+/** Keeps a point inside the arena wall. */
+function clampToArena(x: number, z: number, arenaR: number) {
+```
+
+and replace it with:
+
+```
+}
+
+/** Keeps a point inside the arena wall. */
+function clampToArena(x: number, z: number, arenaR: number) {
+```
+
+12) Find this exact block:
+
+```
+}
+
+/** A spot just off screen around the hero, inside the arena, preferring one that needs no clamping. */
+function pickSpawnSpot(sim: SurvivorSim, arenaR: number) {
+  const max = arenaR - 2.2;
+  let x = 0;
+  let z = 0;
+  for (let tries = 0; tries < 10; tries++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = offscreenDistance(angle);
+    x = sim.playerPos.x + Math.sin(angle) * r;
+    z = sim.playerPos.z + Math.cos(angle) * r;
+    if (Math.hypot(x, z) <= max) return {x, z};
+  }
+  return clampToArena(x, z, arenaR);
+}
+
+
+```
+
+and replace it with:
+
+```
+}
+
+
+
+```
+
+**2. `breakables.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+ * The renderer lives in breakablesView.tsx.
+ */
+
+export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'goldVein' | 'crystal' | 'pillar';
+```
+
+and replace it with:
+
+```
+ * The renderer lives in breakablesView.tsx.
+ */
+
+import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+
+export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'goldVein' | 'crystal' | 'pillar';
+```
+
+2) Find this exact block:
+
+```
+    if (d < 6 || d > maxR - r) return false;
+    if (Math.hypot(x - START_X, z - START_Z) < 5 + r) return false;
+    for (const p of props) {
+      // Leave room for a crowd to squeeze between props.
+```
+
+and replace it with:
+
+```
+    if (d < 6 || d > maxR - r) return false;
+    if (Math.hypot(x - START_X, z - START_Z) < 5 + r) return false;
+    // Keep the tunnel mouths clear so the horde can get out.
+    for (const t of tunnelSpots(arenaR)) if (Math.hypot(t.x - x, t.z - z) < TUNNEL_RADIUS + r + 1.6) return false;
+    for (const p of props) {
+      // Leave room for a crowd to squeeze between props.
+```
+
+That's the full change.

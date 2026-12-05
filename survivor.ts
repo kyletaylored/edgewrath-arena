@@ -34,6 +34,7 @@
 import {useSyncExternalStore} from 'react';
 import {nearestBreakable} from './breakables';
 import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
+import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
 import {gameAudio} from './utils/helper';
 
 // ============================================================================
@@ -55,12 +56,12 @@ const spawnRate = (level: number) => 1.4 + level * 0.12;
 const SPAWN_RAMP = 1.8;
 /** Horde enemies spawned at once when a stage starts, so the fight opens busy. */
 const OPENING_SPAWN = 2;
-/** Seconds between ring spawns that close in on the hero from every side, and when the first one comes. */
+/** Seconds between rushes that pour out of several tunnels at once, and when the first one comes. */
 const RING_EVERY = 24;
 const RING_FIRST = 25;
-/** Enemies in each ring, and its distance from the hero. */
+/** Enemies in each rush, and how many tunnels they come out of. */
 const ringSize = (level: number) => 10 + level;
-const RING_RADIUS = 14;
+const RUSH_TUNNELS = 4;
 /** Fraction of the timer after which the finale wave (and its boss) enters. */
 const FINALE_AT = 0.65;
 /** Kills that bring the finale in early. */
@@ -120,6 +121,11 @@ export interface SurvivorEnemy {
   goldValue: number;
   scoreValue: number;
   alive: boolean;
+  /** Set when the horde scatters: the enemy runs back to the tunnel at (exitX, exitZ) and leaves the arena there. */
+  fleeing?: boolean;
+  exitX?: number;
+  exitZ?: number;
+  fleeTimer?: number;
 }
 
 export interface SurvivorSim {
@@ -425,10 +431,22 @@ function findBoss(sim: SurvivorSim) {
   return null;
 }
 
-/** Horde enemies give up and drop where they stand; hand-placed ones fight on. */
-function routHorde(sim: SurvivorSim) {
+/** Horde enemies give up and run back down the nearest tunnel; hand-placed ones fight on. */
+function routHorde(sim: SurvivorSim, arenaR: number) {
   state.routed = true;
-  for (const e of sim.enemies) if (e.alive && e.id.startsWith('sv-')) e.alive = false;
+  sendHordeHome(sim, arenaR);
+}
+
+/** Sends every horde enemy back to its nearest tunnel. Game.tsx moves them there and removes them on arrival. */
+function sendHordeHome(sim: SurvivorSim, arenaR: number) {
+  for (const e of sim.enemies) {
+    if (!e.alive || e.fleeing || !e.id.startsWith('sv-')) continue;
+    const t = nearestTunnel(e.x, e.z, arenaR);
+    e.fleeing = true;
+    e.exitX = t.x;
+    e.exitZ = t.z;
+    e.fleeTimer = 6;
+  }
 }
 
 /** Notices the boss entering and falling, and runs its enrage phases. */
@@ -437,7 +455,7 @@ function updateBoss(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: 
   const boss = findBoss(sim);
   if (!boss) {
     if (state.bossSeen) {
-      routHorde(sim);
+      routHorde(sim, arenaR);
       sim.bannerText = 'CHAMPION DOWN! THE HORDE SCATTERS!';
       sim.bannerAccent = '#34d399';
       sim.bannerTimer = 2.6;
@@ -446,10 +464,10 @@ function updateBoss(sim: SurvivorSim, stage: SurvivorStage, dt: number, arenaR: 
     return;
   }
   if (!state.bossSeen) {
-    // The horde parts for the champion; it trickles back in while the duel goes on.
+    // The horde clears off down the tunnels for the champion; it trickles back in while the duel goes on.
     state.bossSeen = true;
     state.bossPhase = 0;
-    for (const e of sim.enemies) if (e.alive && e.id.startsWith('sv-')) e.alive = false;
+    sendHordeHome(sim, arenaR);
   }
   const thresholds = enrageAt(stage.level);
   if (state.bossPhase < thresholds.length && boss.hp <= boss.maxHp * thresholds[state.bossPhase]) {
@@ -478,7 +496,7 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
     state.elapsed += dt;
     state.timeLeft = Math.max(0, state.timeLeft - dt);
     if (state.timeLeft === 0) {
-      routHorde(sim);
+      routHorde(sim, arenaR);
       sim.bannerText = 'SURVIVED! THE HORDE SCATTERS!';
       sim.bannerAccent = '#34d399';
       sim.bannerTimer = 2.4;
@@ -497,37 +515,33 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
   for (const e of sim.enemies) if (e.alive) alive++;
   const cap = Math.round(aliveCap(stage.level) * (state.bossSeen ? BOSS_SPAWN_MULT : 1));
 
-  // Spawn in small clumps just off screen around the hero so groups arrive together.
+  // Spawn in small clumps from an off-screen tunnel near the hero so groups arrive together.
   while (state.spawnAcc >= 1 && alive < cap) {
     const clump = Math.min(cap - alive, Math.floor(state.spawnAcc), 2 + Math.floor(Math.random() * 3));
     state.spawnAcc -= clump;
-    const spot = pickSpawnSpot(sim, arenaR);
+    const tunnel = pickTunnels(sim.playerPos.x, sim.playerPos.z, arenaR, 3)[Math.floor(Math.random() * 3)] ??
+      pickTunnels(sim.playerPos.x, sim.playerPos.z, arenaR, 1)[0];
     for (let i = 0; i < clump; i++) {
-      const p = clampToArena(spot.x + (Math.random() - 0.5) * 4, spot.z + (Math.random() - 0.5) * 4, arenaR);
+      const p = tunnelExit(tunnel);
       sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
       alive++;
     }
   }
   if (alive >= cap) state.spawnAcc = Math.min(state.spawnAcc, 1);
 
-  // Now and then a ring closes in from every side, so standing still in one spot gets crowded.
+  // Now and then several nearby tunnels empty out at once, so standing still in one spot gets crowded.
   if (!state.bossSeen) {
     state.ringTimer -= dt;
     if (state.ringTimer <= 0) {
       state.ringTimer = RING_EVERY;
       const n = Math.min(ringSize(stage.level), cap + 12 - alive);
-      const turn = Math.random() * Math.PI * 2;
+      const tunnels = pickTunnels(sim.playerPos.x, sim.playerPos.z, arenaR, RUSH_TUNNELS);
       for (let i = 0; i < n; i++) {
-        const a = turn + (i / n) * Math.PI * 2;
-        const p = clampToArena(
-          sim.playerPos.x + Math.sin(a) * RING_RADIUS,
-          sim.playerPos.z + Math.cos(a) * RING_RADIUS,
-          arenaR,
-        );
+        const p = tunnelExit(tunnels[i % tunnels.length], 1.8);
         sim.enemies.push(createEnemy(stage, progress, p.x, p.z));
       }
       if (n > 0 && sim.bannerTimer <= 0.1) {
-        sim.bannerText = 'SURROUNDED! KEEP MOVING!';
+        sim.bannerText = 'THE TUNNELS RUMBLE! KEEP MOVING!';
         sim.bannerAccent = '#f97316';
         sim.bannerTimer = 1.6;
       }
@@ -542,12 +556,6 @@ function updateSpawner(sim: SurvivorSim, stage: SurvivorStage, dt: number, arena
   }
 }
 
-/** Distance from the hero to the edge of the view: short toward the camera (+z), long away from it. */
-function offscreenDistance(angle: number) {
-  const c = Math.cos(angle);
-  return c > 0 ? 19 - 6 * c : 19 - 4 * c;
-}
-
 /** Keeps a point inside the arena wall. */
 function clampToArena(x: number, z: number, arenaR: number) {
   const max = arenaR - 2.2;
@@ -555,20 +563,6 @@ function clampToArena(x: number, z: number, arenaR: number) {
   return d > max ? {x: (x / d) * max, z: (z / d) * max} : {x, z};
 }
 
-/** A spot just off screen around the hero, inside the arena, preferring one that needs no clamping. */
-function pickSpawnSpot(sim: SurvivorSim, arenaR: number) {
-  const max = arenaR - 2.2;
-  let x = 0;
-  let z = 0;
-  for (let tries = 0; tries < 10; tries++) {
-    const angle = Math.random() * Math.PI * 2;
-    const r = offscreenDistance(angle);
-    x = sim.playerPos.x + Math.sin(angle) * r;
-    z = sim.playerPos.z + Math.cos(angle) * r;
-    if (Math.hypot(x, z) <= max) return {x, z};
-  }
-  return clampToArena(x, z, arenaR);
-}
 
 
 function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' {
