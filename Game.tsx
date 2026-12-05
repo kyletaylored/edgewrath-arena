@@ -48,6 +48,7 @@ import {
   survivorAutoAim,
   survivorDamageScale,
   survivorHoldsWaves,
+  survivorLevel,
   survivorWaveDue,
   updateSurvivor,
   useSurvivorUi,
@@ -70,6 +71,8 @@ import {
 import {BreakablesView} from './breakablesView';
 import {introActive, startIntro, stopIntro, updateIntro, useIntroUi} from './intro';
 import {IntroFx, IntroOverlay} from './introView';
+import {bossIntroActive, bossIntroTargetId, startBossIntro, stopBossIntro, updateBossIntro, useBossIntroRunning} from './bossIntro';
+import {BossIntroOverlay} from './bossIntroView';
 import {pickTunnels, tunnelExit} from './tunnels';
 import {TunnelMouths} from './tunnelsView';
 import {HeroModel} from './heroRig';
@@ -114,6 +117,17 @@ const AIM_TURN_RATE = 16;
 const MOVE_TURN_RATE = 9;
 /** Fastest the hero can turn, in radians per second. */
 const TURN_MAX_SPEED = 14;
+/** Champions get this much more health than their listed HP, plus CHAMPION_HP_PER_LEVEL for every hero level gained this stage, so a levelled-up hero still has a fight on their hands. */
+const CHAMPION_HP_MULT = 2.2;
+const CHAMPION_HP_PER_LEVEL = 0.1;
+/** Share of damage Sir Bumbles takes (on top of the horde's own damage scaling), so he can hold his own in a crowd. */
+const ALLY_DAMAGE_TAKEN = 0.25;
+/** Most foes that go for Sir Bumbles at once; the rest go for the hero. */
+const ALLY_MAX_ATTACKERS = 2;
+/** Sir Bumbles gets his breath back at this many HP per second once he's gone ALLY_CALM_SEC without a hit. */
+const ALLY_REGEN = 8;
+const ALLY_CALM_SEC = 2.5;
+
 /** How quickly the follow camera catches up with the hero (per second); higher is tighter. */
 const CAMERA_FOLLOW_RATE = 9;
 
@@ -440,6 +454,8 @@ function Scene({
     maxHp: heroStats.hasSquireUpgrade ? 190 : 125,
     attackCd: 0,
     respawnTimer: 0,
+    /** Seconds since he was last hit. */
+    calm: 0,
   });
 
   // Discrete React enemy list (updated ONLY on wave spawn or enemy death)
@@ -796,10 +812,11 @@ function Scene({
       }
 
 
-      // Bosses enter on the arena-centre side of the hero.
+      // Bosses enter on the arena-centre side of the hero, tougher the more the hero has levelled up.
       const bossAngle = towardCentre;
+      const championHp = (hp: number) => Math.round(hp * CHAMPION_HP_MULT * (1 + CHAMPION_HP_PER_LEVEL * (survivorLevel() - 1)));
       if (wave.rival) {
-        addEnemy('rival', wave.rival.name, wave.rival.hp, bossAngle, 15, {
+        addEnemy('rival', wave.rival.name, championHp(wave.rival.hp), bossAngle, 15, {
           classId: wave.rival.classId,
           leftWeapon: wave.rival.leftWeapon,
           rightWeapon: wave.rival.rightWeapon,
@@ -808,14 +825,43 @@ function Scene({
 
       
       if (wave.boss) {
-        addEnemy('dragon', wave.boss.name, wave.boss.hp, bossAngle, 15);
+        addEnemy('dragon', wave.boss.name, championHp(wave.boss.hp), bossAngle, 15);
       }
+
 
 
       // Later waves join the horde already in the arena.
       const sim = simRef.current;
       sim.enemies = waveIdx === 0 ? nextRuntime : [...sim.enemies.filter((e) => e.alive), ...nextRuntime];
       setEnemyDescs((prev) => (waveIdx === 0 ? nextDescs : [...prev, ...nextDescs]));
+
+      // A champion joining mid-stage gets a cinematic entrance (one in the first wave is covered by the round intro).
+      const champ = nextRuntime.find((e) => e.kind === 'rival' || e.kind === 'dragon');
+      if (champ && waveIdx > 0) {
+        startBossIntro({
+          id: champ.id,
+          name: champ.name,
+          title: champ.kind === 'dragon' ? 'The Final Boss' : 'Rival Champion',
+          accent: champ.kind === 'dragon' ? '#f97316' : '#ef4444',
+          x: champ.x,
+          z: champ.z,
+          heroX: origin.x,
+          heroZ: origin.z,
+          big: champ.kind === 'dragon',
+        });
+        // The crowd parts round the landing spot (during the opening cut) so nothing blocks the shot.
+        const clear = champ.kind === 'dragon' ? 14 : 9.5;
+        for (const e of sim.enemies) {
+          if (!e.alive || e === champ) continue;
+          const dx = e.x - champ.x;
+          const dz = e.z - champ.z;
+          const d = Math.hypot(dx, dz) || 0.01;
+          if (d < clear) {
+            e.x = champ.x + (dx / d) * clear;
+            e.z = champ.z + (dz / d) * clear;
+          }
+        }
+      }
       setBossHpRatio(1);
 
       const champion = wave.rival?.name ?? wave.boss?.name;
@@ -875,7 +921,10 @@ function Scene({
     setBreakablesVersion(breakablesLayoutVersion());
     spawnWave(0);
     startIntro(loadout.classId, PLAYER_SPAWN_POS[0], PLAYER_SPAWN_POS[2]);
-    return () => stopIntro();
+    return () => {
+      stopIntro();
+      stopBossIntro();
+    };
   }, [allyEnabled, heroStats.hasSquireUpgrade, heroStats.maxHp, loadout.classId, spawnWave, stageDef]);
 
   // Helper: damage an enemy and handle death / score / gold / wrath
@@ -1507,6 +1556,36 @@ function Scene({
     // Lets the GO fade out and the last intro sparkles settle.
     updateIntro(dt, _introGame, _introCam);
 
+    // Champion entrance: the cinematic runs instead of the fight until the camera is back on the hero.
+    if (bossIntroActive()) {
+      const body = playerBodyRef.current;
+      if (body && isBodyAlive(body)) body.setLinvel({x: 0, y: body.linvel().y, z: 0}, true);
+      sim.velX = 0;
+      sim.velZ = 0;
+      followCameraTarget(_camFocus.x, _camFocus.z, 0, 0, aspect, stageDef.mode === 'boss' ? 1.15 : 1.0, _introGame.pos, _introGame.look);
+      const shot = updateBossIntro(dt, _introGame, _introCam);
+      camera.position.copy(_introCam.pos);
+      camera.lookAt(_introCam.look);
+      const champ = sim.enemies.find((e) => e.id === bossIntroTargetId());
+      const champGroup = enemyGroupsRef.current.get(bossIntroTargetId());
+      if (champ && champGroup) {
+        const squash = shot?.squash ?? 1;
+        champ.rotY = Math.atan2(sim.playerPos.x - champ.x, sim.playerPos.z - champ.z) + Math.PI;
+        champGroup.position.set(champ.x, shot?.bossY ?? 0, champ.z);
+        champGroup.rotation.y = champ.rotY;
+        champGroup.scale.set(1 + (1 - squash) * 0.6, squash, 1 + (1 - squash) * 0.6);
+      }
+      // Everyone stops to look at the champion.
+      if (champ) {
+        for (const e of sim.enemies) {
+          if (e.alive && e !== champ) e.rotY = Math.atan2(champ.x - e.x, champ.z - e.z) + Math.PI;
+        }
+      }
+      crowdRef.current?.sync(sim.enemies, dt);
+      if (playerMoving) setPlayerMoving(false);
+      return;
+    }
+
     // Survivor loop: crystals, spawning, and a full stop while the upgrade card is open.
     if (updateSurvivor(sim, dt, arenaR)) return;
 
@@ -1710,6 +1789,10 @@ function Scene({
     const assistTelegraphMult = assistOnRef.current ? 1.22 : 1.0;
     let aliveCount = 0;
     _enemyGrid.rebuild(sim.enemies);
+    // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
+    let allyAttackers = 0;
+    ally.calm += dt;
+    if (ally.active && ally.hp > 0 && ally.calm > ALLY_CALM_SEC) ally.hp = Math.min(ally.maxHp, ally.hp + ALLY_REGEN * dt);
 
     for (let i = 0; i < sim.enemies.length; i++) {
       const e = sim.enemies[i];
@@ -1787,7 +1870,8 @@ function Scene({
                 ally.z - e.telegraphZ,
               );
               if (aDist <= e.telegraphRadius + 0.45) {
-                ally.hp = Math.max(0, ally.hp - 18);
+                ally.hp = Math.max(0, ally.hp - 18 * survivorDamageScale(e) * ALLY_DAMAGE_TAKEN);
+                ally.calm = 0;
                 if (ally.hp <= 0) ally.respawnTimer = 6.0;
               }
             }
@@ -1855,7 +1939,8 @@ function Scene({
         const distPlayer = Math.hypot(targetX - e.x, targetZ - e.z);
         if (ally.active && ally.hp > 0 && e.kind !== 'rival') {
           const distAlly = Math.hypot(ally.x - e.x, ally.z - e.z);
-          if (distAlly < distPlayer * 0.85) {
+          if (distAlly < distPlayer * 0.85 && allyAttackers < ALLY_MAX_ATTACKERS) {
+            allyAttackers++;
             targetX = ally.x;
             targetZ = ally.z;
             targetingAlly = true;
@@ -1974,7 +2059,8 @@ function Scene({
             e.attackCd = e.kind === 'goblin' ? 1.15 : 1.45;
             const dmg = e.kind === 'brute' ? 23 : e.kind === 'skeleton' ? 15 : 12;
             if (targetingAlly && ally.hp > 0) {
-              ally.hp = Math.max(0, ally.hp - dmg);
+              ally.hp = Math.max(0, ally.hp - dmg * survivorDamageScale(e) * ALLY_DAMAGE_TAKEN);
+              ally.calm = 0;
               if (ally.hp <= 0) ally.respawnTimer = 6.0;
             } else {
               damagePlayer(dmg * survivorDamageScale(e));
@@ -2379,7 +2465,9 @@ function Scene({
     }
   });
 
-  const showWorldLabels = gameState.status === 'PLAYING' && !isPaused;
+  // Name tags hide while a champion makes its entrance, so they don't clutter the shot.
+  const bossIntroOn = useBossIntroRunning();
+  const showWorldLabels = gameState.status === 'PLAYING' && !isPaused && !bossIntroOn;
 
   return (
     <group>
@@ -2668,6 +2756,7 @@ export function Game({
   const {preset: quality} = useQuality();
   const survivorUi = useSurvivorUi();
   const intro = useIntroUi();
+  const bossIntroRunning = useBossIntroRunning();
   const introStage = ARENA_STAGES[Math.max(0, Math.min(ARENA_STAGES.length - 1, (gameState.level || 1) - 1))];
 
   const createGlRenderer = useCallback(
@@ -2761,10 +2850,11 @@ export function Game({
         <WebGlUnavailableFallback />
       )}
       <FeelOverlay />
-      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused && !intro.running} />
+      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused && !intro.running && !bossIntroRunning} />
       {gameState.status === 'PLAYING' && (
         <IntroOverlay stageLevel={introStage.level} stageName={introStage.name} stageCount={ARENA_STAGES.length} />
       )}
+      {gameState.status === 'PLAYING' && <BossIntroOverlay />}
     </div>
   );
 }

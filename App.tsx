@@ -28,6 +28,7 @@ import {
 } from './constants';
 import { Game } from './Game';
 import { useIntroUi } from './intro';
+import { useBossIntroRunning } from './bossIntro';
 import { createInitialInputSnapshot, type InputSnapshot } from './input';
 import { useQuality } from './quality';
 import { type HeroLoadout, type LiveHudSnapshot } from './types';
@@ -82,6 +83,9 @@ export default function App() {
     
     const [gameKey, setGameKey] = useState(0);
     const introUi = useIntroUi();
+    const bossIntroRunning = useBossIntroRunning();
+    // The HUD steps aside for the round intro and for a champion's entrance.
+    const cinematic = introUi.running || bossIntroRunning;
     const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
     const [isHowToPlayOpen, setIsHowToPlayOpen] = useState(false);
     const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
@@ -340,11 +344,11 @@ export default function App() {
 
                 {/* Top HUD over the view: XP, stage progress (or the champion's health), counters; hidden during the round intro */}
                 {gameState.status === 'PLAYING' && (
-                    <div className="absolute inset-0 pointer-events-none" style={{ opacity: introUi.running ? 0 : 1, transition: 'opacity .3s' }}>
+                    <div className="absolute inset-0 pointer-events-none" style={{ opacity: cinematic ? 0 : 1, transition: 'opacity .3s' }}>
                         <GameHudTop {...screen} />
                     </div>
                 )}
-                {!introUi.running && <GameHudOverlays {...screen} />}
+                {!cinematic && <GameHudOverlays {...screen} />}
             </div>
 
 
