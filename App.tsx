@@ -28,6 +28,7 @@ import {
 } from './constants';
 import { Game } from './Game';
 import { shopGoldMult } from './shopUpgrades';
+import { statGold } from './runStats';
 import { useIntroUi } from './intro';
 import { useBossIntroRunning } from './bossIntro';
 import { createInitialInputSnapshot, type InputSnapshot } from './input';
@@ -240,6 +241,7 @@ export default function App() {
         const raw = amount * shopGoldMult(loadoutRef.current.shopLevels) + goldCarryRef.current;
         const gain = Math.floor(raw);
         goldCarryRef.current = raw - gain;
+        statGold(gain);
         if (gain > 0) setLoadout((prev) => ({ ...prev, gold: prev.gold + gain }));
     }, []);
 
