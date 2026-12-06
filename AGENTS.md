@@ -140,7 +140,7 @@ Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D game
 
 1. **Convert it:**
    ```
-   uv run --with trimesh --with pyfqmr --with scipy --with pillow --with numpy python dev/models-packed/glb-to-ts.py in.glb modelName.ts MODEL_NAME --triangles 800
+   uv run --with trimesh --with pyfqmr --with scipy --with pillow --with numpy --with rtree python dev/models-packed/glb-to-ts.py in.glb modelName.ts MODEL_NAME --triangles 800
    ```
    The converter:
    - welds texture seams
