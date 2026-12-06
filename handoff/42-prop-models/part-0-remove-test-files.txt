@@ -1,0 +1,1 @@
+This is a small clean-up. Delete these four test files, which nothing uses: `probeZero.ts`, `probeA.ts`, `probeB.ts`, `probeC.ts`. Don't change anything else. When you're done, list the files you deleted.

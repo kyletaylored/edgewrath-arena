@@ -19,8 +19,10 @@ import {useDebugMode} from './debugMode';
 
 export interface CodeModelData {
   triangles: number;
-  /** "crc32hex:base64" strings, in order. */
+  /** "crc32hex:data" strings, in order. */
   chunks: string[];
+  /** How the data is written: 'hex', or base64 when left out. */
+  encoding?: string;
 }
 
 let crcTable: Uint32Array | null = null;
@@ -54,9 +56,15 @@ export async function decodeCodeModel(model: CodeModelData): Promise<Geometry> {
     }
     b64 += body;
   });
-  const bin = atob(b64);
-  const packed = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
+  let packed: Uint8Array;
+  if (model.encoding === 'hex') {
+    packed = new Uint8Array(b64.length / 2);
+    for (let i = 0; i < packed.length; i++) packed[i] = parseInt(b64.substr(i * 2, 2), 16);
+  } else {
+    const bin = atob(b64);
+    packed = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
+  }
   const raw = await inflate(packed);
   const view = new DataView(raw);
   const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));

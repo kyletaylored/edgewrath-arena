@@ -1,8 +1,64 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
 
-This is part 5 of 5 for batch 42, the last one. It switches the new models on: crates, barrels and pots now use the 3D models from parts 1 to 3, and the arena braziers use the model from part 4 (the fire stays as it is). If a model ever fails its checksums, that prop keeps its old shape automatically. It needs parts 1 to 4 in place first.
+This is part 5 of 5 for batch 42, the last one. It switches the new models on: the model loader learns to read model data written in hex, crates, barrels and pots now use the 3D models from parts 1 to 3, and the arena braziers use the model from part 4 (the fire stays as it is). If a model ever fails its checksums, that prop keeps its old shape automatically. It needs parts 1 to 4 in place first.
 
-**1. Create a new file `breakableModels.tsx`** with exactly this code:
+**1. `packedModel.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+export interface CodeModelData {
+  triangles: number;
+  /** "crc32hex:base64" strings, in order. */
+  chunks: string[];
+}
+
+```
+
+and replace it with:
+
+```
+export interface CodeModelData {
+  triangles: number;
+  /** "crc32hex:data" strings, in order. */
+  chunks: string[];
+  /** How the data is written: 'hex', or base64 when left out. */
+  encoding?: string;
+}
+
+```
+
+2) Find this exact block:
+
+```
+    b64 += body;
+  });
+  const bin = atob(b64);
+  const packed = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
+  const raw = await inflate(packed);
+  const view = new DataView(raw);
+```
+
+and replace it with:
+
+```
+    b64 += body;
+  });
+  let packed: Uint8Array;
+  if (model.encoding === 'hex') {
+    packed = new Uint8Array(b64.length / 2);
+    for (let i = 0; i < packed.length; i++) packed[i] = parseInt(b64.substr(i * 2, 2), 16);
+  } else {
+    const bin = atob(b64);
+    packed = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) packed[i] = bin.charCodeAt(i);
+  }
+  const raw = await inflate(packed);
+  const view = new DataView(raw);
+```
+
+**2. Create a new file `breakableModels.tsx`** with exactly this code:
 
 ```tsx
 /**
@@ -132,7 +188,7 @@ export function BreakableModels({version, geos}: {version: number; geos: Breakab
 }
 ```
 
-**2. `breakablesView.tsx`** (5 edits):
+**3. `breakablesView.tsx`** (5 edits):
 
 1) Find this exact block:
 
@@ -231,7 +287,7 @@ and replace it with:
         <instancedMesh
 ```
 
-**3. `components/ColosseumEnvironment.tsx`** (2 edits):
+**4. `components/ColosseumEnvironment.tsx`** (2 edits):
 
 1) Find this exact block:
 

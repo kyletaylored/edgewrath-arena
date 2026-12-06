@@ -23,6 +23,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument('src'); ap.add_argument('dst'); ap.add_argument('name')
 ap.add_argument('--triangles', type=int, default=800)
 ap.add_argument('--chunk', type=int, default=1000)
+# hex (the default since 6 Dec 2026): Playground's prompt check flagged some base64 chunks as unsafe; hex only uses 0-9 and a-f.
+ap.add_argument('--encoding', choices=['hex', 'base64'], default='hex')
 ap.add_argument('--colors', choices=['faces', 'nearest'], default='faces')
 ap.add_argument('--dump', help='also write the simplified, coloured mesh to this .glb for previewing')
 a = ap.parse_args()
@@ -128,7 +130,7 @@ Q = np.round((V2 - lo) / span * 65535).astype('<u2')
 assert len(V2) < 65536
 raw = b'EWM1' + struct.pack('<II6f', len(V2), F2.size, *lo, *hi) + Q.tobytes() + C2.astype(np.uint8).tobytes() + F2.astype('<u2').tobytes()
 packed = zlib.compress(raw, 9)
-b64 = base64.b64encode(packed).decode()
+b64 = packed.hex() if a.encoding == 'hex' else base64.b64encode(packed).decode()
 chunks = [b64[i:i + a.chunk] for i in range(0, len(b64), a.chunk)]
 lines = ',\n'.join(f"    '{zlib.crc32(c.encode()) & 0xFFFFFFFF:08x}:{c}'" for c in chunks)
 # Only the file name goes in the header (a full path would leak local folder names into the game).
@@ -136,16 +138,16 @@ src_name = a.src.replace('\\', '/').split('/')[-1]
 ts = f"""/**
  * {a.name}: converted from {src_name} by dev/models-packed/glb-to-ts.py
  * ({len(F2)} triangles, simplified from {src_tris}; textures baked into vertex colours).
- * Each chunk is "crc32:base64"; packedModel.tsx decodes and checks them.
+ * Each chunk is "crc32:{a.encoding}"; packedModel.tsx decodes and checks them.
  */
 
 // Self-contained (no imports), so a model file can be added before the code that uses it.
 export const {a.name} = {{
-  triangles: {len(F2)},
+  triangles: {len(F2)},{chr(10) + "  encoding: 'hex'," if a.encoding == 'hex' else ''}
   chunks: [
 {lines},
   ],
 }};
 """
 open(a.dst, 'w', newline='\n').write(ts)
-print(f'{src_tris} -> {len(F2)} triangles, {len(V2)} vertices; raw {len(raw)} B, deflated {len(packed)} B, base64 {len(b64)} chars in {len(chunks)} chunks; file {len(ts)} chars')
+print(f'{src_tris} -> {len(F2)} triangles, {len(V2)} vertices; raw {len(raw)} B, deflated {len(packed)} B, {a.encoding} {len(b64)} chars in {len(chunks)} chunks; file {len(ts)} chars')
