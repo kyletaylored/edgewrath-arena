@@ -772,6 +772,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
+
 export const STARTER_WEAPON_IDS: readonly WeaponId[] = [
   'battle_axe',
   'magic_staff',
@@ -786,6 +787,7 @@ export const STARTER_WEAPON_IDS: readonly WeaponId[] = [
   'hand_crossbow',
   'chi_ring',
 ];
+
 
 export const SHOP_WEAPON_IDS: readonly WeaponId[] = [
   'duck_wand',

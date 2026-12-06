@@ -40,6 +40,7 @@ export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> =
   chi_ring: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
 };
 
+
 /** The part builder for each weapon; `m` is 1 in the right hand and -1 in the left. */
 const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
   battle_axe: cleaver,
@@ -59,12 +60,14 @@ const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
   chi_ring: chiRing,
 };
 
+
 /** Point the bees circle, in the weapon's own frame, and their speed in radians per second. */
 const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
   magic_staff: {center: [0, 0.86, 0], speed: 1.6},
   duck_wand: {center: [0, 0.68, 0], speed: 2.4},
   chi_ring: {center: [0, 0.42, 0], speed: 3.2},
 };
+
 
 interface BakedMesh {
   geometry: Geometry;

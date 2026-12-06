@@ -67,6 +67,7 @@ export const WEAPON_ICONS: Record<string, LucideIcon> = {
   chi_ring: CircleDot,
 };
 
+
 export const ARMOR_ICONS: Record<string, LucideIcon> = {
   dad_jeans: Shield,
   tinfoil_crown: Crown,

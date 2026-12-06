@@ -167,6 +167,7 @@ interface Gem {
   pullT: number;
 }
 
+
 const state = {
   base: null as SurvivorStats | null,
   live: null as SurvivorStats | null,

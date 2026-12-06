@@ -1169,6 +1169,7 @@ function Scene({
         sim.shakeAmp = Math.max(sim.shakeAmp, shot.shake);
       }
 
+
       const handOffset = hand === 'left' ? -0.45 : 0.45;
       const sideX = Math.cos(aim.rotY) * handOffset;
       const sideZ = -Math.sin(aim.rotY) * handOffset;
