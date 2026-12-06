@@ -4,6 +4,7 @@
 //   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton
 //   ?cam=front    with solo, a close three-quarter view for comparing against concept art
 //   ?hero=<class>&armor=<id,id>  the hero rig alone, e.g. ?hero=barbarian&armor=dad_jeans&cam=front
+//   ?rival=<grog|pip|aurelia|vex|zane>  a rival champion alone, with its stage's weapons (weapons= still overrides)
 //   ?ally=1 | ?ally=golden  Sir Bumbles alone (standard or Golden Squire); attack=1 swings every 1.15 s, walk=1 walks him forward on a loop
 //   ?zoom=1.4     pull the camera back (e.g. to fit a tall hat)
 //   ?cam=side     with solo or hero, a side-on view for reading swings and lean
@@ -29,7 +30,16 @@ import type {ArmorId, HeroClassId, WeaponId} from '../types';
 import {installPerfOverlay} from './perf-overlay';
 
 const params = new URLSearchParams(location.search);
-const hero = params.get('hero') as HeroClassId | null;
+// Rival champions: class, stage weapons and name (as in constants.ts), for ?rival=<id>.
+const RIVALS: Record<string, [HeroClassId, WeaponId, WeaponId, string]> = {
+  grog: ['barbarian', 'battle_axe', 'sun_mace', 'Sir Grog the Grumpy'],
+  pip: ['bard', 'battle_lute', 'flintlock', 'Lute-Lord Pip'],
+  aurelia: ['paladin', 'sun_mace', 'magic_staff', 'Dame Aurelia the Gleaming'],
+  vex: ['wizard', 'magic_staff', 'flintlock', 'Arch-Vex the Gun-Mage'],
+  zane: ['rogue', 'twin_dagger', 'flintlock', 'Viper-Step Zane'],
+};
+const rival = RIVALS[params.get('rival') ?? ''];
+const hero = (params.get('hero') as HeroClassId | null) ?? rival?.[0] ?? null;
 const heroArmor = (params.get('armor')?.split(',').filter(Boolean) ?? []) as ArmorId[];
 const ally = params.get('ally');
 const solo = params.get('solo') ?? (hero ? 'hero' : ally ? 'ally' : null);
@@ -38,7 +48,7 @@ const attack = params.get('attack');
 const hitOn = params.get('hit') === '1';
 const walkOn = params.get('walk') === '1';
 const wrath = Number(params.get('wrath') ?? 0);
-const weapons = params.get('weapons')?.split(',') as WeaponId[] | undefined;
+const weapons = (params.get('weapons')?.split(',') as WeaponId[] | undefined) ?? (rival ? [rival[1], rival[2]] : undefined);
 const crowdCount = Number(params.get('crowd') ?? 0);
 const manual = params.get('manual') === '1';
 if (crowdCount || params.get('perf') === '1') installPerfOverlay();
@@ -163,6 +173,7 @@ function HeroPreview({classId, armor}: {classId: HeroClassId; armor: ArmorId[]})
         ownedArmor={armor}
         animRef={heroAnim}
         isMoving={walkOn}
+        rival={rival?.[3]}
       />
     </>
   );

@@ -1,0 +1,204 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 2 for batch 34. It adds heroRivals.ts, gives HeroModel an optional rival prop, and passes the rival's name from Game.tsx, so the five rival champions get their own colours and accessories instead of looking like the player's class.
+
+**1. Create a new file `heroRivals.ts`** with exactly this code:
+
+```ts
+/**
+ * Rival champions on the shared hero rig: each one starts from its class's
+ * parts, swaps the class palette for its own, drops a few class pieces and
+ * adds a signature accessory or two. The looks themselves are in
+ * heroRivalLooks.ts (Grog, Aurelia, Zane) and heroRivalGunners.ts (Pip, Vex).
+ */
+
+import {type HeroBone, type HeroParts} from './heroParts';
+import {pipLook, vexLook} from './heroRivalGunners';
+import {aureliaLook, grogLook, type RivalLook, zaneLook} from './heroRivalLooks';
+import {type HeroClassId} from './types';
+
+export type RivalId = 'grog' | 'pip' | 'aurelia' | 'vex' | 'zane';
+
+const LOOKS: Record<RivalId, () => RivalLook> = {grog: grogLook, pip: pipLook, aurelia: aureliaLook, vex: vexLook, zane: zaneLook};
+
+/** Colour of the aura ring under each rival. */
+const ACCENTS: Record<RivalId, string> = {grog: '#65a30d', pip: '#fbbf24', aurelia: '#facc15', vex: '#22c55e', zane: '#84cc16'};
+
+const BY_CLASS: Partial<Record<HeroClassId, RivalId>> = {barbarian: 'grog', bard: 'pip', paladin: 'aurelia', wizard: 'vex', rogue: 'zane'};
+
+/** Which rival look to use for a champion's name, falling back to the one built on its class. */
+export function rivalFor(name: string | undefined, classId: HeroClassId): RivalId | null {
+  if (!name) return null;
+  const n = name.toLowerCase();
+  for (const id of Object.keys(LOOKS) as RivalId[]) if (n.includes(id)) return id;
+  return BY_CLASS[classId] ?? null;
+}
+
+/** The class parts dressed as the rival (unchanged for null). */
+export function applyRival(id: RivalId | null, parts: HeroParts): HeroParts {
+  if (!id) return parts;
+  const look = LOOKS[id]();
+  const out = {} as HeroParts;
+  for (const bone of Object.keys(parts) as HeroBone[]) {
+    const kept = parts[bone].filter((p) => !look.drop?.(p, bone));
+    out[bone] = kept.map((p) => {
+      const c = look.recolor[p.color];
+      if (!c) return p;
+      return typeof c === 'string' ? {...p, color: c} : {...p, color: c[0], mat: c[1]};
+    });
+    out[bone].push(...(look.add[bone] ?? []));
+  }
+  return out;
+}
+
+export function rivalAccent(id: RivalId): string {
+  return ACCENTS[id];
+}
+```
+
+**2. `heroRig.tsx`** (6 edits):
+
+1) Find this exact block:
+
+```
+import {monkParts} from './heroMonk';
+import {paladinParts} from './heroPaladin';
+import {rogueParts} from './heroRogue';
+import {HeroWeapon, MOUNTS} from './heroWeapons';
+```
+
+and replace it with:
+
+```
+import {monkParts} from './heroMonk';
+import {paladinParts} from './heroPaladin';
+import {applyRival, rivalAccent, rivalFor} from './heroRivals';
+import {rogueParts} from './heroRogue';
+import {HeroWeapon, MOUNTS} from './heroWeapons';
+```
+
+2) Find this exact block:
+
+```
+  }>;
+  isMoving: boolean;
+}
+
+```
+
+and replace it with:
+
+```
+  }>;
+  isMoving: boolean;
+  /** A rival champion's name: dresses the class in that rival's own look (heroRivals.ts). */
+  rival?: string;
+}
+
+```
+
+3) Find this exact block:
+
+```
+}
+
+function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving}: HeroModelProps) {
+  const def = HERO_CLASSES[classId];
+  const armorKey = [...ownedArmor].sort().join(',');
+  const materials = useMemo(createMaterials, []);
+```
+
+and replace it with:
+
+```
+}
+
+function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving, rival}: HeroModelProps) {
+  const def = HERO_CLASSES[classId];
+  const look = rivalFor(rival, classId);
+  const armorKey = [...ownedArmor].sort().join(',');
+  const materials = useMemo(createMaterials, []);
+```
+
+4) Find this exact block:
+
+```
+      robe: ownedArmor.includes('arch_bathrobe'),
+    };
+    const parts = PART_BUILDERS[classId]!(armor);
+    const out = {} as Record<HeroBone, BakedMesh[]>;
+    for (const bone of Object.keys(PIVOTS) as HeroBone[]) {
+```
+
+and replace it with:
+
+```
+      robe: ownedArmor.includes('arch_bathrobe'),
+    };
+    const parts = applyRival(look, PART_BUILDERS[classId]!(armor));
+    const out = {} as Record<HeroBone, BakedMesh[]>;
+    for (const bone of Object.keys(PIVOTS) as HeroBone[]) {
+```
+
+5) Find this exact block:
+
+```
+    // armorKey stands in for ownedArmor so a new array with the same items doesn't rebuild.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId, armorKey, materials]);
+
+  useEffect(
+```
+
+and replace it with:
+
+```
+    // armorKey stands in for ownedArmor so a new array with the same items doesn't rebuild.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId, armorKey, materials, look]);
+
+  useEffect(
+```
+
+6) Find this exact block:
+
+```
+        <ringGeometry args={[0.68, 0.96, 24]} />
+        <meshBasicMaterial
+          color={classId === 'barbarian' ? '#ef4444' : def.accentColor}
+          transparent
+          opacity={0.75}
+```
+
+and replace it with:
+
+```
+        <ringGeometry args={[0.68, 0.96, 24]} />
+        <meshBasicMaterial
+          color={look ? rivalAccent(look) : classId === 'barbarian' ? '#ef4444' : def.accentColor}
+          transparent
+          opacity={0.75}
+```
+
+**3. `Game.tsx`** (1 edit):
+
+1) Find this exact block:
+
+```
+            animRef={rivalAnimRef}
+            isMoving={rivalMoving}
+          />
+        </group>
+```
+
+and replace it with:
+
+```
+            animRef={rivalAnimRef}
+            isMoving={rivalMoving}
+            rival={desc.name}
+          />
+        </group>
+```
+
+That's the full change.
