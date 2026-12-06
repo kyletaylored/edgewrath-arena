@@ -115,6 +115,8 @@ interface Fan {
   /** Angle around the arena, for the stadium wave. */
   around: number;
   phase: number;
+  /** Where this fan is in its hop, advanced by its own rate each frame. */
+  hop: number;
   /** How easily this fan gets excited, 0.6..1.2. */
   keen: number;
   flag: boolean;
@@ -163,6 +165,7 @@ function seatFans(segments: StandSegment[], gaps: number): Fan[] {
           scale: 0.85 + rnd() * 0.17,
           around: seg.angle + (jx / Math.max(1, seg.segLen)) * 0.3,
           phase: rnd() * Math.PI * 2,
+          hop: rnd() * Math.PI * 2,
           keen: 0.6 + rnd() * 0.6,
           flag: rnd() < 0.3,
         });
@@ -223,11 +226,17 @@ export function Spectators({segments}: {segments: StandSegment[]}) {
     [built],
   );
 
-  useFrame(({clock}) => {
+  // Eased toward the crowd's mood, so a sudden cheer doesn't snap every fan's pose.
+  const moodRef = React.useRef(0.12);
+
+  useFrame(({clock}, delta) => {
     const t = clock.getElapsedTime();
+    const dt = Math.min(0.1, delta);
     const hype = crowdHype.value / 100;
     const wild = crowdHype.wild > 0;
-    const mood = Math.min(1, 0.12 + hype * 0.55 + crowdHype.cheer * 0.8 + (wild ? 0.5 : 0));
+    const target = Math.min(1, 0.12 + hype * 0.55 + crowdHype.cheer * 0.8 + (wild ? 0.5 : 0));
+    moodRef.current += (target - moodRef.current) * Math.min(1, dt * 3);
+    const mood = moodRef.current;
     // The stadium wave sweeps around while the crowd is wild (or close to it).
     const waveOn = wild || hype > 0.85;
     let arm = 0;
@@ -238,8 +247,9 @@ export function Spectators({segments}: {segments: StandSegment[]}) {
       for (let i = 0; i < list.length; i++) {
         const f = list[i];
         const e = Math.min(1, mood * f.keen);
-        const rate = 4 + e * 5;
-        let hop = Math.max(0, Math.sin(t * rate + f.phase)) * (0.03 + e * 0.28);
+        // Advance the hop by its own rate: sin(t * rate) jumps whenever the rate changes.
+        f.hop = (f.hop + dt * (4 + e * 5)) % (Math.PI * 2);
+        let hop = Math.max(0, Math.sin(f.hop)) * (0.03 + e * 0.28);
         let raise = 0.25 + e * 1.9 + Math.sin(t * 7 + f.phase) * 0.35 * e;
         if (waveOn) {
           const w = Math.cos(f.around - t * 2.4);

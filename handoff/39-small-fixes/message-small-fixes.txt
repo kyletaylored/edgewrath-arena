@@ -1,0 +1,361 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is batch 39, a single message with three small fixes. 1) The fans in the stands no longer jitter: their hop used to jump whenever the crowd's mood changed, and now it advances smoothly. 2) XP crystals visibly fly to the hero: once the magnet catches one it hops back a little, rises in a small arc and speeds in, instead of the old speed that grew with the crystal's age and made old crystals vanish instantly. 3) Champion entrances: the champion now faces the camera during its entrance (it used to show its back), spins once on the way down, leans into the fall, crouches on impact and springs up, rivals slam both weapons down as they land, and it turns to face the hero as the camera swings back.
+
+**1. `spectators.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+  around: number;
+  phase: number;
+  /** How easily this fan gets excited, 0.6..1.2. */
+  keen: number;
+```
+
+and replace it with:
+
+```
+  around: number;
+  phase: number;
+  /** Where this fan is in its hop, advanced by its own rate each frame. */
+  hop: number;
+  /** How easily this fan gets excited, 0.6..1.2. */
+  keen: number;
+```
+
+2) Find this exact block:
+
+```
+          around: seg.angle + (jx / Math.max(1, seg.segLen)) * 0.3,
+          phase: rnd() * Math.PI * 2,
+          keen: 0.6 + rnd() * 0.6,
+          flag: rnd() < 0.3,
+```
+
+and replace it with:
+
+```
+          around: seg.angle + (jx / Math.max(1, seg.segLen)) * 0.3,
+          phase: rnd() * Math.PI * 2,
+          hop: rnd() * Math.PI * 2,
+          keen: 0.6 + rnd() * 0.6,
+          flag: rnd() < 0.3,
+```
+
+3) Find this exact block:
+
+```
+  );
+
+  useFrame(({clock}) => {
+    const t = clock.getElapsedTime();
+    const hype = crowdHype.value / 100;
+    const wild = crowdHype.wild > 0;
+    const mood = Math.min(1, 0.12 + hype * 0.55 + crowdHype.cheer * 0.8 + (wild ? 0.5 : 0));
+    // The stadium wave sweeps around while the crowd is wild (or close to it).
+    const waveOn = wild || hype > 0.85;
+```
+
+and replace it with:
+
+```
+  );
+
+  // Eased toward the crowd's mood, so a sudden cheer doesn't snap every fan's pose.
+  const moodRef = React.useRef(0.12);
+
+  useFrame(({clock}, delta) => {
+    const t = clock.getElapsedTime();
+    const dt = Math.min(0.1, delta);
+    const hype = crowdHype.value / 100;
+    const wild = crowdHype.wild > 0;
+    const target = Math.min(1, 0.12 + hype * 0.55 + crowdHype.cheer * 0.8 + (wild ? 0.5 : 0));
+    moodRef.current += (target - moodRef.current) * Math.min(1, dt * 3);
+    const mood = moodRef.current;
+    // The stadium wave sweeps around while the crowd is wild (or close to it).
+    const waveOn = wild || hype > 0.85;
+```
+
+4) Find this exact block:
+
+```
+        const f = list[i];
+        const e = Math.min(1, mood * f.keen);
+        const rate = 4 + e * 5;
+        let hop = Math.max(0, Math.sin(t * rate + f.phase)) * (0.03 + e * 0.28);
+        let raise = 0.25 + e * 1.9 + Math.sin(t * 7 + f.phase) * 0.35 * e;
+        if (waveOn) {
+```
+
+and replace it with:
+
+```
+        const f = list[i];
+        const e = Math.min(1, mood * f.keen);
+        // Advance the hop by its own rate: sin(t * rate) jumps whenever the rate changes.
+        f.hop = (f.hop + dt * (4 + e * 5)) % (Math.PI * 2);
+        let hop = Math.max(0, Math.sin(f.hop)) * (0.03 + e * 0.28);
+        let raise = 0.25 + e * 1.9 + Math.sin(t * 7 + f.phase) * 0.35 * e;
+        if (waveOn) {
+```
+
+**2. `survivor.ts`** (4 edits):
+
+1) Find this exact block:
+
+```
+  age: number;
+  pulled: boolean;
+}
+
+```
+
+and replace it with:
+
+```
+  age: number;
+  pulled: boolean;
+  /** Seconds since the magnet caught it, for the pull's speed and arc. */
+  pullT: number;
+}
+
+```
+
+2) Find this exact block:
+
+```
+  pendingLevels: 0,
+  magnetMult: 1,
+  gems: Array.from({length: MAX_GEMS}, (): Gem => ({active: false, x: 0, z: 0, value: 1, age: 0, pulled: false})),
+  nextGem: 0,
+  timeLeft: 0,
+```
+
+and replace it with:
+
+```
+  pendingLevels: 0,
+  magnetMult: 1,
+  gems: Array.from({length: MAX_GEMS}, (): Gem => ({active: false, x: 0, z: 0, value: 1, age: 0, pulled: false, pullT: 0})),
+  nextGem: 0,
+  timeLeft: 0,
+```
+
+3) Find this exact block:
+
+```
+    g.age = 0;
+    g.pulled = false;
+  }
+}
+```
+
+and replace it with:
+
+```
+    g.age = 0;
+    g.pulled = false;
+    g.pullT = 0;
+  }
+}
+```
+
+4) Find this exact block:
+
+```
+    if (dist < magnet) g.pulled = true;
+    if (g.pulled) {
+      // Accelerates in so pickups feel snappy rather than floaty.
+      const speed = 6 + g.age * 4 + (magnet - Math.min(dist, magnet)) * 4;
+      const step = Math.min(dist, speed * dt);
+      g.x += (dx / (dist || 1)) * step;
+```
+
+and replace it with:
+
+```
+    if (dist < magnet) g.pulled = true;
+    if (g.pulled) {
+      // A short hop away, then it accelerates in from the moment the magnet caught it,
+      // so the pull is visible however long the crystal sat on the ground.
+      g.pullT += dt;
+      const speed = g.pullT < 0.12 ? -3 : 3 + (g.pullT - 0.12) * 40;
+      const step = Math.min(dist, speed * dt);
+      g.x += (dx / (dist || 1)) * step;
+```
+
+**3. `survivorUi.tsx`** (1 edit):
+
+1) Find this exact block:
+
+```
+      if (!g.active) continue;
+      const style = GEM_STYLE.find((s) => g.value >= s.minValue)!;
+      _obj.position.set(g.x, 0.45 + Math.sin(g.age * 4 + g.x) * 0.08, g.z);
+      _obj.rotation.set(0, g.age * 2.5, 0);
+      _obj.scale.setScalar(style.size * Math.min(1, g.age * 6));
+      _obj.updateMatrix();
+      mesh.setMatrixAt(n, _obj.matrix);
+```
+
+and replace it with:
+
+```
+      if (!g.active) continue;
+      const style = GEM_STYLE.find((s) => g.value >= s.minValue)!;
+      // While pulled it rises in a small arc, spins faster and shrinks a little as it arrives.
+      const pull = g.pulled ? Math.min(1, g.pullT / 0.35) : 0;
+      _obj.position.set(g.x, 0.45 + Math.sin(g.age * 4 + g.x) * 0.08 * (1 - pull) + Math.sin(pull * Math.PI) * 0.6 + pull * 0.35, g.z);
+      _obj.rotation.set(0, g.age * 2.5 + g.pullT * 14, 0);
+      _obj.scale.setScalar(style.size * Math.min(1, g.age * 6) * (1 - pull * 0.25));
+      _obj.updateMatrix();
+      mesh.setMatrixAt(n, _obj.matrix);
+```
+
+**4. `bossIntro.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+  /** Squash on landing: 1 is normal, lower is shorter and wider. */
+  squash: number;
+}
+
+const frame: BossIntroFrame = {bossY: 0, squash: 1};
+
+/**
+```
+
+and replace it with:
+
+```
+  /** Squash on landing: 1 is normal, lower is shorter and wider. */
+  squash: number;
+  /** Extra turn in radians on top of facing the camera: one full spin that unwinds as it lands. */
+  spin: number;
+  /** Forward lean in radians while falling and on impact. */
+  lean: number;
+  /** 0 while it faces the camera, easing to 1 as it turns to face the hero for the fight. */
+  faceHero: number;
+}
+
+const frame: BossIntroFrame = {bossY: 0, squash: 1, spin: 0, lean: 0, faceHero: 0};
+
+/**
+```
+
+2) Find this exact block:
+
+```
+  frame.bossY = t < LAND_AT ? DROP_HEIGHT * (1 - fall * fall) : 0;
+  const sinceLand = t - LAND_AT;
+  frame.squash = sinceLand >= 0 && sinceLand < 0.35 ? 1 - 0.25 * Math.sin((sinceLand / 0.35) * Math.PI) : 1;
+
+  // Low shot from the far side of the champion (the hero and the horde behind it), looking up at it, pushing in slowly.
+```
+
+and replace it with:
+
+```
+  frame.bossY = t < LAND_AT ? DROP_HEIGHT * (1 - fall * fall) : 0;
+  const sinceLand = t - LAND_AT;
+  // A deep crouch on impact, a small stretch as it springs up, then settles.
+  frame.squash =
+    sinceLand < 0 ? 1 + 0.08 * fall
+    : sinceLand < 0.22 ? 1 - 0.34 * Math.sin((sinceLand / 0.22) * Math.PI * 0.5)
+    : sinceLand < 0.6 ? 0.66 + 0.4 * easeInOut((sinceLand - 0.22) / 0.38)
+    : sinceLand < 0.85 ? 1.06 - 0.06 * easeInOut((sinceLand - 0.6) / 0.25)
+    : 1;
+  frame.spin = t < LAND_AT ? (1 - fall) * (1 - fall) * Math.PI * 2 : 0;
+  frame.lean =
+    sinceLand < 0 ? -0.18 * Math.sin(fall * Math.PI)
+    : sinceLand < 0.6 ? 0.3 * Math.sin((sinceLand / 0.6) * Math.PI)
+    : 0;
+  frame.faceHero = easeInOut(clamp01((t - RETURN_AT) / (END_AT - RETURN_AT)));
+
+  // Low shot from the far side of the champion (the hero and the horde behind it), looking up at it, pushing in slowly.
+```
+
+**5. `Game.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+  // and not while it drops in during its entrance. The walk switches after a short hold so it doesn't flicker.
+  const [rivalMoving, setRivalMoving] = useState(false);
+  const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false});
+  useFrame((_, rawDt) => {
+    const g = groupRef.current;
+```
+
+and replace it with:
+
+```
+  // and not while it drops in during its entrance. The walk switches after a short hold so it doesn't flicker.
+  const [rivalMoving, setRivalMoving] = useState(false);
+  const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false, air: false});
+  useFrame((_, rawDt) => {
+    const g = groupRef.current;
+```
+
+2) Find this exact block:
+
+```
+    m.z = g.position.z;
+    const airborne = g.position.y > 0.3;
+    const want = !airborne && dt > 0 && moved / dt > 0.8 && moved < 3;
+    m.hold = want === m.moving ? 0 : m.hold + dt;
+```
+
+and replace it with:
+
+```
+    m.z = g.position.z;
+    const airborne = g.position.y > 0.3;
+    // Lands from its entrance with both weapons slammed down and a flare of wrath.
+    const anim = rivalAnimRef.current;
+    if (m.air && !airborne) {
+      anim.leftSwing = 1;
+      anim.rightSwing = 1;
+      anim.wrath = 1;
+    }
+    m.air = airborne;
+    anim.leftSwing = Math.max(0, anim.leftSwing - dt * 2.4);
+    anim.rightSwing = Math.max(0, anim.rightSwing - dt * 2.4);
+    anim.wrath = Math.max(0.4, anim.wrath - dt * 0.5);
+    const want = !airborne && dt > 0 && moved / dt > 0.8 && moved < 3;
+    m.hold = want === m.moving ? 0 : m.hold + dt;
+```
+
+3) Find this exact block:
+
+```
+      if (champ && champGroup) {
+        const squash = shot?.squash ?? 1;
+        champ.rotY = Math.atan2(sim.playerPos.x - champ.x, sim.playerPos.z - champ.z) + Math.PI;
+        champGroup.position.set(champ.x, shot?.bossY ?? 0, champ.z);
+        champGroup.rotation.y = champ.rotY;
+        champGroup.scale.set(1 + (1 - squash) * 0.6, squash, 1 + (1 - squash) * 0.6);
+      }
+```
+
+and replace it with:
+
+```
+      if (champ && champGroup) {
+        const squash = shot?.squash ?? 1;
+        // Faces the camera for its entrance (the shot is from the far side, so facing the hero showed its back),
+        // spinning down and leaning into the landing, then turns to the hero as the camera swings back.
+        const faceCam = Math.atan2(camera.position.x - champ.x, camera.position.z - champ.z) + Math.PI;
+        const faceHero = Math.atan2(sim.playerPos.x - champ.x, sim.playerPos.z - champ.z) + Math.PI;
+        const turn = ((((faceHero - faceCam) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        champ.rotY = faceCam + turn * (shot?.faceHero ?? 1);
+        champGroup.position.set(champ.x, shot?.bossY ?? 0, champ.z);
+        champGroup.rotation.order = 'YXZ';
+        champGroup.rotation.set(shot?.lean ?? 0, champ.rotY + (shot?.spin ?? 0), 0);
+        champGroup.scale.set(1 + (1 - squash) * 0.6, squash, 1 + (1 - squash) * 0.6);
+      }
+```
+
+That's the full change.

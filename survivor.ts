@@ -163,6 +163,8 @@ interface Gem {
   /** Seconds since spawn, for the bob and spin. */
   age: number;
   pulled: boolean;
+  /** Seconds since the magnet caught it, for the pull's speed and arc. */
+  pullT: number;
 }
 
 const state = {
@@ -174,7 +176,7 @@ const state = {
   xp: 0,
   pendingLevels: 0,
   magnetMult: 1,
-  gems: Array.from({length: MAX_GEMS}, (): Gem => ({active: false, x: 0, z: 0, value: 1, age: 0, pulled: false})),
+  gems: Array.from({length: MAX_GEMS}, (): Gem => ({active: false, x: 0, z: 0, value: 1, age: 0, pulled: false, pullT: 0})),
   nextGem: 0,
   timeLeft: 0,
   elapsed: 0,
@@ -340,6 +342,7 @@ export function dropSurvivorXp(x: number, z: number, xp: number) {
     g.value = value;
     g.age = 0;
     g.pulled = false;
+    g.pullT = 0;
   }
 }
 
@@ -427,8 +430,10 @@ function updateGems(sim: SurvivorSim, dt: number) {
     const dist = Math.hypot(dx, dz);
     if (dist < magnet) g.pulled = true;
     if (g.pulled) {
-      // Accelerates in so pickups feel snappy rather than floaty.
-      const speed = 6 + g.age * 4 + (magnet - Math.min(dist, magnet)) * 4;
+      // A short hop away, then it accelerates in from the moment the magnet caught it,
+      // so the pull is visible however long the crystal sat on the ground.
+      g.pullT += dt;
+      const speed = g.pullT < 0.12 ? -3 : 3 + (g.pullT - 0.12) * 40;
       const step = Math.min(dist, speed * dt);
       g.x += (dx / (dist || 1)) * step;
       g.z += (dz / (dist || 1)) * step;

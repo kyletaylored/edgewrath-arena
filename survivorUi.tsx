@@ -76,9 +76,11 @@ export function SurvivorPickups() {
     for (const g of survivorGems) {
       if (!g.active) continue;
       const style = GEM_STYLE.find((s) => g.value >= s.minValue)!;
-      _obj.position.set(g.x, 0.45 + Math.sin(g.age * 4 + g.x) * 0.08, g.z);
-      _obj.rotation.set(0, g.age * 2.5, 0);
-      _obj.scale.setScalar(style.size * Math.min(1, g.age * 6));
+      // While pulled it rises in a small arc, spins faster and shrinks a little as it arrives.
+      const pull = g.pulled ? Math.min(1, g.pullT / 0.35) : 0;
+      _obj.position.set(g.x, 0.45 + Math.sin(g.age * 4 + g.x) * 0.08 * (1 - pull) + Math.sin(pull * Math.PI) * 0.6 + pull * 0.35, g.z);
+      _obj.rotation.set(0, g.age * 2.5 + g.pullT * 14, 0);
+      _obj.scale.setScalar(style.size * Math.min(1, g.age * 6) * (1 - pull * 0.25));
       _obj.updateMatrix();
       mesh.setMatrixAt(n, _obj.matrix);
       mesh.setColorAt(n, style.color);

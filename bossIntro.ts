@@ -133,9 +133,15 @@ export interface BossIntroFrame {
   bossY: number;
   /** Squash on landing: 1 is normal, lower is shorter and wider. */
   squash: number;
+  /** Extra turn in radians on top of facing the camera: one full spin that unwinds as it lands. */
+  spin: number;
+  /** Forward lean in radians while falling and on impact. */
+  lean: number;
+  /** 0 while it faces the camera, easing to 1 as it turns to face the hero for the fight. */
+  faceHero: number;
 }
 
-const frame: BossIntroFrame = {bossY: 0, squash: 1};
+const frame: BossIntroFrame = {bossY: 0, squash: 1, spin: 0, lean: 0, faceHero: 0};
 
 /**
  * Advances the entrance. Writes the camera into `camOut` (`game` is where the
@@ -154,7 +160,19 @@ export function updateBossIntro(dt: number, game: IntroCameraTarget, camOut: Int
   const fall = clamp01((t - CUT_END) / (LAND_AT - CUT_END));
   frame.bossY = t < LAND_AT ? DROP_HEIGHT * (1 - fall * fall) : 0;
   const sinceLand = t - LAND_AT;
-  frame.squash = sinceLand >= 0 && sinceLand < 0.35 ? 1 - 0.25 * Math.sin((sinceLand / 0.35) * Math.PI) : 1;
+  // A deep crouch on impact, a small stretch as it springs up, then settles.
+  frame.squash =
+    sinceLand < 0 ? 1 + 0.08 * fall
+    : sinceLand < 0.22 ? 1 - 0.34 * Math.sin((sinceLand / 0.22) * Math.PI * 0.5)
+    : sinceLand < 0.6 ? 0.66 + 0.4 * easeInOut((sinceLand - 0.22) / 0.38)
+    : sinceLand < 0.85 ? 1.06 - 0.06 * easeInOut((sinceLand - 0.6) / 0.25)
+    : 1;
+  frame.spin = t < LAND_AT ? (1 - fall) * (1 - fall) * Math.PI * 2 : 0;
+  frame.lean =
+    sinceLand < 0 ? -0.18 * Math.sin(fall * Math.PI)
+    : sinceLand < 0.6 ? 0.3 * Math.sin((sinceLand / 0.6) * Math.PI)
+    : 0;
+  frame.faceHero = easeInOut(clamp01((t - RETURN_AT) / (END_AT - RETURN_AT)));
 
   // Low shot from the far side of the champion (the hero and the horde behind it), looking up at it, pushing in slowly.
   const k = clamp01(t / RETURN_AT);

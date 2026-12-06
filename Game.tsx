@@ -372,7 +372,7 @@ const EnemyVisual = React.memo(function EnemyVisual({
   // A rival walks only while it's actually covering ground: not while it stands to shoot,
   // and not while it drops in during its entrance. The walk switches after a short hold so it doesn't flicker.
   const [rivalMoving, setRivalMoving] = useState(false);
-  const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false});
+  const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false, air: false});
   useFrame((_, rawDt) => {
     const g = groupRef.current;
     if (desc.kind !== 'rival' || !g) return;
@@ -383,6 +383,17 @@ const EnemyVisual = React.memo(function EnemyVisual({
     m.x = g.position.x;
     m.z = g.position.z;
     const airborne = g.position.y > 0.3;
+    // Lands from its entrance with both weapons slammed down and a flare of wrath.
+    const anim = rivalAnimRef.current;
+    if (m.air && !airborne) {
+      anim.leftSwing = 1;
+      anim.rightSwing = 1;
+      anim.wrath = 1;
+    }
+    m.air = airborne;
+    anim.leftSwing = Math.max(0, anim.leftSwing - dt * 2.4);
+    anim.rightSwing = Math.max(0, anim.rightSwing - dt * 2.4);
+    anim.wrath = Math.max(0.4, anim.wrath - dt * 0.5);
     const want = !airborne && dt > 0 && moved / dt > 0.8 && moved < 3;
     m.hold = want === m.moving ? 0 : m.hold + dt;
     if (m.hold > 0.12) {
@@ -1635,9 +1646,15 @@ function Scene({
       const champGroup = enemyGroupsRef.current.get(bossIntroTargetId());
       if (champ && champGroup) {
         const squash = shot?.squash ?? 1;
-        champ.rotY = Math.atan2(sim.playerPos.x - champ.x, sim.playerPos.z - champ.z) + Math.PI;
+        // Faces the camera for its entrance (the shot is from the far side, so facing the hero showed its back),
+        // spinning down and leaning into the landing, then turns to the hero as the camera swings back.
+        const faceCam = Math.atan2(camera.position.x - champ.x, camera.position.z - champ.z) + Math.PI;
+        const faceHero = Math.atan2(sim.playerPos.x - champ.x, sim.playerPos.z - champ.z) + Math.PI;
+        const turn = ((((faceHero - faceCam) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        champ.rotY = faceCam + turn * (shot?.faceHero ?? 1);
         champGroup.position.set(champ.x, shot?.bossY ?? 0, champ.z);
-        champGroup.rotation.y = champ.rotY;
+        champGroup.rotation.order = 'YXZ';
+        champGroup.rotation.set(shot?.lean ?? 0, champ.rotY + (shot?.spin ?? 0), 0);
         champGroup.scale.set(1 + (1 - squash) * 0.6, squash, 1 + (1 - squash) * 0.6);
       }
       // Everyone stops to look at the champion.
