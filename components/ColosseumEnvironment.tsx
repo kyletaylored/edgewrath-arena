@@ -7,6 +7,7 @@ import {FlameGlow} from '../lookdev';
 import {DECOR_BRAZIER} from '../modelDecorBrazier';
 import {PackedModel} from '../packedModel';
 import {Spectators} from '../spectators';
+import {ArenaDecor, GATE_OPENING, gateSegment, useArenaDecor} from './ArenaDecor';
 import {BannerHangers} from './BannerHangers';
 import {createSeededRandom} from '../utils';
 
@@ -228,6 +229,12 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
     });
   }, [arenaR]);
 
+  // Columns, banners, the gate, statues and weapon racks from 3D models (ArenaDecor.tsx).
+  // Until a model is ready, or if it fails its checks, the old shapes below stand in for it.
+  const decor = useArenaDecor();
+  const gateSeg = decor.gate ? gateSegment(wallSegments.length) : -1;
+  const hangerSegments = useMemo(() => wallSegments.filter((s) => s.i !== gateSeg), [wallSegments, gateSeg]);
+
   // Ambient floating golden dust motes
   const dustRef = useRef<THREE.InstancedMesh>(null);
   const dustSeeds = useMemo(() => {
@@ -318,11 +325,16 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
               </mesh>
             ) : (
               <>
-                {/* Low Arena Parapet Wall */}
-                <mesh position={[0, 1.15, 0.3]} castShadow receiveShadow>
-                  <boxGeometry args={[seg.segLen * 1.04, 2.3, 1.2]} />
-                  <meshStandardMaterial color="#9a7d5e" roughness={0.88} />
-                </mesh>
+                {/* Low Arena Parapet Wall, in two pieces either side of the gate on its segment */}
+                {(seg.i === gateSeg ? [-1, 1] : [0]).map((side) => {
+                  const len = side ? seg.segLen * 0.52 - GATE_OPENING : seg.segLen * 1.04;
+                  return (
+                    <mesh key={side} position={[side * (GATE_OPENING + len / 2), 1.15, 0.3]} castShadow receiveShadow>
+                      <boxGeometry args={[len, 2.3, 1.2]} />
+                      <meshStandardMaterial color="#9a7d5e" roughness={0.88} />
+                    </mesh>
+                  );
+                })}
                 {/* Tiered Spectator Steps Behind Wall */}
                 <mesh position={[0, 2.5, 2.1]} castShadow receiveShadow>
                   <boxGeometry args={[seg.segLen * 1.16, 1.4, 2.4]} />
@@ -333,34 +345,40 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
                   <meshStandardMaterial color="#6e5740" roughness={0.92} />
                 </mesh>
                 {/* Tall Colosseum Column */}
-                <mesh
-                  position={[seg.segLen * 0.5, 4.2, 0.6]}
-                  castShadow
-                  receiveShadow>
-                  <cylinderGeometry args={[0.52, 0.62, 8.4, 8]} />
-                  <meshStandardMaterial color="#b89b78" roughness={0.85} />
-                </mesh>
+                {!decor.column && (
+                  <mesh
+                    position={[seg.segLen * 0.5, 4.2, 0.6]}
+                    castShadow
+                    receiveShadow>
+                    <cylinderGeometry args={[0.52, 0.62, 8.4, 8]} />
+                    <meshStandardMaterial color="#b89b78" roughness={0.85} />
+                  </mesh>
+                )}
                 {/* Upper Arch Beam */}
                 <mesh position={[0, 8.1, 0.6]} castShadow>
                   <boxGeometry args={[seg.segLen * 1.1, 0.9, 1.0]} />
                   <meshStandardMaterial color="#a68967" roughness={0.86} />
                 </mesh>
                 {/* Colorful Hanging Tournament Banner, hung from a rod under the arch beam (BannerHangers.tsx) */}
-                <mesh position={[0, 5.85, -0.05]} castShadow>
-                  <boxGeometry args={[1.35, 3.2, 0.08]} />
-                  <meshStandardMaterial
-                    color={seg.bannerColor}
-                    roughness={0.75}
-                  />
-                </mesh>
-                <mesh position={[0, 5.95, -0.1]}>
-                  <octahedronGeometry args={[0.32, 0]} />
-                  <meshStandardMaterial
-                    color="#fbbf24"
-                    metalness={0.8}
-                    roughness={0.25}
-                  />
-                </mesh>
+                {!decor.banner && seg.i !== gateSeg && (
+                  <>
+                    <mesh position={[0, 5.85, -0.05]} castShadow>
+                      <boxGeometry args={[1.35, 3.2, 0.08]} />
+                      <meshStandardMaterial
+                        color={seg.bannerColor}
+                        roughness={0.75}
+                      />
+                    </mesh>
+                    <mesh position={[0, 5.95, -0.1]}>
+                      <octahedronGeometry args={[0.32, 0]} />
+                      <meshStandardMaterial
+                        color="#fbbf24"
+                        metalness={0.8}
+                        roughness={0.25}
+                      />
+                    </mesh>
+                  </>
+                )}
               </>
             )}
           </RigidBody>
@@ -379,7 +397,8 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
         </group>
       ))}
 
-      <BannerHangers segments={wallSegments} />
+      {!decor.banner && <BannerHangers segments={hangerSegments} />}
+      <ArenaDecor segments={wallSegments} models={decor} gateSeg={gateSeg} arenaR={arenaR} />
 
       {/* Fans in the back and side stands */}
       <Spectators segments={wallSegments} />

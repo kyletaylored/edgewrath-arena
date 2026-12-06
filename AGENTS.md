@@ -68,6 +68,7 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `?solo=<enemy kind>` for crowd rigs, `?crowd=150` for a stress test
 - **Weapons sheet:** `dev/weapons.html` (`?hand=left` for the mirrored set).
 - **Code-model preview:** `dev/packed.html?files=modelPropCrate,modelPropBarrel&h=1.1,1.2` shows converted `model*.ts` files in the game's shading from the game camera (`&cam=close|front`, `&yaw=`, `&status=1`). Check every export there: "checksums ✓" doesn't mean the colours survived simplification.
+- **Arena preview:** `dev/arena.html?cam=0,7,-27&look=0,4.5,-41` draws the arena on its own (walls, decor, tunnels and a stage's props, `&stage=N`) in the game's lighting from any camera, for checking decor in place. The example looks at the gate. Give models 15 s to decode on a busy machine before a screenshot.
 - **Headless test scripts** in `dev/bench/`. They drive headless Chrome over the DevTools protocol with real mouse, keyboard and touch input, because synthetic `.click()` is ignored by the menus. Always launch Chrome with `--mute-audio`: the user hears the game while working on other things.
   - `screenshot.mjs <outDir> <url> [shot.png]`: loads a page, reports console errors, optionally saves a screenshot.
   - `playtest.mjs <outDir> <url> <seconds> [kite]`: plays a round and logs HUD state every second. Env: `CLASS=Wizard`, `MOBILE=1`, `SEG=2.5` (seconds per kiting direction; 2.5 makes wide loops), `EXTRA='<js expression>'` (logged every second), `CDP_PORT`.
@@ -99,7 +100,8 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   The round intro and the champion entrance run as early-return branches before the fight. `spawnWave` places the stage's hand-placed waves and champions.
 - `survivor.ts`: the survivor loop, covering XP crystals, level-ups and the three upgrade cards, horde spawning from tunnels, tunnel rushes, the survival timer, champion enrage phases, and the horde retreating. `survivorUpgrades.ts` and `survivorUi.tsx` hold the upgrade data and its UI.
 - `tunnels.ts` / `tunnelsView.tsx`: burrow holes the horde spawns from (always off screen) and retreats into.
-- `breakables.ts` / `breakablesView.tsx`: crates, barrels, pots, gold veins, crystals and pillars, which kept clear of the tunnels.
+- `breakables.ts` / `breakablesView.tsx`: crates, barrels, pots, gold veins, crystals and pillars, which kept clear of the tunnels. `breakableModels.tsx` draws every kind from its code model (one instanced mesh per kind, plus a glowing one for the gold and violet faces of veins and crystals); the shapes in `breakablesView.tsx` are the fallback.
+- **Code models in bulk (batch 51):** `codeModelKit.tsx` decodes and fits a model once (`useCodeModel`, null until ready or if it fails), splits faces by vertex colour (`splitByColour`) and draws fixed copies as one instanced mesh (`StaticInstances`). `components/ArenaDecor.tsx` uses it for the wall columns, team-tinted banners, the gate in the middle of the back wall, the two statues beside it and the weapon racks on the side walls; `ColosseumEnvironment.tsx` keeps its old column and banner shapes (and `BannerHangers.tsx`) until those models are ready. The tunnel rims in `tunnelsView.tsx` work the same way.
 - **Crowd rendering:** `crowd.tsx` instances horde enemies, with each bone baked into one mesh per material. The rigs are in `crowdShapes.ts`, `crowdRigs.ts` and `crowdGoblins.ts`.
 - **Heroes:** `heroRig.tsx` (renderer and the class table), `heroParts.ts` (bones, joints, Barbarian), `heroShared.ts` (head, crown and bathrobe overlays), and one file per class (`heroWizard.ts`, `heroBard.ts`, `heroPaladin.ts`, `heroRogue.ts`, `heroMonk.ts`). `heroMotion.ts` holds walk, attack and recoil animation. Gear (batch 50): `heroGear.ts` adds each worn piece with its own look per class (`heroGearHead.ts` crowns, `heroGearLegs.ts` jeans and sandals, `heroGearRobe.ts` bathrobes); the class files only hide or recolour what the gear covers. Weapons are in `heroWeapons.tsx`, `heroWeaponParts.ts` and `heroWeaponPartsRanged.ts`. Rivals use the same `HeroModel` at 1.18x scale.
 - **Sir Bumbles:** `allyRig.tsx` / `allyParts.ts`.
@@ -184,9 +186,10 @@ Done:
 - signature starting weapons per class (40)
 - special-move effects for heroes and champions (41)
 - crate, barrel, pot and brazier as converted 3D models (42)
+- gold vein, crystal, pillar, column, tunnel rim, banner, gate, statues and weapon racks as converted 3D models (51)
 
 Next:
-1. The rest of `docs/prop-model-brief.md`: gold vein, crystal cluster, pillar, column and burrow rim swap straight in for existing shapes; the banner needs light cloth so code can tint it per team; the statue, gate and weapon rack are new pieces that need places in the arena.
+1. Champions could enter through the back-wall gate (batch 51 placed it; the entrances are batch 45's `bossIntro*`).
 2. A balance re-check of stages 2 to 10 after batches 36 and 40 (new enemies, new starting weapons).
 3. The test treasure chest standing in the arena (`Game.tsx`, `TREASURE_CHEST`): make it real loot or remove it.
 
