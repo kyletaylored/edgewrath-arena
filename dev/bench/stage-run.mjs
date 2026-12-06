@@ -55,7 +55,7 @@ if (stage > 1) {
     st0.gear = ownedArmor;
     await setAppState(['classId', 'ownedArmor'], {ownedArmor});
   }
-  await sleep(1200); await click('/Dismiss Leaderboard/i'); await click('/NEXT/i');
+  await sleep(1200); await click('/Dismiss Leaderboard/i'); await click('/NEXT: STAGE/i');
 } else await click('/START/i');
 await sleep(1500);
 const gold0 = (await getAppState(['classId', 'gold'], 'gold')) ?? 0;
