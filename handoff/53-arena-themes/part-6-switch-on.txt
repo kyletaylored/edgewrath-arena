@@ -1,0 +1,457 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 6 of 6 for batch 53, and it switches the arenas on: stages 3-4 are fought in the forest, 5-6 in the frost ring, 7-8 in the crypt, and the rest in the colosseum as before. Each arena sets its own light, sky and fog, the horde and rival champions take on its colours, and the stage card and round intro show the arena's name.
+
+**1. Create a new file `components/ArenaEnvironment.tsx`** with exactly this code:
+
+```tsx
+/**
+ * Picks the arena for a stage (arenaThemes.ts): the colosseum as it always was, or one of the themed arenas.
+ * `ThemeTintGroup` tints what's inside it (props, tunnel rims) to match the arena, checking twice a second
+ * for models that finished loading since.
+ */
+
+import {useFrame} from '@react-three/fiber';
+import React, {useEffect, useRef} from 'react';
+import * as THREE from 'three';
+import {getConfig} from '../constants';
+import {themeIdForLevel, themeLighting, tintMaterial, useArenaTheme, type ArenaThemeId} from '../arenaThemes';
+import {DungeonArena} from '../arenaDungeon';
+import {ForestArena} from '../arenaForest';
+import {FrostArena} from '../arenaFrost';
+import {ColosseumEnvironment} from './ColosseumEnvironment';
+
+export const ArenaEnvironment = React.memo(function ArenaEnvironment({level, theme}: {level: number; theme?: ArenaThemeId}) {
+  const id = theme ?? themeIdForLevel(level);
+  const arenaR = getConfig('arenaRadius');
+  const sky = themeLighting(id).sky;
+  if (id === 'frost') return <FrostArena arenaR={arenaR} sky={sky} />;
+  if (id === 'forest') return <ForestArena arenaR={arenaR} sky={sky} />;
+  if (id === 'dungeon') return <DungeonArena arenaR={arenaR} sky={sky} />;
+  return <ColosseumEnvironment />;
+});
+
+export function ThemeTintGroup({children}: {children: React.ReactNode}) {
+  const theme = useArenaTheme();
+  const ref = useRef<THREE.Group>(null);
+  const timer = useRef(0);
+
+  const apply = () => {
+    ref.current?.traverse((o) => {
+      const mat = (o as THREE.Mesh).material;
+      if (!mat) return;
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        if (m.userData.themeTint !== theme.propTint || !m.userData.themeBase) tintMaterial(m, theme.propTint);
+      }
+    });
+  };
+
+  useEffect(apply);
+  useFrame((_, dt) => {
+    timer.current += dt;
+    if (timer.current < 0.5) return;
+    timer.current = 0;
+    apply();
+  });
+
+  return <group ref={ref}>{children}</group>;
+}
+```
+
+**2. `Game.tsx`** (7 edits):
+
+1) Find this exact block:
+
+```
+} from './components/ArenaModels';
+import {SquireAllyModel} from './allyRig';
+import {ColosseumEnvironment} from './components/ColosseumEnvironment';
+import {
+  approach,
+```
+
+and replace it with:
+
+```
+} from './components/ArenaModels';
+import {SquireAllyModel} from './allyRig';
+import {ArenaEnvironment, ThemeTintGroup} from './components/ArenaEnvironment';
+import {setArenaTheme, themeForLevel, themeLighting} from './arenaThemes';
+import {
+  approach,
+```
+
+2) Find this exact block:
+
+```
+  return (
+    <group>
+      {/* Golden-Hour Colosseum Environment */}
+      <ColosseumEnvironment />
+      <BreakablesView version={breakablesVersion} />
+      <SteadyShaderVariants />
+      <TunnelMouths arenaR={arenaR} />
+      <CrowdGifts />
+      <SpecialFxView />
+```
+
+and replace it with:
+
+```
+  return (
+    <group>
+      {/* The stage's arena (arenaThemes.ts): the colosseum, the forest, the frost ring or the crypt */}
+      <ArenaEnvironment level={stageDef.level} />
+      <ThemeTintGroup>
+        <BreakablesView version={breakablesVersion} />
+        <TunnelMouths arenaR={arenaR} />
+      </ThemeTintGroup>
+      <SteadyShaderVariants />
+      <CrowdGifts />
+      <SpecialFxView />
+```
+
+3) Find this exact block:
+
+```
+
+/** Sun directional light with bounded shadow frustum following the camera. */
+function SunLight() {
+  const lightRef = useRef<THREE.DirectionalLight>(null);
+  const {camera} = useThree();
+```
+
+and replace it with:
+
+```
+
+/** Sun directional light with bounded shadow frustum following the camera. */
+function SunLight({color, intensity}: {color: string; intensity: number}) {
+  const lightRef = useRef<THREE.DirectionalLight>(null);
+  const {camera} = useThree();
+```
+
+4) Find this exact block:
+
+```
+      key={preset.shadowMapSize}
+      ref={lightRef}
+      intensity={getConfig('sunIntensity')}
+      color={getConfig('sunColor')}
+      castShadow={preset.shadows}
+      shadow-mapSize={[preset.shadowMapSize, preset.shadowMapSize]}
+```
+
+and replace it with:
+
+```
+      key={preset.shadowMapSize}
+      ref={lightRef}
+      intensity={intensity}
+      color={color}
+      castShadow={preset.shadows}
+      shadow-mapSize={[preset.shadowMapSize, preset.shadowMapSize]}
+```
+
+5) Find this exact block:
+
+```
+  const inputRef = useInput(containerRef, {enabled: true, externalInputRef});
+  const [webGlAvailable, setWebGlAvailable] = useState(canCreateWebGLContext);
+  const bgColor = getConfig('backgroundColor');
+  const {preset: quality} = useQuality();
+  const survivorUi = useSurvivorUi();
+  const intro = useIntroUi();
+```
+
+and replace it with:
+
+```
+  const inputRef = useInput(containerRef, {enabled: true, externalInputRef});
+  const [webGlAvailable, setWebGlAvailable] = useState(canCreateWebGLContext);
+  const {preset: quality} = useQuality();
+  // Each stage's arena sets the light, sky and fog; the horde and rivals pick up its tint from setArenaTheme.
+  const arenaTheme = themeForLevel(gameState.level);
+  const lighting = themeLighting(arenaTheme.id);
+  const bgColor = lighting.sky;
+  useEffect(() => setArenaTheme(arenaTheme.id), [arenaTheme.id]);
+  const survivorUi = useSurvivorUi();
+  const intro = useIntroUi();
+```
+
+6) Find this exact block:
+
+```
+            style={{width: '100%', height: '100%'}}>
+            <color attach="background" args={[bgColor]} />
+            <fog attach="fog" args={[bgColor, 34, 88]} />
+            <Suspense fallback={null}>
+              {/* Physically Bright 3-Point Lighting Rig from constants.ts */}
+              <ambientLight
+                color={getConfig('ambientColor')}
+                intensity={getConfig('ambientIntensity')}
+              />
+              <SunLight />
+              <hemisphereLight
+                color={getConfig('hemiSkyColor')}
+                groundColor={getConfig('hemiGroundColor')}
+                intensity={getConfig('hemiIntensity')}
+              />
+              <SceneEnvironment />
+
+```
+
+and replace it with:
+
+```
+            style={{width: '100%', height: '100%'}}>
+            <color attach="background" args={[bgColor]} />
+            <fog attach="fog" args={[bgColor, lighting.fogNear, lighting.fogFar]} />
+            <Suspense fallback={null}>
+              {/* Physically Bright 3-Point Lighting Rig from constants.ts */}
+              <ambientLight color={lighting.ambientColor} intensity={lighting.ambientIntensity} />
+              <SunLight color={lighting.sunColor} intensity={lighting.sunIntensity} />
+              <hemisphereLight color={lighting.hemiSky} groundColor={lighting.hemiGround} intensity={lighting.hemiIntensity} />
+              <SceneEnvironment />
+
+```
+
+7) Find this exact block:
+
+```
+      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused && !intro.running && !bossIntroRunning} />
+      {gameState.status === 'PLAYING' && (
+        <IntroOverlay stageLevel={introStage.level} stageName={introStage.name} stageCount={ARENA_STAGES.length} />
+      )}
+      {gameState.status === 'PLAYING' && <BossIntroOverlay />}
+```
+
+and replace it with:
+
+```
+      <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused && !intro.running && !bossIntroRunning} />
+      {gameState.status === 'PLAYING' && (
+        <IntroOverlay stageLevel={introStage.level} stageName={introStage.name} stageCount={ARENA_STAGES.length} arenaName={arenaTheme.name} arenaAccent={arenaTheme.accent} />
+      )}
+      {gameState.status === 'PLAYING' && <BossIntroOverlay />}
+```
+
+**3. `crowd.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+import {isNewKind, type NewKind} from './enemyKinds';
+import {ArcherAimLines} from './enemyKindsView';
+
+export type CrowdKind = 'skeleton' | 'goblin' | 'brute' | NewKind;
+```
+
+and replace it with:
+
+```
+import {isNewKind, type NewKind} from './enemyKinds';
+import {ArcherAimLines} from './enemyKindsView';
+import {tintMaterial, useArenaTheme} from './arenaThemes';
+
+export type CrowdKind = 'skeleton' | 'goblin' | 'brute' | NewKind;
+```
+
+2) Find this exact block:
+
+```
+  );
+
+  useImperativeHandle(
+    handleRef,
+```
+
+and replace it with:
+
+```
+  );
+
+  // The horde takes on the arena's colours (frosty in the snow, mossy in the forest, ash-grey in the crypt).
+  const foeTint = useArenaTheme().foeTint;
+  useEffect(() => {
+    tintMaterial(built.materials.body, foeTint);
+    tintMaterial(built.materials.metal, foeTint);
+  }, [built, foeTint]);
+
+  useImperativeHandle(
+    handleRef,
+```
+
+**4. `heroRig.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+import {HeroWeapon, MOUNTS} from './heroWeapons';
+import {wizardParts} from './heroWizard';
+import {type ArmorId, type HeroClassId, type WeaponId} from './types';
+
+```
+
+and replace it with:
+
+```
+import {HeroWeapon, MOUNTS} from './heroWeapons';
+import {wizardParts} from './heroWizard';
+import {tintMaterial, useArenaTheme} from './arenaThemes';
+import {type ArmorId, type HeroClassId, type WeaponId} from './types';
+
+```
+
+2) Find this exact block:
+
+```
+  );
+  useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
+
+
+```
+
+and replace it with:
+
+```
+  );
+  useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
+  // Rival champions wear the arena's colours too; the player's hero never does.
+  const foeTint = useArenaTheme().foeTint;
+  useEffect(() => {
+    tintMaterial(materials.body, rival ? foeTint : null);
+    tintMaterial(materials.metal, rival ? foeTint : null);
+  }, [materials, rival, foeTint]);
+
+
+```
+
+**5. `introView.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+export function IntroOverlay({stageLevel, stageName, stageCount}: {stageLevel: number; stageName: string; stageCount: number}) {
+  const s = useIntroUi();
+
+```
+
+and replace it with:
+
+```
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+export function IntroOverlay({
+  stageLevel,
+  stageName,
+  stageCount,
+  arenaName,
+  arenaAccent = '#fbbf24',
+}: {
+  stageLevel: number;
+  stageName: string;
+  stageCount: number;
+  /** The stage's arena (arenaThemes.ts), shown as a location card at the top. */
+  arenaName?: string;
+  arenaAccent?: string;
+}) {
+  const s = useIntroUi();
+
+```
+
+2) Find this exact block:
+
+```
+  // Title card from the entrance until the countdown.
+  const card = Math.min(clamp01((t - 1.55) / 0.3), 1 - clamp01((t - COUNT_START + 0.1) / 0.3));
+  const counting = t >= COUNT_START;
+  const step = Math.floor((t - COUNT_START) / ((GO_AT - COUNT_START) / 3));
+```
+
+and replace it with:
+
+```
+  // Title card from the entrance until the countdown.
+  const card = Math.min(clamp01((t - 1.55) / 0.3), 1 - clamp01((t - COUNT_START + 0.1) / 0.3));
+  // The arena's name drops in at the top as the shot opens.
+  const place = Math.min(clamp01((t - 0.35) / 0.35), 1 - clamp01((t - COUNT_START + 0.1) / 0.3));
+  const counting = t >= COUNT_START;
+  const step = Math.floor((t - COUNT_START) / ((GO_AT - COUNT_START) / 3));
+```
+
+3) Find this exact block:
+
+```
+        style={{height: '13%', transform: `translateY(${(1 - bars) * 100}%)`}}
+      />
+
+      {/* Fighting-game style name card, lower left */}
+```
+
+and replace it with:
+
+```
+        style={{height: '13%', transform: `translateY(${(1 - bars) * 100}%)`}}
+      />
+
+      {arenaName && (
+        <div className="absolute left-0 right-0 top-[15%] flex flex-col items-center text-center px-4" style={{opacity: place, transform: `translateY(${(1 - place) * -16}px)`}}>
+          <div className="text-[10px] sm:text-xs uppercase tracking-[.35em] font-semibold text-amber-100/80" style={{textShadow: '0 1px 3px #000'}}>
+            Now entering
+          </div>
+          <div className="ew-title text-2xl sm:text-4xl" style={{color: arenaAccent}}>
+            {arenaName}
+          </div>
+        </div>
+      )}
+
+      {/* Fighting-game style name card, lower left */}
+```
+
+**6. `components/ShopScreen.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
+import { ShopStatsGrid } from './ShopStatsGrid';
+
+export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
+```
+
+and replace it with:
+
+```
+import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
+import { ShopStatsGrid } from './ShopStatsGrid';
+import { themeForLevel } from '../arenaThemes';
+
+export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
+```
+
+2) Find this exact block:
+
+```
+                            <span className="max-w-full truncate text-[11px] sm:text-xs tracking-normal opacity-80">
+                                {nextStage.name}
+                            </span>
+                        </span>
+```
+
+and replace it with:
+
+```
+                            <span className="max-w-full truncate text-[11px] sm:text-xs tracking-normal opacity-80">
+                                {nextStage.name}
+                            </span>
+                            <span className="max-w-full truncate text-[10px] sm:text-[11px] tracking-normal font-semibold flex items-center gap-1">
+                                <span className="inline-block w-2 h-2 rounded-full border border-black/60 shrink-0" style={{background: themeForLevel(nextStage.level).accent}} />
+                                {themeForLevel(nextStage.level).name}
+                            </span>
+                        </span>
+```
+
+That's the full change.

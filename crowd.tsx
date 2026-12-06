@@ -30,6 +30,7 @@ import {archerRig, shieldBearerRig} from './crowdArchers';
 import {batImpRig, pumpkinBomberRig} from './crowdCritters';
 import {isNewKind, type NewKind} from './enemyKinds';
 import {ArcherAimLines} from './enemyKindsView';
+import {tintMaterial, useArenaTheme} from './arenaThemes';
 
 export type CrowdKind = 'skeleton' | 'goblin' | 'brute' | NewKind;
 
@@ -319,6 +320,13 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
     },
     [built],
   );
+
+  // The horde takes on the arena's colours (frosty in the snow, mossy in the forest, ash-grey in the crypt).
+  const foeTint = useArenaTheme().foeTint;
+  useEffect(() => {
+    tintMaterial(built.materials.body, foeTint);
+    tintMaterial(built.materials.metal, foeTint);
+  }, [built, foeTint]);
 
   useImperativeHandle(
     handleRef,

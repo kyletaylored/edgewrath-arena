@@ -112,7 +112,20 @@ export function IntroFx() {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-export function IntroOverlay({stageLevel, stageName, stageCount}: {stageLevel: number; stageName: string; stageCount: number}) {
+export function IntroOverlay({
+  stageLevel,
+  stageName,
+  stageCount,
+  arenaName,
+  arenaAccent = '#fbbf24',
+}: {
+  stageLevel: number;
+  stageName: string;
+  stageCount: number;
+  /** The stage's arena (arenaThemes.ts), shown as a location card at the top. */
+  arenaName?: string;
+  arenaAccent?: string;
+}) {
   const s = useIntroUi();
 
   // Any key (except the pause key) skips to the countdown.
@@ -133,6 +146,8 @@ export function IntroOverlay({stageLevel, stageName, stageCount}: {stageLevel: n
   const bars = Math.min(clamp01(t / 0.35), 1 - clamp01((t - COUNT_START - 0.2) / 0.4));
   // Title card from the entrance until the countdown.
   const card = Math.min(clamp01((t - 1.55) / 0.3), 1 - clamp01((t - COUNT_START + 0.1) / 0.3));
+  // The arena's name drops in at the top as the shot opens.
+  const place = Math.min(clamp01((t - 0.35) / 0.35), 1 - clamp01((t - COUNT_START + 0.1) / 0.3));
   const counting = t >= COUNT_START;
   const step = Math.floor((t - COUNT_START) / ((GO_AT - COUNT_START) / 3));
   const label = t >= GO_AT ? 'GO!' : counting ? String(3 - step) : '';
@@ -154,6 +169,17 @@ export function IntroOverlay({stageLevel, stageName, stageCount}: {stageLevel: n
         className="absolute left-0 right-0 bottom-0 bg-black"
         style={{height: '13%', transform: `translateY(${(1 - bars) * 100}%)`}}
       />
+
+      {arenaName && (
+        <div className="absolute left-0 right-0 top-[15%] flex flex-col items-center text-center px-4" style={{opacity: place, transform: `translateY(${(1 - place) * -16}px)`}}>
+          <div className="text-[10px] sm:text-xs uppercase tracking-[.35em] font-semibold text-amber-100/80" style={{textShadow: '0 1px 3px #000'}}>
+            Now entering
+          </div>
+          <div className="ew-title text-2xl sm:text-4xl" style={{color: arenaAccent}}>
+            {arenaName}
+          </div>
+        </div>
+      )}
 
       {/* Fighting-game style name card, lower left */}
       <div
