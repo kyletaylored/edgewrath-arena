@@ -1,0 +1,16 @@
+This is a small test update for checking what Playground can store; nothing imports this file and the game doesn't change. Apply exactly this change, then list the file you changed.
+
+**1. `probeA.ts`** (1 edit):
+
+1) Find this exact block:
+
+```
+export const PROBE_A = [
+```
+
+and replace it with:
+
+```
+export const PROBE_A = [
+  '3466f7de:jtM8qlVi2zbLSz6ER3D8YLf+69gLVR7m7e7U1aPFXs4G+bJju79y9PbIi3zVzbHJQ//LUddan+TjQd3K/ODU4Xnje4ab/sWenk/2d7/EPuS42HvkvecHOar7yo6tlHIc4q2hGCnh+NTzXtNdPY5TvQya7B9wvOu1ashf9zlG+/QeF/uKo453ktZkBcedXse1rOev93Z+rjFMmXc8Rr3On6vMMG+/kldSjlfd3zTfecexzOcf6eUwjjG+fJP8QxwveZx+l/a/eCFSPGPB28uh88684ykzNNLkrZnn/8XLnhYhi6XK7Ap35k37yFESu1WwecKL8ItPhSrKNAzla+/pdcS/OTD2mzJ9I3VUB0u1w662fX+rTHlEulaVtzIXhY2XLmrjGBd00CepF0cDv8J7YwKV2RKZ+nnCY46/RQhf1Jz5kW2RpoL6C8rsFb1IfE3AMS7aQOz+nuPXqNjuFt7/xSVRRS/yPvzIjoj5f5tIfuT6WP6EC4Ir0Q9f36ptCf7k0yVQ5qSk9NMhPI5WCTMqf3k7OvSlt+y/HFL+uvydmOOw8qZit8ccRYpjz28olOmpWHBvgB/HgeXWJtsaOKoq5Np5Co7JCse5uq9XlFvfCzjG0bF8qbGvL8fscv2nXxqUGVJ+wO+9AUeJIq1xRDfHKsXJxgZjjvsUGi+PtyvTTGFXulDK8Wj5Z1O/Exzjywefum3I8U9F8cxS8aaKZaItezgWjsgV13pzfFC+UyLo4KheHucb9JSjp6LtRYUPxyuKqlNnn3M0GmcpPJugWpn1mrf7Q13XtofCx1NOBsx4w/HR5Ab+on0205yFR2I5xo9d7ztSpEyzyQG7+r0bUX1zX72gfuLqJIe3s3dddY/V4KhWa5Z8X9A4dd+rG9tTjzq23f70Iz/VfROt7OCoXrvl9dTYstonrxsPc7xxYB7vposyh84ecHqh+HHD7pPLn3JcOSvv1VcvjoI5z7wq/ua4tGG35Hh7r7lPJHKf3IY/',
+```
