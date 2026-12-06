@@ -5,11 +5,12 @@
  * how to play, assist, audio, graphics and quit.
  */
 
-import { Bug, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Bug, Hash, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
 import React from 'react';
 import { TOTAL_LEVELS } from '../constants';
 import { cycleQualityPreference, qualityLabel, useQuality } from '../quality';
 import { setDebugMode, useDebugMode } from '../debugMode';
+import { setHitNumbersOn, useHitNumbersOn } from '../hitNumbers';
 import type { StageDef } from '../types';
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { BannerHeader, FantasyButton, FantasyPanel } from './FantasyUi';
@@ -46,6 +47,7 @@ export function PauseMenu({
     levelStartScoreRef,
 }: PauseMenuProps) {
     const debugOn = useDebugMode();
+    const hitNumbersOn = useHitNumbersOn();
     return (
         <MenuOverlay tone="neutral" zIndex={40}>
             <FantasyPanel className="ew-rise">
@@ -69,8 +71,8 @@ export function PauseMenu({
                         Resume
                     </FantasyButton>
 
-                    {/* All secondary buttons in 2-col grid (<= 4 rows total) */}
-                    <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                    {/* All secondary buttons in a 2-col grid (3 columns on short landscape screens) */}
+                    <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:450px)]:gap-1.5 [@media(max-height:450px)]:grid-cols-3">
                         <FantasyButton
                             className="text-xs sm:text-sm max-sm:!tracking-normal"
                             onClick={() => {
@@ -152,9 +154,22 @@ export function PauseMenu({
                             Debug: {debugOn ? 'On' : 'Off'}
                         </FantasyButton>
 
+                        {/* Floating numbers over enemies when they take a hit */}
+                        <FantasyButton
+                            variant={hitNumbersOn ? 'on' : 'stone'}
+                            aria-pressed={hitNumbersOn}
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+                            onClick={() => {
+                                gameAudio.playCrispClick();
+                                setHitNumbersOn(!hitNumbersOn);
+                            }}>
+                            <Hash size={15} className={hitNumbersOn ? '' : 'text-amber-300'} />
+                            Damage numbers: {hitNumbersOn ? 'On' : 'Off'}
+                        </FantasyButton>
+
                         <FantasyButton
                             variant="danger"
-                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+                            className="col-span-2 [@media(max-height:450px)]:col-span-1 text-xs sm:text-sm max-sm:!tracking-normal"
                             onClick={() => {
                                 gameAudio.playCrispClick();
                                 setIsGameMenuOpen(false);

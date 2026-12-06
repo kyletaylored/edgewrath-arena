@@ -79,6 +79,8 @@ import {PackedModel} from './packedModel';
 import {TREASURE_CHEST} from './modelTreasureChest';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
+import {pushHitNumber} from './hitNumbers';
+import {HitNumbersView} from './hitNumbersView';
 import {QualityMonitor, useQuality} from './quality';
 import {
   type HeroClassId,
@@ -973,6 +975,7 @@ function Scene({
       knockZ: number,
       knockStrength: number,
       isFromPlayer: boolean,
+      source?: 'bee',
     ) => {
       if (!e.alive) return;
       const sim = simRef.current;
@@ -1007,6 +1010,14 @@ function Scene({
 
       e.hp -= Math.round(dmg);
       e.hitFlash = 0.14;
+      pushHitNumber(
+        e.x,
+        e.kind === 'dragon' ? 3.6 : e.kind === 'rival' || e.kind === 'brute' ? 2.7 : 2.1,
+        e.z,
+        Math.round(dmg),
+        isCrit ? 'crit' : source === 'bee' ? 'bee' : isFromPlayer ? 'hit' : 'ally',
+        e.id,
+      );
       const kbResistance = e.kind === 'dragon' ? 0.12 : e.kind === 'brute' ? 0.45 : 1.0;
       const len = Math.hypot(knockX, knockZ) || 1;
       e.vx += (knockX / len) * knockStrength * kbResistance;
@@ -2302,7 +2313,7 @@ function Scene({
           b.vx = approach(b.vx, (dx / len) * 9.5, 5, dt);
           b.vz = approach(b.vz, (dz / len) * 9.5, 5, dt);
           if (len <= target.radius + 0.55) {
-            damageEnemy(target, b.damage, dx, dz, 1.8, true);
+            damageEnemy(target, b.damage, dx, dz, 1.8, true, 'bee');
             gameAudio.playCrispClick();
             spawnParticles(b.x, b.y, b.z, '#facc15', 4, 3.5, 0.14);
             b.active = false;
@@ -2890,6 +2901,10 @@ export function Game({
 
               
               <PostEffects />
+              <HitNumbersView
+                active={gameState.status === 'PLAYING'}
+                paused={isPaused || survivorUi.offer !== null}
+              />
               <QualityMonitor />
               <SceneReadySignal />
             </Suspense>
