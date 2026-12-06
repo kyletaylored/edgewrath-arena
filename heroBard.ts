@@ -6,14 +6,16 @@
 
 import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
-import {crownParts, headParts, ROBE, robeParts, simpleFace} from './heroShared';
+import {ROBE} from './heroGearRobe';
+import {headParts, simpleFace} from './heroShared';
 
 export function bardParts(a: Armor): HeroParts {
   const skin = '#f3c6a5';
   const skinDark = '#e0a988';
   const doublet = a.robe ? ROBE : '#be185d';
   const pink = '#f472b6';
-  const pants = a.jeans ? '#3b6ea5' : '#312e81';
+  // The Dad Jeans are light-wash bell-bottoms here (heroGearLegs.ts adds the flares and patches).
+  const pants = a.jeans ? '#5b8fd0' : '#312e81';
   const hat = '#a3134f';
 
   const root: Part[] = [{geo: cyl(0.29, 0.27, 0.16, 16), color: pants, pos: [0, 0.78, 0]}];
@@ -29,9 +31,8 @@ export function bardParts(a: Armor): HeroParts {
     {geo: torus(0.045, 0.011, Math.PI * 0.8), color: '#7a3b2a', pos: [0, 1.63, -0.255], rot: [0, 0, Math.PI * 1.1]},
   ];
 
-  if (a.crown) {
-    torso.push(...crownParts(1.87));
-  } else {
+  // The Tin Foil Crown swaps the cap for a foil jester band (heroGearHead.ts).
+  if (!a.crown) {
     // A small cap tipped to one side, with two pink feathers off the back.
     const tip: [number, number, number] = [-0.08, 0, 0.13];
     torso.push(
@@ -42,11 +43,6 @@ export function bardParts(a: Armor): HeroParts {
       {geo: capsule(0.055, 0.2), color: pink, pos: [0.22, 2.12, 0.1], rot: [0.3, 0, -0.55], scale: [1, 1, 0.4]},
       {geo: capsule(0.045, 0.15), color: '#ec4899', pos: [0.28, 2.06, 0.13], rot: [0.3, 0, -1.0], scale: [1, 1, 0.4]},
     );
-  }
-  if (a.robe) {
-    const robe = robeParts();
-    root.push(...robe.hips);
-    torso.push(...robe.torso);
   }
 
   const [leftArm, leftForearm] = bardArm(-1, skin, doublet, pink);

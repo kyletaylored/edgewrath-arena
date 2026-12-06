@@ -7,7 +7,8 @@
 
 import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
-import {crownParts, headParts, ROBE, robeParts} from './heroShared';
+import {FLUFF, ROBE} from './heroGearRobe';
+import {headParts} from './heroShared';
 
 export function rogueParts(a: Armor): HeroParts {
   const skin = '#d9a47c';
@@ -17,7 +18,11 @@ export function rogueParts(a: Armor): HeroParts {
   const tunic = a.robe ? ROBE : green;
   const mint = '#34d399';
   const brown = '#7c4a2a';
-  const pants = a.jeans ? '#3b6ea5' : '#0f172a';
+  // Dark-wash skinny jeans (heroGearLegs.ts adds the rips and the studded belt).
+  const pants = a.jeans ? '#2c4f80' : '#0f172a';
+  // The Cozy Bathrobe turns the hood and cowl pink and fluffy.
+  const hood = a.robe ? ROBE : green;
+  const hoodRim = a.robe ? FLUFF : greenDark;
 
   const root: Part[] = [
     {geo: cyl(0.27, 0.27, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
@@ -48,21 +53,15 @@ export function rogueParts(a: Armor): HeroParts {
     {geo: sphere(0.29, 18, 12), color: green, pos: [0, 1.63, -0.03], scale: [1.02, 0.55, 1.02]},
   ];
 
-  if (a.crown) {
-    torso.push(...crownParts(1.88));
-  } else {
-    // Hood: a shell behind the face, a rim round it, a point at the back and a cowl on the shoulders.
+  // Cowl on the shoulders; the hood over it (a shell behind the face, a rim round it and a point at the back)
+  // turns to foil with the Tin Foil Crown (heroGearHead.ts).
+  torso.push({geo: sphere(0.36, 18, 12), color: hood, pos: [0, 1.45, 0.02], scale: [1.1, 0.42, 1]});
+  if (!a.crown) {
     torso.push(
-      {geo: sphere(0.33, 20, 14), color: green, pos: [0, 1.78, 0.09]},
-      {geo: torus(0.25, 0.065), color: greenDark, pos: [0, 1.77, -0.19], scale: [0.95, 1.1, 1]},
-      {geo: cone(0.17, 0.32, 14), color: green, pos: [0, 2.04, 0.16], rot: [0.55, 0, 0]},
-      {geo: sphere(0.36, 18, 12), color: green, pos: [0, 1.45, 0.02], scale: [1.1, 0.42, 1]},
+      {geo: sphere(0.33, 20, 14), color: hood, pos: [0, 1.78, 0.09]},
+      {geo: torus(0.25, 0.065), color: hoodRim, pos: [0, 1.77, -0.19], scale: [0.95, 1.1, 1]},
+      {geo: cone(0.17, 0.32, 14), color: hood, pos: [0, 2.04, 0.16], rot: [0.55, 0, 0]},
     );
-  }
-  if (a.robe) {
-    const robe = robeParts();
-    root.push(...robe.hips);
-    torso.push(...robe.torso);
   }
 
   const [leftArm, leftForearm] = rogueArm(-1, skin, tunic, greenDark);

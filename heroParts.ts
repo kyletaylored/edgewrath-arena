@@ -10,7 +10,7 @@
  */
 
 
-import {box, capsule, cone, cyl, dome, HALF_PI, type Part, ring, sphere, torus, type Vec3} from './crowdShapes';
+import {box, capsule, cyl, dome, HALF_PI, type Part, ring, sphere, torus, type Vec3} from './crowdShapes';
 
 export type HeroBone =
   | 'root'
@@ -105,14 +105,8 @@ export function barbarianParts(a: Armor): HeroParts {
     {geo: box(0.2, 0.008, 0.02), color: '#9a8a80', pos: [0, 1.62, -0.285]},
   ];
 
-  if (a.crown) {
-    // Tin Foil Crown of Focus replaces the horned helm.
-    root.push(
-      {geo: cyl(0.27, 0.25, 0.13, 9), color: '#d4d8de', mat: 'metal', pos: [0, 1.9, 0]},
-      {geo: torus(0.262, 0.03), color: '#fbbf24', mat: 'metal', pos: [0, 1.85, 0], rot: [HALF_PI, 0, 0]},
-      ...ring(7, 0.22, (x, z): Part => ({geo: cone(0.07, 0.17, 4), color: '#e8ebef', mat: 'metal', pos: [x, 2.04, z]})),
-    );
-  } else {
+  // The Tin Foil Crown wraps the helm in foil (heroGearHead.ts), so the helm itself goes.
+  if (!a.crown) {
     // Horned helm: dome, brow band, nose guard, cheek guards and curved horns.
     root.push(
       {geo: dome(0.3), color: helm, mat: 'metal', pos: [0, 1.84, 0]},
@@ -126,15 +120,8 @@ export function barbarianParts(a: Armor): HeroParts {
     );
   }
 
-  if (a.robe) {
-    // Cozy Bathrobe of Doom: fluffy collar, long skirt and a belt with a knot.
-    hips.push(
-      {geo: cyl(0.33, 0.37, 0.36, 18), color: '#f9c6d9', pos: [0, 0.68, 0]},
-      {geo: torus(0.31, 0.045), color: '#c084fc', pos: [0, 0.92, 0], rot: [HALF_PI, 0, 0]},
-      {geo: sphere(0.06, 10, 8), color: '#c084fc', pos: [0.12, 0.92, -0.3]},
-    );
-    root.push({geo: torus(0.27, 0.08), color: '#fbd5e3', pos: [0, 1.42, 0], rot: [HALF_PI, 0, 0]});
-  } else {
+  // The Cozy Bathrobe brings its own fluffy mantle (heroGearRobe.ts) in place of the fur.
+  if (!a.robe) {
     // Red fur collar and crossed leather straps.
     root.push(
       ...ring(14, 0.27, (x, z): Part => ({geo: sphere(0.095, 12, 10), color: fur, pos: [x, 1.44 + Math.abs(x) * 0.12, z]})),
@@ -147,16 +134,15 @@ export function barbarianParts(a: Armor): HeroParts {
   }
 
   // The buckle rides the torso so the hips need no metal mesh (one less draw call); it sits at the waist pivot anyway.
-  root.push(
-    a.jeans
-      ? {geo: torus(0.065, 0.024), color: '#c8962e', mat: 'metal', pos: [0, 0.85, -0.29]}
-      : {geo: box(0.16, 0.11, 0.05), color: '#8a8f98', mat: 'metal', pos: [0, 0.85, -0.285]},
-  );
+  // The Dad Jeans bring their own championship buckle.
+  if (!a.jeans) root.push({geo: box(0.16, 0.11, 0.05), color: '#8a8f98', mat: 'metal', pos: [0, 0.85, -0.285]});
 
-  const [leftArm, leftForearm] = heroArm(-1, skin, leather, a.robe);
-  const [rightArm, rightForearm] = heroArm(1, skin, leather, a.robe);
-  const [leftLeg, leftShin] = heroLeg(-0.15, pants, a);
-  const [rightLeg, rightShin] = heroLeg(0.15, pants, a);
+  // The bathrobe is sleeveless on the Barbarian, and the jeans are cut-offs that show the knees.
+  const [leftArm, leftForearm] = heroArm(-1, skin, leather, false);
+  const [rightArm, rightForearm] = heroArm(1, skin, leather, false);
+  const knee = a.jeans ? skin : undefined;
+  const [leftLeg, leftShin] = heroLeg(-0.15, pants, a, undefined, knee);
+  const [rightLeg, rightShin] = heroLeg(0.15, pants, a, undefined, knee);
   return {root: hips, torso: root, leftArm, rightArm, leftForearm, rightForearm, leftLeg, rightLeg, leftShin, rightShin};
 }
 
@@ -184,20 +170,18 @@ export function heroArm(side: number, skin: string, leather: string, robe: boole
   return [upper, fore];
 }
 
-/** Leg with pants and either big cuffed boots (red unless `boot` says otherwise) or socks and sandals, as [thigh, shin]. */
-export function heroLeg(x: number, pants: string, a: Armor, boot = '#e23b3b'): [Part[], Part[]] {
-  const thigh: Part[] = [{geo: capsule(0.12, 0.2), color: pants, pos: [x, 0.54, 0]}];
+/**
+ * Leg with pants and big cuffed boots (red unless `boot` says otherwise), as [thigh, shin]. With
+ * the Socks & Sandals the boots go and heroGearLegs.ts adds the class's own pair. A `bareKnee`
+ * colour makes the pants shorts that stop above the knee.
+ */
+export function heroLeg(x: number, pants: string, a: Armor, boot = '#e23b3b', bareKnee?: string): [Part[], Part[]] {
+  const thigh: Part[] = bareKnee
+    ? [{geo: capsule(0.12, 0.1), color: pants, pos: [x, 0.6, 0]}, {geo: capsule(0.105, 0.12), color: bareKnee, pos: [x, 0.45, 0]}]
+    : [{geo: capsule(0.12, 0.2), color: pants, pos: [x, 0.54, 0]}];
   // Knee ball in the pants colour bridges thigh and boot when the knee bends.
-  const parts: Part[] = [{geo: sphere(0.118, 14, 10), color: pants, pos: [x, 0.4, 0]}];
-  if (a.sandals) {
-    parts.push(
-      {geo: cyl(0.115, 0.11, 0.3, 14), color: '#f8fafc', pos: [x, 0.2, 0]},
-      {geo: sphere(0.13, 14, 10), color: '#f8fafc', pos: [x, 0.07, -0.06], scale: [1, 0.55, 1.35]},
-      {geo: box(0.25, 0.04, 0.4), color: '#6b4423', pos: [x, 0.02, -0.06]},
-      {geo: box(0.27, 0.03, 0.05), color: '#3b2416', pos: [x, 0.1, -0.13]},
-      {geo: box(0.25, 0.03, 0.05), color: '#3b2416', pos: [x, 0.09, 0.05]},
-    );
-  } else {
+  const parts: Part[] = [{geo: sphere(0.118, 14, 10), color: bareKnee ?? pants, pos: [x, 0.4, 0]}];
+  if (!a.sandals) {
     parts.push(
       {geo: cyl(0.14, 0.14, 0.26, 16), color: boot, pos: [x, 0.2, 0]},
       {geo: torus(0.14, 0.045), color: a.jeans ? '#8fb3d9' : boot, pos: [x, 0.33, 0], rot: [HALF_PI, 0, 0]},

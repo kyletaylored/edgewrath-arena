@@ -7,7 +7,8 @@
 
 import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
 import {type Armor, heroArm, heroLeg, type HeroParts} from './heroParts';
-import {crownParts, headParts, ROBE, robeParts, simpleFace} from './heroShared';
+import {ROBE} from './heroGearRobe';
+import {headParts, simpleFace} from './heroShared';
 
 export function monkParts(a: Armor): HeroParts {
   const skin = '#e0ad82';
@@ -16,7 +17,8 @@ export function monkParts(a: Armor): HeroParts {
   const fold = a.robe ? '#fbd5e3' : '#c96f0e';
   const sash = '#6d1f2c';
   const cream = '#f7e3a1';
-  const pants = a.jeans ? '#3b6ea5' : '#7b2a25';
+  // Stonewashed denim (heroGearLegs.ts adds knee patches and a brass buckle).
+  const pants = a.jeans ? '#6f9fd4' : '#7b2a25';
 
   const root: Part[] = [
     {geo: cyl(0.28, 0.28, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
@@ -36,10 +38,8 @@ export function monkParts(a: Armor): HeroParts {
     {geo: box(0.08, 0.015, 0.02), color: '#7a3b2a', pos: [0, 1.62, -0.258]},
   ];
 
-  if (a.crown) {
-    torso.push(...crownParts(1.88));
-  } else {
-    // Topknot with a cream tie and two little tails.
+  // Topknot with a cream tie and two little tails; the Tin Foil Crown wraps it in foil (heroGearHead.ts).
+  {
     torso.push(
       {geo: sphere(0.095, 14, 10), color: skinDark, pos: [0, 2.08, 0.04]},
       {geo: torus(0.065, 0.025), color: cream, pos: [0, 2.0, 0.04], rot: [HALF_PI, 0, 0]},
@@ -47,14 +47,10 @@ export function monkParts(a: Armor): HeroParts {
       {geo: capsule(0.022, 0.08), color: cream, pos: [0.06, 1.98, 0.1], rot: [0.5, 0, -0.6], scale: [1, 1, 0.5]},
     );
   }
-  if (a.robe) {
-    const robe = robeParts();
-    root.push(...robe.hips);
-    torso.push(...robe.torso);
-  }
 
+  // The bathrobe drapes over the left shoulder only.
   const [leftArm, leftForearm] = monkArm(-1, skin, cream, a.robe);
-  const [rightArm, rightForearm] = monkArm(1, skin, cream, a.robe);
+  const [rightArm, rightForearm] = monkArm(1, skin, cream, false);
   const [leftLeg, leftShin] = monkLeg(-0.15, pants, a);
   const [rightLeg, rightShin] = monkLeg(0.15, pants, a);
   return {root, torso, leftArm, rightArm, leftForearm, rightForearm, leftLeg, rightLeg, leftShin, rightShin};

@@ -21,6 +21,7 @@ import { useLeaderboard } from './components/useLeaderboard';
 import {
     ARENA_STAGES,
     HERO_CLASSES,
+    STARTER_WEAPON_IDS,
     THEME,
     TOTAL_LEVELS,
     WEAPONS,
@@ -72,6 +73,10 @@ export default function App() {
     const levelStartScoreRef = useRef(startScore);
     const prevLevelRef = useRef(startLevel);
     const runWonRef = useRef(false);
+    // The class the current run was started with (null before the first run), and whether
+    // the player has left that run for the title screen. Either one makes the next Start a fresh run.
+    const runClassRef = useRef<string | null>(null);
+    const runEndedRef = useRef(false);
 
     const [gameState, setGameState] = useState<GameState>({
         status: 'START',
@@ -128,6 +133,10 @@ export default function App() {
     }, [gameState.level]);
 
     useEffect(() => {
+        if (gameState.status === 'START' && runClassRef.current !== null) runEndedRef.current = true;
+    }, [gameState.status]);
+
+    useEffect(() => {
         if (gameState.status === 'VICTORY') {
             runWonRef.current = true;
             gameAudio.playVictoryFanfare();
@@ -180,6 +189,11 @@ export default function App() {
         }
     }, [gameState.status, isGameMenuOpen]);
 
+    // Coin Purse power-ups raise every pickup; the fraction carries over to the next one.
+    const goldCarryRef = useRef(0);
+    const loadoutRef = useRef(loadout);
+    loadoutRef.current = loadout;
+
     // --- Game Init / Run Control ---
     const startRun = useCallback(
         (level: number, score: number) => {
@@ -187,6 +201,24 @@ export default function App() {
             levelStartScoreRef.current = score;
             prevLevelRef.current = clampedLevel;
             runWonRef.current = false;
+            runEndedRef.current = false;
+            runClassRef.current = loadoutRef.current.classId;
+            if (clampedLevel === 1) {
+                // A run from stage 1 starts fresh: no gear, moves, power-ups or gold from an
+                // earlier run. Only the class and the starting hands picked on the title screen stay.
+                goldCarryRef.current = 0;
+                setShopTab('stats');
+                setLoadout((prev) => {
+                    const fresh = createDefaultLoadout(prev.classId);
+                    const keep = (w: typeof prev.leftWeapon, def: typeof prev.leftWeapon) =>
+                        STARTER_WEAPON_IDS.includes(w) || w === def ? w : def;
+                    return {
+                        ...fresh,
+                        leftWeapon: keep(prev.leftWeapon, fresh.leftWeapon),
+                        rightWeapon: keep(prev.rightWeapon, fresh.rightWeapon),
+                    };
+                });
+            }
             setIsGameMenuOpen(false);
             setIsHowToPlayOpen(false);
             setIsLeaderboardOpen(false);
@@ -210,7 +242,11 @@ export default function App() {
     const initGame = useCallback(() => {
         gameAudio.resume();
         gameAudio.playConfirmSelect();
-        if (persistenceEnabled && !runWonRef.current) {
+        const sameRun =
+            !runWonRef.current &&
+            !runEndedRef.current &&
+            (runClassRef.current === null || runClassRef.current === loadoutRef.current.classId);
+        if (persistenceEnabled && sameRun) {
             startRun(gameStateRef.current.level, levelStartScoreRef.current);
         } else {
             startRun(1, 0);
@@ -221,7 +257,6 @@ export default function App() {
     const resetGame = useCallback(() => {
         gameAudio.resume();
         gameAudio.playConfirmSelect();
-        setLoadout((prev) => createDefaultLoadout(prev.classId));
         startRun(1, 0);
     }, [startRun]);
 
@@ -232,10 +267,6 @@ export default function App() {
         startRun(nextLevel, gameStateRef.current.score);
     }, [startRun]);
 
-    // Coin Purse power-ups raise every pickup; the fraction carries over to the next one.
-    const goldCarryRef = useRef(0);
-    const loadoutRef = useRef(loadout);
-    loadoutRef.current = loadout;
     const handleAddGold = useCallback((amount: number) => {
         if (amount <= 0) return;
         const raw = amount * shopGoldMult(loadoutRef.current.shopLevels) + goldCarryRef.current;

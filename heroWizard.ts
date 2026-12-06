@@ -6,7 +6,8 @@
  */
 
 import * as THREE from 'three';
-import {box, capsule, cone, cyl, HALF_PI, type Part, ring, sphere, torus, type Vec3} from './crowdShapes';
+import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus, type Vec3} from './crowdShapes';
+import {DENIM, DENIM_LIGHT} from './heroGearLegs';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
 
 /** Flat five-point star facing +Z, centred on its origin. */
@@ -33,6 +34,9 @@ export function wizardParts(a: Armor): HeroParts {
   const skinDark = '#e3ad84';
   const coat = a.robe ? '#f9c6d9' : '#5b25ad';
   const trim = a.robe ? '#fbd5e3' : '#c084fc';
+  // The Dad Jeans turn the coat-tails to denim (heroGearLegs.ts adds rivets and pockets).
+  const tails = a.jeans ? DENIM : coat;
+  const tailTrim = a.jeans ? DENIM_LIGHT : trim;
   const starColor = a.robe ? '#c084fc' : '#d8b4fe';
   const pants = a.jeans ? '#3b6ea5' : '#1e1b4b';
   const hat = '#5b21b6';
@@ -43,12 +47,12 @@ export function wizardParts(a: Armor): HeroParts {
   const skirtTilt = 0.165;
   const root: Part[] = [
     {geo: cyl(0.27, 0.27, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
-    {geo: cyl(0.3, 0.38, 0.42, 20), color: coat, pos: [0, 0.64, 0]},
-    {geo: torus(0.375, 0.038), color: trim, pos: [0, 0.44, 0], rot: [HALF_PI, 0, 0]},
+    {geo: cyl(0.3, 0.38, 0.42, 20), color: tails, pos: [0, 0.64, 0]},
+    {geo: torus(0.375, 0.038), color: tailTrim, pos: [0, 0.44, 0], rot: [HALF_PI, 0, 0]},
     // The coat opens below the waist in an upside-down V edged with trim.
     {geo: cyl(0.004, 0.09, 0.36, 4), color: pants, pos: [0, 0.62, -0.343], rot: [skirtTilt, Math.PI / 4, 0], scale: [1, 1, 1]},
-    {geo: capsule(0.026, 0.36), color: trim, pos: [-0.034, 0.62, -0.35], rot: [skirtTilt, 0, -0.17]},
-    {geo: capsule(0.026, 0.36), color: trim, pos: [0.034, 0.62, -0.35], rot: [skirtTilt, 0, 0.17]},
+    {geo: capsule(0.026, 0.36), color: tailTrim, pos: [-0.034, 0.62, -0.35], rot: [skirtTilt, 0, -0.17]},
+    {geo: capsule(0.026, 0.36), color: tailTrim, pos: [0.034, 0.62, -0.35], rot: [skirtTilt, 0, 0.17]},
     ...[-1.5, -0.95, -0.45, 0.45, 0.95, 1.5, 2.2, -2.2, 3.14].map((da) => starOn(0, 0, 0.372, Math.PI + da, 0.52, 0.05, starColor)),
   ];
   if (a.robe) {
@@ -76,14 +80,8 @@ export function wizardParts(a: Armor): HeroParts {
     {geo: torus(0.05, 0.012, Math.PI * 0.8), color: '#7a3b2a', pos: [0, 1.6, -0.258], rot: [0, 0, Math.PI * 1.1]},
   ];
 
-  if (a.crown) {
-    // Tin Foil Crown of Focus replaces the hat.
-    torso.push(
-      {geo: cyl(0.27, 0.25, 0.13, 9), color: '#d4d8de', mat: 'metal', pos: [0, 1.88, 0]},
-      {geo: torus(0.262, 0.03), color: '#fbbf24', mat: 'metal', pos: [0, 1.83, 0], rot: [HALF_PI, 0, 0]},
-      ...ring(7, 0.22, (x, z): Part => ({geo: cone(0.07, 0.17, 4), color: '#e8ebef', mat: 'metal', pos: [x, 2.02, z]})),
-    );
-  } else {
+  // The hat stays on with the Tin Foil Crown: the foil wraps its band (heroGearHead.ts).
+  {
     // Wide brim, a tall crown, then a floppy tip that bends back and off to the left.
     const baseB: Vec3 = [0, 2.33, 0];
     const dirB: Vec3 = [-0.435, 0.872, 0.223];

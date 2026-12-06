@@ -1,8 +1,8 @@
 /**
  * Shared hero rig: one body plan for every hero class, built from simple
  * shapes the same way as the crowd rigs (parts baked into one mesh per bone
- * and material), with class-specific heads and outfits and the four comedy
- * armor overlays.
+ * and material), with class-specific heads and outfits and the four gear
+ * pieces, each drawn its own way per class (heroGear.ts).
  *
  * `<HeroModel />` is a drop-in for `HeroCharacter3D` (same props, same
  * animations, same weapon placement). Classes that haven't been rebuilt from
@@ -30,6 +30,7 @@ import {monkParts} from './heroMonk';
 import {paladinParts} from './heroPaladin';
 import {applyRival, rivalAccent, rivalFor} from './heroRivals';
 import {rogueParts} from './heroRogue';
+import {addGear} from './heroGear';
 import {HeroWeapon, MOUNTS} from './heroWeapons';
 import {wizardParts} from './heroWizard';
 import {type ArmorId, type HeroClassId, type WeaponId} from './types';
@@ -90,7 +91,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
       sandals: ownedArmor.includes('socks_sandals'),
       robe: ownedArmor.includes('arch_bathrobe'),
     };
-    const parts = applyRival(look, PART_BUILDERS[classId]!(armor));
+    const parts = applyRival(look, addGear(classId, armor, PART_BUILDERS[classId]!(armor)));
     const out = {} as Record<HeroBone, BakedMesh[]>;
     for (const bone of Object.keys(PIVOTS) as HeroBone[]) {
       out[bone] = [];

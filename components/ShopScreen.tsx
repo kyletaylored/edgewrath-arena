@@ -2,7 +2,7 @@
 /* eslint-disable */
 /**
  * Between-stage armory shop (LEVEL_COMPLETE): next-stage button and the
- * Power-ups / Silly Armor / Dual Hands / Moves tabs with their purchases.
+ * Power-ups / Gear / Dual Hands / Moves tabs with their purchases.
  * Power-ups (repeatable stat boosts) are in ShopStatsGrid.tsx.
  */
 
@@ -144,7 +144,7 @@ export function ShopScreen({
                         {(
                             [
                                 ['stats', '', 'Power-ups', ChevronsUp],
-                                ['armor', 'Silly ', 'Armor', Shirt],
+                                ['armor', '', 'Gear', Shirt],
                                 ['weapons', 'Dual ', 'Hands', Swords],
                                 ['moves', '', 'Moves', Sparkles],
                             ] as const

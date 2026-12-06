@@ -1,0 +1,243 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 4 for batch 50. It only adds two new files with each class's own Tin Foil Crown and Cozy Bathrobe shapes; nothing uses them yet, so the game doesn't change.
+
+**1. Create a new file `heroGearHead.ts`** with exactly this code:
+
+```ts
+/**
+ * Tin Foil Crown of Focus, drawn its own way for each class (torso bone,
+ * model space). The class files hide whatever headgear the foil replaces.
+ */
+
+import {box, cone, cyl, dome, HALF_PI, type Part, ring, sphere, torus, type Vec3} from './crowdShapes';
+import {type HeroClassId} from './types';
+
+export const FOIL = '#d4d8de';
+export const FOIL_HI = '#eef0f3';
+export const FOIL_LO = '#a9b0ba';
+
+/** Little low-poly lumps spread over the top of a dome, so the foil looks scrunched. */
+function crinkle(c: Vec3, r: number, n: number, size = 0.06): Part[] {
+  return Array.from({length: n}, (_, i) => {
+    const up = 0.25 + (0.7 * i) / n;
+    const a = i * 2.4;
+    const s = Math.sqrt(1 - up * up) * r;
+    return {geo: sphere(size, 5, 4), color: i % 2 ? FOIL_HI : FOIL, mat: 'metal', pos: [c[0] + Math.sin(a) * s, c[1] + up * r, c[2] + Math.cos(a) * s]};
+  });
+}
+
+/** A thin rod from `from` along the XY direction at `tilt` (0 is straight up), with a ball on the end. */
+function antenna(from: Vec3, tilt: number, len: number, tip: string): Part[] {
+  const d: Vec3 = [-Math.sin(tilt), Math.cos(tilt), 0];
+  const at = (k: number): Vec3 => [from[0] + d[0] * k, from[1] + d[1] * k, from[2]];
+  return [
+    {geo: cyl(0.013, 0.013, len, 6), color: FOIL_LO, mat: 'metal', pos: at(len / 2), rot: [0, 0, tilt]},
+    {geo: torus(0.028, 0.009), color: FOIL, mat: 'metal', pos: at(len * 0.35), rot: [HALF_PI, 0, tilt]},
+    {geo: torus(0.028, 0.009), color: FOIL, mat: 'metal', pos: at(len * 0.6), rot: [HALF_PI, 0, tilt]},
+    {geo: sphere(0.045, 10, 8), color: tip, mat: 'glow', pos: at(len + 0.03)},
+  ];
+}
+
+/** Barbarian: the horned helm wrapped in scrunched foil, with a foil ball on top. */
+function barbarianCrown(): Part[] {
+  return [
+    {geo: dome(0.31), color: FOIL, mat: 'metal', pos: [0, 1.84, 0]},
+    ...crinkle([0, 1.84, 0], 0.3, 9),
+    {geo: torus(0.305, 0.04), color: FOIL_LO, mat: 'metal', pos: [0, 1.85, 0], rot: [HALF_PI, 0, 0]},
+    {geo: box(0.06, 0.16, 0.04), color: FOIL, mat: 'metal', pos: [0, 1.79, -0.31]},
+    {geo: torus(0.18, 0.065, Math.PI * 0.6), color: FOIL_HI, mat: 'metal', pos: [0.31, 2.05, 0], rot: [0, 0, -HALF_PI]},
+    {geo: torus(0.18, 0.065, Math.PI * 0.6), color: FOIL_HI, mat: 'metal', pos: [-0.31, 2.05, 0], rot: [0, 0, Math.PI * 0.95]},
+    {geo: sphere(0.1, 6, 5), color: FOIL_HI, mat: 'metal', pos: [0, 2.17, 0]},
+  ];
+}
+
+/** Wizard: a foil band round the hat with two springy antennas. */
+function wizardCrown(): Part[] {
+  return [
+    {geo: cyl(0.285, 0.325, 0.13, 18), color: FOIL, mat: 'metal', pos: [0, 1.985, 0]},
+    ...ring(8, 0.3, (x, z): Part => ({geo: sphere(0.035, 5, 4), color: FOIL_HI, mat: 'metal', pos: [x, 1.99, z]})),
+    ...antenna([-0.2, 2.03, -0.06], 0.35, 0.36, '#7dd3fc'),
+    ...antenna([0.2, 2.03, -0.06], -0.35, 0.36, '#7dd3fc'),
+  ];
+}
+
+/** Paladin: a spiky foil halo standing behind the great helm. */
+function paladinCrown(): Part[] {
+  const c: Vec3 = [0, 1.98, 0.34];
+  return [
+    {geo: torus(0.36, 0.035), color: FOIL, mat: 'metal', pos: c},
+    {geo: torus(0.3, 0.016), color: '#fde68a', mat: 'glow', pos: c},
+    ...ring(12, 0.44, (x, y): Part => ({
+      geo: cone(0.035, 0.12, 4),
+      color: FOIL_HI,
+      mat: 'metal',
+      pos: [x, c[1] + y, c[2]],
+      rot: [0, 0, -Math.atan2(x, y)],
+    })),
+  ];
+}
+
+/** Rogue: the hood itself in crinkly foil, with a ball on its point. */
+function rogueCrown(): Part[] {
+  return [
+    {geo: sphere(0.335, 9, 7), color: FOIL, mat: 'metal', pos: [0, 1.78, 0.09]},
+    {geo: torus(0.25, 0.065), color: FOIL_HI, mat: 'metal', pos: [0, 1.77, -0.19], scale: [0.95, 1.1, 1]},
+    {geo: cone(0.17, 0.32, 7), color: FOIL, mat: 'metal', pos: [0, 2.04, 0.16], rot: [0.55, 0, 0]},
+    {geo: sphere(0.05, 6, 5), color: FOIL_HI, mat: 'metal', pos: [0, 2.18, 0.245]},
+  ];
+}
+
+/** Bard: a foil headband with two floppy jester points, each with a gold bell. */
+function bardCrown(): Part[] {
+  const parts: Part[] = [
+    {geo: torus(0.275, 0.04), color: FOIL, mat: 'metal', pos: [0, 1.9, 0], rot: [HALF_PI, 0, 0]},
+    {geo: sphere(0.05, 6, 4), color: FOIL_HI, mat: 'metal', pos: [0, 1.92, -0.27]},
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(
+      {geo: cone(0.085, 0.34, 7), color: s < 0 ? FOIL : FOIL_HI, mat: 'metal', pos: [s * 0.36, 2.0, 0.02], rot: [0, 0, -s * 1.1]},
+      {geo: sphere(0.055, 10, 8), color: '#fbbf24', mat: 'metal', pos: [s * 0.53, 2.03, 0.02]},
+      {geo: box(0.05, 0.012, 0.012), color: '#6b4a12', pos: [s * 0.53, 2.0, -0.02]},
+    );
+  }
+  return parts;
+}
+
+/** Monk: the topknot wrapped in foil, a thin foil circlet and a little spike on top. */
+function monkCrown(): Part[] {
+  return [
+    {geo: sphere(0.108, 7, 5), color: FOIL, mat: 'metal', pos: [0, 2.08, 0.04]},
+    {geo: torus(0.07, 0.03), color: FOIL_HI, mat: 'metal', pos: [0, 2.0, 0.04], rot: [HALF_PI, 0, 0]},
+    {geo: torus(0.25, 0.022), color: FOIL, mat: 'metal', pos: [0, 1.87, -0.01], rot: [HALF_PI, 0, 0], scale: [1, 0.95, 1]},
+    {geo: sphere(0.035, 6, 4), color: '#7dd3fc', mat: 'glow', pos: [0, 1.88, -0.25]},
+    {geo: cone(0.025, 0.16, 5), color: FOIL_HI, mat: 'metal', pos: [0, 2.25, 0.04]},
+  ];
+}
+
+export const CROWNS: Record<HeroClassId, () => Part[]> = {
+  barbarian: barbarianCrown,
+  wizard: wizardCrown,
+  paladin: paladinCrown,
+  rogue: rogueCrown,
+  bard: bardCrown,
+  monk: monkCrown,
+};
+```
+
+**2. Create a new file `heroGearRobe.ts`** with exactly this code:
+
+```ts
+/**
+ * Cozy Bathrobe of Doom, drawn its own way for each class (per bone, model
+ * space). The class files recolour the pieces the robe covers and hide the
+ * ones it replaces.
+ */
+
+import {box, capsule, cone, cyl, HALF_PI, type Part, ring, sphere, torus} from './crowdShapes';
+import {type HeroParts} from './heroParts';
+import {type HeroClassId} from './types';
+
+export const ROBE = '#f9c6d9';
+export const FLUFF = '#fbd5e3';
+const SASH = '#c084fc';
+
+/** A sash round the waist with a knot at `knotX` on the front. */
+const sash = (r: number, y: number, knotX: number): Part[] => [
+  {geo: torus(r, 0.045), color: SASH, pos: [0, y, 0], rot: [HALF_PI, 0, 0]},
+  {geo: sphere(0.062, 10, 8), color: SASH, pos: [knotX, y, -r]},
+  {geo: capsule(0.025, 0.12), color: SASH, pos: [knotX - 0.02, y - 0.1, -r - 0.01], rot: [0, 0, 0.2]},
+  {geo: capsule(0.025, 0.1), color: SASH, pos: [knotX + 0.03, y - 0.09, -r - 0.01], rot: [0, 0, -0.3]},
+];
+
+/** A fluffy rim round the bottom of a skirt. */
+const hem = (r: number, y: number): Part => ({geo: torus(r, 0.04), color: FLUFF, pos: [0, y, 0], rot: [HALF_PI, 0, 0]});
+
+const ROBES: Record<HeroClassId, () => Partial<HeroParts>> = {
+  // A short leopard-spotted robe worn sleeveless, with a fluffy mantle in place of the fur.
+  barbarian: () => ({
+    root: [
+      {geo: cyl(0.32, 0.36, 0.3, 18), color: ROBE, pos: [0, 0.7, 0]},
+      hem(0.36, 0.55),
+      ...ring(9, 0.35, (x, z): Part => ({geo: sphere(0.045, 8, 6), color: '#ec4899', pos: [x, 0.64, z], scale: [1, 0.8, 1]})),
+      ...ring(9, 0.33, (x, z): Part => ({geo: sphere(0.04, 8, 6), color: '#ec4899', pos: [x, 0.77, z], scale: [1, 0.8, 1]}), 0.35, Math.PI * 2 + 0.35),
+      ...sash(0.31, 0.88, -0.13),
+    ],
+    torso: [
+      ...ring(14, 0.27, (x, z): Part => ({geo: sphere(0.1, 12, 10), color: FLUFF, pos: [x, 1.44 + Math.abs(x) * 0.12, z]})),
+      {geo: sphere(0.16, 14, 10), color: FLUFF, pos: [-0.32, 1.45, 0.02]},
+      {geo: sphere(0.16, 14, 10), color: FLUFF, pos: [0.32, 1.45, 0.02]},
+      {geo: capsule(0.04, 0.5), color: FLUFF, pos: [-0.07, 1.15, -0.27], rot: [0, 0, -0.3], scale: [1, 1, 0.5]},
+      {geo: capsule(0.04, 0.5), color: FLUFF, pos: [0.07, 1.15, -0.27], rot: [0, 0, 0.3], scale: [1, 1, 0.5]},
+    ],
+  }),
+  // The coat turned into a starry pink robe, with a big fluffy collar, a hood down the back and fluffy cuffs.
+  wizard: () => ({
+    torso: [
+      {geo: torus(0.2, 0.07), color: FLUFF, pos: [0, 1.45, -0.01], rot: [HALF_PI + 0.15, 0, 0]},
+      {geo: sphere(0.2, 14, 10), color: ROBE, pos: [0, 1.38, 0.27], scale: [1.1, 0.8, 0.7]},
+      {geo: torus(0.14, 0.04), color: FLUFF, pos: [0, 1.42, 0.33], rot: [0.4, 0, 0]},
+    ],
+    leftForearm: [{geo: torus(0.15, 0.05), color: FLUFF, pos: [-0.4, 0.83, 0], rot: [HALF_PI, 0, 0]}],
+    rightForearm: [{geo: torus(0.15, 0.05), color: FLUFF, pos: [0.4, 0.83, 0], rot: [HALF_PI, 0, 0]}],
+  }),
+  // Worn over the plate: a pink cape with a fluffy collar, a pink tabard and a sash.
+  paladin: () => ({
+    root: [
+      {geo: box(0.31, 0.3, 0.025), color: FLUFF, pos: [0, 0.66, -0.305]},
+      {geo: box(0.22, 0.22, 0.025), color: FLUFF, pos: [0, 0.51, -0.305], rot: [0, 0, Math.PI / 4]},
+      {geo: box(0.25, 0.28, 0.03), color: ROBE, pos: [0, 0.67, -0.32]},
+      {geo: box(0.177, 0.177, 0.03), color: ROBE, pos: [0, 0.53, -0.32], rot: [0, 0, Math.PI / 4]},
+      ...sash(0.335, 0.85, 0.13),
+    ],
+    torso: [
+      {geo: box(0.64, 1.0, 0.04), color: ROBE, pos: [0, 1.0, 0.34], rot: [-0.1, 0, 0]},
+      {geo: capsule(0.05, 0.6), color: FLUFF, pos: [0, 0.5, 0.39], rot: [0, 0, HALF_PI]},
+      {geo: torus(0.27, 0.075), color: FLUFF, pos: [0, 1.43, 0], rot: [HALF_PI, 0, 0]},
+    ],
+  }),
+  // A short pink robe under the (pink) hood, with a fluffy hem and a side knot.
+  rogue: () => ({
+    root: [
+      {geo: cyl(0.285, 0.33, 0.24, 18), color: ROBE, pos: [0, 0.66, 0]},
+      hem(0.33, 0.54),
+      {geo: sphere(0.06, 10, 8), color: SASH, pos: [-0.3, 0.86, -0.06]},
+      {geo: capsule(0.025, 0.12), color: SASH, pos: [-0.32, 0.76, -0.07], rot: [0, 0, -0.2]},
+    ],
+  }),
+  // A flared pink robe with fluffy ruffs under the puffed shoulders and a heart-shaped knot.
+  bard: () => ({
+    root: [
+      {geo: cyl(0.3, 0.4, 0.3, 18), color: ROBE, pos: [0, 0.66, 0]},
+      hem(0.4, 0.51),
+    ],
+    torso: [
+      {geo: torus(0.3, 0.05), color: SASH, pos: [0, 0.9, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.92, 1]},
+      {geo: sphere(0.05, 10, 8), color: '#ef4444', pos: [-0.035, 0.91, -0.31], scale: [1, 1, 0.6]},
+      {geo: sphere(0.05, 10, 8), color: '#ef4444', pos: [0.035, 0.91, -0.31], scale: [1, 1, 0.6]},
+      {geo: cone(0.07, 0.08, 10), color: '#ef4444', pos: [0, 0.86, -0.31], rot: [0, 0, Math.PI], scale: [1, 1, 0.6]},
+      {geo: torus(0.2, 0.06), color: FLUFF, pos: [0, 1.49, 0], rot: [HALF_PI, 0, 0]},
+    ],
+    leftArm: [{geo: torus(0.12, 0.05), color: FLUFF, pos: [-0.39, 1.17, 0], rot: [HALF_PI, 0, 0]}],
+    rightArm: [{geo: torus(0.12, 0.05), color: FLUFF, pos: [0.39, 1.17, 0], rot: [HALF_PI, 0, 0]}],
+  }),
+  // A long one-shoulder robe: a sash from the left shoulder to the right hip and a fluffy drape on the left shoulder.
+  monk: () => ({
+    root: [
+      {geo: cyl(0.33, 0.42, 0.5, 18), color: ROBE, pos: [0, 0.6, 0]},
+      hem(0.42, 0.35),
+    ],
+    torso: [
+      {geo: capsule(0.05, 0.62), color: SASH, pos: [0, 1.12, -0.27], rot: [0, 0, 0.75], scale: [1, 1, 0.5]},
+      {geo: capsule(0.05, 0.56), color: SASH, pos: [0, 1.1, 0.26], rot: [0, 0, 0.75], scale: [1, 1, 0.5]},
+      {geo: sphere(0.17, 14, 10), color: FLUFF, pos: [-0.3, 1.44, 0.01], scale: [1, 0.8, 1]},
+    ],
+  }),
+};
+
+export function robeGear(classId: HeroClassId): Partial<HeroParts> {
+  return ROBES[classId]();
+}
+```
+
+That's the full change.
