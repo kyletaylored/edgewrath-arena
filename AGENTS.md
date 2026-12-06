@@ -66,6 +66,7 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `?ally=1` / `?ally=golden` for Sir Bumbles
   - `?solo=<enemy kind>` for crowd rigs, `?crowd=150` for a stress test
 - **Weapons sheet:** `dev/weapons.html` (`?hand=left` for the mirrored set).
+- **Code-model preview:** `dev/packed.html?files=modelPropCrate,modelPropBarrel&h=1.1,1.2` shows converted `model*.ts` files in the game's shading from the game camera (`&cam=close|front`, `&yaw=`, `&status=1`). Check every export there: "checksums ✓" doesn't mean the colours survived simplification.
 - **Headless test scripts** in `dev/bench/`. They drive headless Chrome over the DevTools protocol with real mouse, keyboard and touch input, because synthetic `.click()` is ignored by the menus. Always launch Chrome with `--mute-audio`: the user hears the game while working on other things.
   - `screenshot.mjs <outDir> <url> [shot.png]`: loads a page, reports console errors, optionally saves a screenshot.
   - `playtest.mjs <outDir> <url> <seconds> [kite]`: plays a round and logs HUD state every second. Env: `CLASS=Wizard`, `MOBILE=1`, `SEG=2.5` (seconds per kiting direction; 2.5 makes wide loops), `EXTRA='<js expression>'` (logged every second), `CDP_PORT`.
