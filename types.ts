@@ -162,6 +162,14 @@ export interface StageDef {
       rightWeapon: WeaponId;
       hp: number;
     };
+    /** A second champion who fights alongside the rival as a pair (championMoves.ts). */
+    partner?: {
+      name: string;
+      classId: HeroClassId;
+      leftWeapon: WeaponId;
+      rightWeapon: WeaponId;
+      hp: number;
+    };
     boss?: {
       name: string;
       hp: number;

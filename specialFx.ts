@@ -4,9 +4,10 @@
  * specialFxView.tsx). A fixed pool of short-lived pieces, each one of a few shapes, so a burst
  * allocates nothing and costs a handful of draw calls only while it plays (pool in fxPool.ts).
  *
- * Champions are watched from here, so the fight code needs no extra calls: when one starts a
- * telegraphed move, its warning fills in until the move lands, then the strike effect plays.
- * An enrage (the champion's speed jumping up) gets a burst of its own.
+ * The champions' moves (championMoves.ts) draw their warnings and strikes with markZone, markLane,
+ * markShots, moveBurst and openFx at the end of this file. Champions are also watched from here:
+ * an enrage (the champion's speed jumping up) gets a burst of its own, and a move that counts down
+ * `telegraphTimer` the old way still gets its warning and strike.
  */
 
 import {ageFx, clearFx, emit, fxDetail, type FxOwner, shadowOf, under} from './fxPool';
@@ -164,7 +165,7 @@ const LOOKS: Array<[string, Look]> = [
 const DRAGON_LOOK: Look = ['fire', '#f97316', '#facc15'];
 const DEFAULT_LOOK: Look = ['quake', '#ef4444', '#f97316'];
 
-function lookFor(e: Champ): Look {
+function lookFor(e: {kind: string; name: string}): Look {
   if (e.kind === 'dragon') return DRAGON_LOOK;
   const n = e.name.toLowerCase();
   for (const [id, look] of LOOKS) if (n.includes(id)) return look;
@@ -286,4 +287,73 @@ export function stepSpecialFx(dt: number, enemies: readonly Champ[]) {
 export function clearSpecialFx() {
   clearFx();
   for (const w of watched) w.e = null;
+}
+// --- Champion moves (championMoves.ts) ---
+
+/** Who a move belongs to: its look comes from the champion's name and kind. */
+interface Mover {
+  kind: string;
+  name: string;
+}
+
+/** A marked circle that fills in until the move lands on it. */
+export function markZone(o: FxOwner, m: Mover, x: number, z: number, r: number) {
+  fxDetail();
+  const [, c1] = lookFor(m);
+  const fill = emit('disk', x, z, 1, r * 0.15, r, c1, 0.6);
+  fill.owner = o;
+  shadowOf(fill, c1, 0.6);
+  emit('ring', x, z, 1, r, r, c1, 1.6).owner = o;
+}
+
+/** A lane from (x, z) along (dx, dz), `w` wide: a charge or a swoop will run down it. */
+export function markLane(o: FxOwner, m: Mover, x: number, z: number, dx: number, dz: number, len: number, w: number) {
+  fxDetail();
+  const [, c1, c2] = lookFor(m);
+  const rot = Math.atan2(dx, dz);
+  const lane = emit('streak', x, z, 1, w * 0.6, w, c1, 1.4);
+  lane.rotY = rot;
+  lane.h0 = lane.h1 = len * 1.25;
+  lane.owner = o;
+  shadowOf(lane, c1, 0.9);
+  const core = emit('streak', x, z, 1, w * 0.15, w * 0.45, c2, 1.5, true);
+  core.rotY = rot;
+  core.h0 = core.h1 = len * 1.25;
+  core.owner = o;
+  emit('ring', x + dx * len, z + dz * len, 1, w * 0.5, w * 0.5, c1, 1.4).owner = o;
+}
+
+/** One thin line per shot about to fly from (x, z), so the gaps between them show. */
+export function markShots(o: FxOwner, m: Mover, x: number, z: number, angles: readonly number[], len: number, w = 0.55) {
+  fxDetail();
+  const [, c1, c2] = lookFor(m);
+  for (const a of angles) {
+    const s = emit('streak', x, z, 1, w * 0.55, w, c1, 1.1);
+    s.rotY = a;
+    s.h0 = len * 0.5;
+    s.h1 = len;
+    s.owner = o;
+  }
+  const charge = emit('swirl', x, z, 1, 1.5, 0.6, c2, 1);
+  charge.h0 = 2.4;
+  charge.h1 = 1.8;
+  charge.spin = 10;
+  charge.owner = o;
+}
+
+/** The strike itself, in the champion's style. A blink streaks from (x, z) to (x2, z2). */
+export function moveBurst(m: Mover, x: number, z: number, r: number, x2 = x, z2 = z) {
+  const [style, c1, c2] = lookFor(m);
+  if (x2 !== x || z2 !== z) burst('shadow', x, z, r, c1, c2, 0, 0, x2, z2);
+  else burst(style, x, z, r, c1, c2);
+}
+
+/** Dazed after a missed charge or leap: stars turning at its feet while it's open. */
+export function openFx(m: Mover, x: number, z: number, sec: number) {
+  fxDetail();
+  const [, c1, c2] = lookFor(m);
+  const big = m.kind === 'dragon' ? 2 : 1;
+  emit('star', x, z, sec, 1.1 * big, 1.3 * big, '#fde047', 1.4).spin = 5;
+  emit('ring', x, z, sec, 1.5 * big, 1.6 * big, c2, 1, true);
+  shadowOf(emit('wave', x, z, 0.5, 0.5, 2.6 * big, c1, 1), c1, 0.4);
 }
