@@ -8,6 +8,7 @@ import {Spectators} from '../spectators';
 import {createSeededRandom} from '../utils';
 
 
+
 /** Procedural canvas texture helper for weathered sandstone cobblestone arena. */
 function createArenaFloorTexture(arenaR: number): THREE.CanvasTexture {
   const size = 512;

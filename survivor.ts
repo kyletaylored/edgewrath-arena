@@ -317,10 +317,12 @@ export function survivorDamageScale(e: {id: string}) {
   return e.id.startsWith('sv-') ? hordeDamageMult(state.stage?.level ?? 1) : 1;
 }
 
+
 export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
   state.kills++;
   dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? (isNewKind(e.kind) ? NEW_KIND_STATS[e.kind].xp : 0));
 }
+
 
 /** Drops `xp` worth of crystals at (x, z); bigger amounts scatter as a few crystals. */
 export function dropSurvivorXp(x: number, z: number, xp: number) {
@@ -588,6 +590,8 @@ function clampToArena(x: number, z: number, arenaR: number) {
   const d = Math.hypot(x, z);
   return d > max ? {x: (x / d) * max, z: (z / d) * max} : {x, z};
 }
+
+
 
 
 

@@ -146,6 +146,7 @@ export function PackedModel({
     return {k, x: -(box.min.x + box.max.x) / 2, y: -box.min.y, z: -(box.min.z + box.max.z) / 2};
   }, [state.geo, height]);
 
+  
   return (
     <>
     {state.failed && fallback && <group position={position}>{fallback}</group>}

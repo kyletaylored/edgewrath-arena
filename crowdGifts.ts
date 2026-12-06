@@ -207,7 +207,7 @@ function collect(g: CrowdGift, sim: ArenaLifeSim, addGold: (n: number) => void, 
 
 function splatTomato(g: CrowdGift, sim: ArenaLifeSim, burst: Burst) {
   g.active = false;
-  const s = splats.find((it) => !it.active) ?? splats.reduce((a, b) => (a.age > b.age ? a : b));
+  const s = splats.find((it) => !it.active) ?? splats.reduce((a, b) => (a.age > b.age ? a : b), splats[0]);
   s.active = true;
   s.x = g.x;
   s.z = g.z;

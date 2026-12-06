@@ -313,6 +313,7 @@ function computeHeroStats(loadout: HeroLoadout) {
     if (armorId === 'arch_bathrobe') hpRegen += 1.6;
   }
 
+
   const hasBeesEverywhere = loadout.ownedUpgrades.includes('bees_everywhere');
   const hasHyperWrath = loadout.ownedUpgrades.includes('hyper_wrath');
   const hasSquireUpgrade = loadout.ownedUpgrades.includes('squire_upgrade');
@@ -864,9 +865,11 @@ function Scene({
 
       
       
+      
       if (wave.boss) {
         addEnemy('dragon', wave.boss.name, championHp(wave.boss.hp, DRAGON_HP_MULT), bossAngle, 15);
       }
+
 
 
 
@@ -958,6 +961,7 @@ function Scene({
     allyRef.current.hp = allyRef.current.maxHp;
     allyRef.current.respawnTimer = 0;
 
+    
     
     resetSurvivor(stageDef);
     resetArenaLife();
@@ -2080,6 +2084,8 @@ function Scene({
             : e.radius + 0.95;
 
         
+        
+        
         if (kindDone) {
           // Already moved.
         } else if (dist > desiredDist) {
@@ -2100,6 +2106,7 @@ function Scene({
           e.z += sepZ * dt;
         }
 
+        
         // Trigger Attacks
         if (!kindDone && e.attackCd <= 0) {
           if (e.kind === 'dragon') {
@@ -2948,6 +2955,7 @@ export function Game({
                 />
               </Physics>
 
+              
               
               <PostEffects />
               <HitNumbersView

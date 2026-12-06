@@ -37,6 +37,7 @@ export function isCrowdKind(kind: string): kind is CrowdKind {
   return kind === 'skeleton' || kind === 'goblin' || kind === 'brute' || isNewKind(kind);
 }
 
+
 /** The subset of Game.tsx's EnemyRuntime the crowd needs. */
 export interface CrowdEnemy {
   kind: string;
@@ -98,6 +99,7 @@ const ATTACKS: Record<CrowdKind, AttackMotion> = {
   // A shove forward with the barrel.
   shield: {windupArm: 0.5, strikeArm: -0.2, offArm: 0.5, lunge: 0.3, lean: -0.22, windupSec: 0.35, impact: 0.06},
 };
+
 
 // ============================================================================
 // Spatial grid
@@ -482,6 +484,7 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
     </>
   );
 }
+
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));

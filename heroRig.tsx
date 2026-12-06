@@ -66,6 +66,7 @@ interface HeroModelProps {
   rival?: string;
 }
 
+
 export function HeroModel(props: HeroModelProps) {
   if (!PART_BUILDERS[props.classId]) return <HeroCharacter3D {...props} />;
   return <RiggedHero {...props} />;

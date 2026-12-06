@@ -792,6 +792,7 @@ export const UPGRADE_LIST: readonly UpgradeDef[] = [
   UPGRADES.squire_upgrade,
 ];
 
+
 // ============================================================================
 // 10 Escalating Arena Stages (Horde Team-Ups, Rival Showdowns, Giant Dragon Boss)
 // ============================================================================
