@@ -1,7 +1,7 @@
 // tslint:disable
 /* eslint-disable */
 /**
- * The Crowd Hype meter: a small chip under the foe counter in the top HUD.
+ * The Crowd Hype meter: a counter tag under the foe counter in the top HUD.
  * The ticks mark where the crowd throws a gift; at the end the crowd goes
  * wild. It reads crowdHype.ts in its own animation loop, so the HUD doesn't
  * re-render for it.
@@ -30,7 +30,7 @@ export function HypeMeter() {
                     : v >= HYPE_TIERS[1] / HYPE_MAX
                         ? 'linear-gradient(90deg,#fb923c,#f472b6)'
                         : 'linear-gradient(90deg,#fbbf24,#fb923c)';
-                chipRef.current.style.boxShadow = wild ? '0 0 10px rgba(251,146,60,.9)' : 'none';
+                chipRef.current.style.filter = wild ? 'drop-shadow(0 0 .45em rgba(251,146,60,.95))' : 'none';
                 chipRef.current.dataset.hype = String(Math.round(crowdHype.value));
             }
             raf = requestAnimationFrame(tick);
@@ -42,15 +42,17 @@ export function HypeMeter() {
     return (
         <div
             ref={chipRef}
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-xs sm:text-sm font-bold text-amber-50 whitespace-nowrap"
-            style={{ borderRight: '2px solid #fb923c' }}
+            className="ew-tag ew-tag--r"
+            style={{ ['--a' as string]: '#fb923c' } as React.CSSProperties}
             aria-label="Crowd hype"
             data-testid="hud-hype">
-            <Megaphone size={12} className="text-orange-300" />
-            <span className="relative inline-block w-12 sm:w-16 h-1.5 rounded-full bg-stone-800 overflow-hidden">
-                <span ref={fillRef} className="block h-full" style={{ width: '0%' }} />
+            <span className="ew-tag-gem">
+                <Megaphone size="1em" />
+            </span>
+            <span className="ew-meter sm:!w-[5em]">
+                <span ref={fillRef} style={{ width: '0%' }} />
                 {HYPE_TIERS.map((tier) => (
-                    <span key={tier} className="absolute inset-y-0 w-px bg-black/70" style={{ left: `${tier}%` }} />
+                    <span key={tier} className="absolute inset-y-0 !w-px bg-black/70" style={{ left: `${tier}%` }} />
                 ))}
             </span>
         </div>

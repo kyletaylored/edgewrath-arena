@@ -1,5 +1,5 @@
 // Plays one stage start to finish with a simple bot and reports how it went, for balance checks.
-// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, CDP_PORT)
+// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, CDP_PORT, SHOT_BOSS=1 to screenshot the champion's arrival)
 // The bot kites in wide loops (SEG seconds per direction), fires the special whenever it's ready, and takes the
 // first upgrade card. It starts each stage fresh: level 1, starting weapons, no gold or gear from earlier stages,
 // so it's weaker than a player who has been shopping, and much less clever about dodging.
@@ -76,7 +76,7 @@ for (let s = 0; s < CAP; s++) {
   if (h.hp) { const [a, b] = h.hp.split('/').map(Number); st.hpMin = Math.min(st.hpMin, a); st.hpMax = b; st.hpEnd = a; }
   if (h.lv) st.level = Math.max(st.level, Number(h.lv));
   if (h.foes) st.foesMax = Math.max(st.foesMax, Number(h.foes));
-  if (h.boss) { if (st.bossIn === null) { st.bossIn = s; st.bossName = h.boss.name; st.bossMaxHp = h.boss.max; } st.bossHpAtEnd = h.boss.hp; }
+  if (h.boss) { if (st.bossIn === null) { st.bossIn = s; if (process.env.SHOT_BOSS) { await sleep(1500); const r = await send('Page.captureScreenshot', {format: 'jpeg', quality: 85}); writeFileSync(join(OUT, `boss-${stage}.jpg`), Buffer.from(r.result.data, 'base64')); } st.bossName = h.boss.name; st.bossMaxHp = h.boss.max; } st.bossHpAtEnd = h.boss.hp; }
   else if (st.bossIn !== null && st.bossOut === null) st.bossOut = s;
   log.push({s, hp: h.hp, foes: h.foes, surv: h.surv, boss: h.boss?.hp ?? null});
   if (h.card) { st.cards++; await tap('1', 'Digit1', 49); }

@@ -9,7 +9,6 @@ import React, {useEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {chooseUpgrade, MAX_GEMS, survivorGems, useSurvivorUi} from './survivor';
 import {Hourglass} from 'lucide-react';
-import {Medallion} from './components/FantasyUi';
 import {FallbackIcon, UPGRADE_ICONS} from './components/fantasyIcons';
 import type {UpgradeOffer} from './survivorUpgrades';
 
@@ -116,18 +115,55 @@ const SURVIVOR_CSS = `
   background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0,0,0,.45) calc(10% - 1px) 10%); }
 .ew-plaque { display: flex; align-items: center; gap: .3rem; flex: none; padding: .15rem .55rem; border-radius: 8px; font-size: .75rem; font-weight: 600;
   background: linear-gradient(180deg,#2d221b,#140e0a); box-shadow: 0 0 0 1px #0b0705, 0 0 0 2px var(--p, #b98a2e), 0 2px 6px rgba(0,0,0,.5); }
-.ew-upg { --r: #cbd5e1; --g: transparent; position: relative; overflow: hidden; flex: 1; border-radius: 14px; cursor: pointer; text-align: left;
-  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--r) 22%, transparent), transparent 65%), linear-gradient(180deg,#2b211a,#150f0b);
-  box-shadow: 0 0 0 1px #0b0705, 0 0 0 3px var(--r), 0 0 0 4px #0b0705, inset 0 0 0 1px rgba(255,255,255,.12), inset 0 0 24px rgba(0,0,0,.6), 0 0 22px 2px var(--g), 0 12px 26px rgba(0,0,0,.55);
+.ew-upgs { font-size: clamp(14px, calc(.45vw + .55vh + 6px), 22px); }
+.ew-upg { --r: #cbd5e1; --g: transparent; position: relative; flex: 1; display: flex; padding: .32em; border-radius: .9em; cursor: pointer; text-align: left;
+  border: .2em solid transparent;
+  background: linear-gradient(180deg,#4a3020,#24150c) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--r) 40%, #fff1b8), color-mix(in srgb, var(--r) 45%, #a8761f) 50%, #3a2608) border-box;
+  box-shadow: 0 0 0 1px #0b0705, 0 0 1.3em .15em var(--g), 0 .8em 1.6em rgba(0,0,0,.6);
   transition: transform .12s ease, filter .15s ease; -webkit-tap-highlight-color: transparent; }
-.ew-upg:hover { transform: translateY(-3px); filter: brightness(1.12); }
+.ew-upg:hover { transform: translateY(-.25em); filter: brightness(1.08); }
 .ew-upg:active { transform: translateY(1px) scale(.985); filter: brightness(.95); }
-.ew-upg:focus-visible { outline: 2px solid #fde68a; outline-offset: 5px; }
-.ew-upg--rare { --g: rgba(96,165,250,.38); }
-.ew-upg--epic { --g: rgba(192,132,252,.55); animation: ew-rise .32s cubic-bezier(.2,.9,.3,1.2) both, ew-epic 1.8s ease-in-out .4s infinite; }
-@keyframes ew-epic { 50% { box-shadow: 0 0 0 1px #0b0705, 0 0 0 3px #e9d5ff, 0 0 0 4px #0b0705, inset 0 0 0 1px rgba(255,255,255,.2), inset 0 0 24px rgba(0,0,0,.6), 0 0 34px 6px rgba(192,132,252,.7), 0 12px 26px rgba(0,0,0,.55); } }
-.ew-upg-sheen { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent); animation: ew-sheen 2.6s ease-in-out infinite; }
+.ew-upg:focus-visible { outline: 2px solid #fde68a; outline-offset: .35em; }
+.ew-upg--rare { --g: rgba(96,165,250,.5); }
+.ew-upg--epic { --g: rgba(192,132,252,.65); animation: ew-rise .32s cubic-bezier(.2,.9,.3,1.2) both, ew-epic 1.8s ease-in-out .4s infinite; }
+@keyframes ew-epic { 50% { box-shadow: 0 0 0 1px #0b0705, 0 0 2.2em .45em rgba(192,132,252,.85), 0 .8em 1.6em rgba(0,0,0,.6); } }
+.ew-upg-face { position: relative; flex: 1; display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'band band' 'icon name' 'icon text';
+  align-items: center; column-gap: .8em; row-gap: .15em; padding: .55em .8em .7em; border-radius: .6em; overflow: hidden; }
+.ew-upg-face::before { content: ''; position: absolute; inset: .3em; border-radius: .4em; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(110,66,20,.55), inset 0 0 0 .22em rgba(244,230,195,.35), inset 0 0 0 calc(.22em + 1px) color-mix(in srgb, var(--r) 55%, rgba(110,66,20,.6)); }
+.ew-upg-band { grid-area: band; justify-self: start; position: relative; display: inline-flex; align-items: center; gap: .45em; padding: .22em .7em; margin-bottom: .2em; border-radius: .3em;
+  font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: .68em; letter-spacing: .2em; text-transform: uppercase; color: var(--r);
+  background: linear-gradient(180deg,#3a2618,#1a1009); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r) 55%, transparent), 0 1px 2px rgba(0,0,0,.45); }
+.ew-gem { width: .62em; height: .62em; flex: none; transform: rotate(45deg);
+  background: linear-gradient(135deg,#fff 0%, var(--r) 45%, color-mix(in srgb, var(--r) 55%, #000) 100%); box-shadow: 0 0 0 1px #2a1605, 0 0 .45em var(--r); }
+.ew-upg-icon { grid-area: icon; position: relative; display: grid; place-items: center; width: 3em; height: 3em; border-radius: 9999px; color: var(--r);
+  background: radial-gradient(circle at 50% 35%,#3c2c20,#140c07 75%);
+  box-shadow: 0 0 0 .12em #2a1605, 0 0 0 .26em var(--r), 0 0 0 .34em #2a1605, inset 0 .12em .3em rgba(0,0,0,.85), 0 .15em .4em rgba(60,30,5,.5); }
+.ew-upg-name { grid-area: name; position: relative; align-self: end; font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: 1.12em; line-height: 1.1; color: #3a1a06; text-shadow: 0 1px 0 rgba(255,244,214,.7); }
+.ew-upg-text { grid-area: text; position: relative; align-self: start; font-size: .9em; font-weight: 600; line-height: 1.3; color: #5a3517; }
+.ew-upg-crest { display: none; }
+.ew-upg-key { position: absolute; top: .55em; right: .75em; font-size: .62em; font-weight: 600; color: rgba(90,53,23,.75); }
+@media (min-width: 640px) {
+  .ew-upg { min-height: 16em; }
+  .ew-upg-face { grid-template-columns: 1fr; grid-template-areas: 'band' 'icon' 'name' 'text'; justify-items: center; text-align: center; align-content: center; row-gap: .55em; padding: 1.6em 1.1em 1.4em; }
+  .ew-upg-band { justify-self: center; margin-bottom: .4em; }
+  .ew-upg-icon { width: 4.2em; height: 4.2em; margin-bottom: .3em; }
+  .ew-upg-name { align-self: auto; font-size: 1.3em; }
+  .ew-upg-text { align-self: auto; font-size: .95em; }
+  .ew-upg-crest { display: block; position: absolute; top: -.62em; left: 50%; z-index: 1; width: 1.15em; height: 1.15em; transform: translateX(-50%) rotate(45deg);
+    background: linear-gradient(135deg,#fff 0%, var(--r) 45%, color-mix(in srgb, var(--r) 55%, #000) 100%);
+    box-shadow: 0 0 0 .14em #2a1605, 0 0 0 .3em #e0b24a, 0 0 0 .38em #2a1605, 0 0 .8em var(--r); }
+}
+@media (max-height: 450px) {
+  .ew-upg { min-height: 0; }
+  .ew-upg-face { grid-template-columns: auto 1fr; grid-template-areas: 'icon band' 'icon name' 'icon text'; justify-items: start; text-align: left; row-gap: .1em; padding: .5em .8em; }
+  .ew-upg-band { justify-self: start; margin-bottom: 0; }
+  .ew-upg-icon { width: 2.6em; height: 2.6em; margin: 0; }
+  .ew-upg-crest { display: none; }
+}
+.ew-upg-sheen { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none; z-index: 2;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); animation: ew-sheen 2.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ew-upg--epic, .ew-upg-sheen { animation: none; } }
 `;
 
@@ -186,56 +222,44 @@ export function SurvivorHudBar({level, xpRatio, timeLeft}: {level: number; xpRat
   );
 }
 
-/** Level-up screen: three cards framed and lit by rarity. */
+/** Level-up screen: three parchment cards in metal frames tinted, gemmed and lit by rarity. */
 export function UpgradeCards({level, offer, onChoose}: {level: number; offer: UpgradeOffer[]; onChoose: (index: number) => void}) {
   return (
     <div
-      className="absolute inset-0 flex flex-col items-center justify-center gap-3 sm:gap-4 p-4 pointer-events-auto overflow-y-auto"
+      className="ew-upgs absolute inset-0 flex flex-col items-center justify-center gap-[1em] p-4 pointer-events-auto overflow-y-auto"
       style={{background: 'radial-gradient(90% 70% at 50% 50%, rgba(12,8,6,.55), rgba(12,8,6,.88))'}}>
-      <div className="flex flex-col items-center gap-1 ew-rise">
-        <div className="ew-title text-3xl sm:text-4xl [@media(max-height:450px)]:!text-2xl">Level {level}!</div>
-        <div className="ew-divider w-56 text-[11px] uppercase tracking-[.2em] text-amber-200/90 font-semibold">
+      <div className="flex flex-col items-center gap-[.3em] ew-rise">
+        <div className="ew-title text-[2.3em] sm:text-[2.9em] [@media(max-height:450px)]:!text-[1.7em]">Level {level}!</div>
+        <div className="ew-divider w-[17em] text-[.72em] uppercase tracking-[.2em] text-amber-200/90 font-semibold">
           <span>Choose an upgrade</span>
         </div>
       </div>
-      <div className="flex flex-col sm:flex-row gap-3.5 sm:gap-5 w-full max-w-3xl">
+      <div className="flex flex-col sm:flex-row gap-[.9em] sm:gap-[1.3em] w-full max-w-[min(100%,52em)] [@media(max-height:450px)]:!flex-row [@media(max-height:450px)]:!gap-[.6em]">
         {offer.map((o, i) => {
           const Icon = UPGRADE_ICONS[o.id] ?? FallbackIcon;
-          const gems = RARITY_GEMS[o.rarity] ?? 1;
+          const gems = Array.from({length: RARITY_GEMS[o.rarity] ?? 1}, (_, g) => <span key={g} className="ew-gem" />);
           return (
             <button
               key={`${o.id}-${i}`}
               type="button"
               onClick={() => onChoose(i)}
-              className={`ew-upg ew-rise ew-upg--${o.rarity} min-h-[92px] sm:min-h-[210px] [@media(max-height:450px)]:!min-h-0 px-3.5 py-3 sm:px-4 sm:py-5 [@media(max-height:450px)]:!py-2.5 flex sm:flex-col items-center sm:justify-center gap-3 sm:gap-2 sm:text-center`}
+              className={`ew-upg ew-rise ew-upg--${o.rarity}`}
               style={{['--r' as string]: o.color, animationDelay: `${i * 70}ms`} as React.CSSProperties}>
-              {o.rarity === 'epic' && <span className="ew-upg-sheen" />}
-              <Medallion size={54} color={o.color} className="sm:order-2 sm:my-1 [@media(max-height:450px)]:!hidden">
-                <Icon size={26} />
-              </Medallion>
-              <span className="relative min-w-0 flex flex-col sm:items-center gap-0.5 sm:order-3">
-                <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest sm:hidden" style={{color: o.color}}>
-                  {o.rarityLabel}
-                  {Array.from({length: gems}, (_, g) => (
-                    <span key={g} className="w-1.5 h-1.5 rotate-45" style={{background: o.color, boxShadow: `0 0 5px ${o.color}`}} />
-                  ))}
+              <span className="ew-upg-crest" />
+              <span className="ew-upg-face ew-parchment">
+                {o.rarity === 'epic' && <span className="ew-upg-sheen" />}
+                <span className="ew-upg-band">
+                  {gems}
+                  <span>{o.rarityLabel}</span>
+                  <span className="contents max-sm:hidden">{gems}</span>
                 </span>
-                <span className="text-amber-50 text-base sm:text-lg font-bold leading-tight" style={{fontFamily: "'Cinzel', 'Georgia', serif"}}>
-                  {o.name}
+                <span className="ew-upg-icon">
+                  <Icon size="1.55em" />
                 </span>
-                <span className="text-stone-300 text-sm leading-snug">{o.text}</span>
+                <span className="ew-upg-name">{o.name}</span>
+                <span className="ew-upg-text">{o.text}</span>
               </span>
-              {/* Rarity ribbon: one to three gems by tier (desktop) */}
-              <span className="relative hidden sm:flex sm:order-1 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest" style={{color: o.color}}>
-                {Array.from({length: gems}, (_, g) => (
-                  <span key={g} className="w-2 h-2 rotate-45" style={{background: o.color, boxShadow: `0 0 6px ${o.color}`}} />
-                ))}
-                <span className="mx-0.5">{o.rarityLabel}</span>
-                {Array.from({length: gems}, (_, g) => (
-                  <span key={g} className="w-2 h-2 rotate-45" style={{background: o.color, boxShadow: `0 0 6px ${o.color}`}} />
-                ))}
-              </span>
-              <span className="absolute top-2 right-2.5 text-[10px] text-stone-400 font-semibold hidden sm:inline">[{i + 1}]</span>
+              <span className="ew-upg-key hidden sm:inline">[{i + 1}]</span>
             </button>
           );
         })}

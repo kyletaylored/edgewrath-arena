@@ -117,8 +117,7 @@ export function VictoryScreen({
                     </h2>
                     <OrnateDivider />
                     <p className="text-sm text-emerald-100 text-center">
-                        {username.trim() || 'ArenaHero'} conquered all {TOTAL_LEVELS}{' '}
-                        stages! {gameState.score} pts
+                        {username.trim() || 'ArenaHero'} won all {TOTAL_LEVELS} stages · {gameState.score} pts
                         {playerRank ? ` · Rank #${playerRank}` : ''}
                     </p>
                     <FantasyButton
@@ -148,7 +147,7 @@ export function VictoryScreen({
                                 setGameState((prev) => ({ ...prev, status: 'START' }));
                             }}>
                             <Users size={15} className="text-amber-300" />
-                            Pick New Class
+                            Change Hero
                         </FantasyButton>
                     </div>
                 </div>

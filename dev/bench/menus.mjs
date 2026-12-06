@@ -1,5 +1,5 @@
 // Screenshots every menu screen: loading, title, How to Play, Standings, HUD, upgrade cards, pause, shop tabs, game over, victory.
-// Usage: node dev/bench/menus.mjs <outDir> <url> [prefix]   (env: MOBILE=1 for 375px, VIEWPORT=800x360 for other phone sizes, CDP_PORT, NO_PREVIEW=1 to skip ui-preview.html)
+// Usage: node dev/bench/menus.mjs <outDir> <url> [prefix]   (env: MOBILE=1 for 375px, VIEWPORT=800x360 for other phone sizes, DESK=1920x1080 for other desktop sizes, SHOP_LEVEL=3 for the shop after that stage, CDP_PORT, NO_PREVIEW=1 to skip ui-preview.html)
 // Game over, victory and the shop are reached by dispatching App's gameState through the React fiber tree (dev build only).
 import {spawn} from 'node:child_process';
 import {mkdtempSync, writeFileSync} from 'node:fs';
@@ -30,7 +30,7 @@ const setAppState = (keys, patch) => ev(`(() => {
 await send('Page.enable'); await send('Runtime.enable');
 if (process.env.VIEWPORT) { const [w, h] = process.env.VIEWPORT.split('x').map(Number); await send('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 2, mobile: true}); }
 else if (process.env.MOBILE) await send('Emulation.setDeviceMetricsOverride', {width: 375, height: 812, deviceScaleFactor: 2, mobile: true});
-else await send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 800, deviceScaleFactor: 1, mobile: false});
+else { const [w, h] = (process.env.DESK ?? '1280x800').split('x').map(Number); await send('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 1, mobile: false}); }
 await send('Page.navigate', {url: URL});
 const t0 = Date.now();
 const hasSplash = `!!document.querySelector('[data-testid=loading-screen]')`;
@@ -60,7 +60,7 @@ else console.error('no upgrade card appeared');
 await shot('06-hud-later');
 await click('/Menu/i'); await shot('07-pause'); await click('/Resume/i');
 await setAppState(['classId', 'gold'], {gold: 260});
-await setAppState(['status', 'level', 'score'], {status: 'LEVEL_COMPLETE', score: 1840});
+await setAppState(['status', 'level', 'score'], {status: 'LEVEL_COMPLETE', score: 1840, ...(process.env.SHOP_LEVEL ? {level: Number(process.env.SHOP_LEVEL)} : {})});
 await sleep(800); await click('/Dismiss Leaderboard/i'); await shot('08-shop-armor');
 await click('/Dual Hands/i'); await shot('09-shop-weapons');
 await click('/^\\s*Moves\\s*$/i'); await shot('10-shop-moves');
