@@ -119,8 +119,9 @@ const AIM_TURN_RATE = 16;
 const MOVE_TURN_RATE = 9;
 /** Fastest the hero can turn, in radians per second. */
 const TURN_MAX_SPEED = 14;
-/** Champions get this much more health than their listed HP, plus CHAMPION_HP_PER_LEVEL for every hero level gained this stage, so a levelled-up hero still has a fight on their hands. */
-const CHAMPION_HP_MULT = 2.2;
+/** Champions get this much more health than their listed HP, plus CHAMPION_HP_PER_LEVEL for every hero level gained this stage, so a levelled-up hero still has a fight on their hands. The dragon's listed HP is already large, so it gets less. */
+const CHAMPION_HP_MULT = 1.7;
+const DRAGON_HP_MULT = 1.25;
 const CHAMPION_HP_PER_LEVEL = 0.1;
 /** Share of damage Sir Bumbles takes (on top of the horde's own damage scaling), so he can hold his own in a crowd. */
 const ALLY_DAMAGE_TAKEN = 0.25;
@@ -304,7 +305,7 @@ function computeHeroStats(loadout: HeroLoadout) {
     speedMult += a.speedBonus;
     damageMult += a.damageBonus;
     specialRecharge += a.specialRechargeBonus;
-    if (armorId === 'arch_bathrobe') hpRegen += 2.6;
+    if (armorId === 'arch_bathrobe') hpRegen += 1.6;
   }
 
   const hasBeesEverywhere = loadout.ownedUpgrades.includes('bees_everywhere');
@@ -846,7 +847,7 @@ function Scene({
 
       // Bosses enter on the arena-centre side of the hero, tougher the more the hero has levelled up.
       const bossAngle = towardCentre;
-      const championHp = (hp: number) => Math.round(hp * CHAMPION_HP_MULT * (1 + CHAMPION_HP_PER_LEVEL * (survivorLevel() - 1)));
+      const championHp = (hp: number, mult = CHAMPION_HP_MULT) => Math.round(hp * mult * (1 + CHAMPION_HP_PER_LEVEL * (survivorLevel() - 1)));
       if (wave.rival) {
         addEnemy('rival', wave.rival.name, championHp(wave.rival.hp), bossAngle, 15, {
           classId: wave.rival.classId,
@@ -858,7 +859,7 @@ function Scene({
       
       
       if (wave.boss) {
-        addEnemy('dragon', wave.boss.name, championHp(wave.boss.hp), bossAngle, 15);
+        addEnemy('dragon', wave.boss.name, championHp(wave.boss.hp, DRAGON_HP_MULT), bossAngle, 15);
       }
 
 

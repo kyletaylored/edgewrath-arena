@@ -713,11 +713,11 @@ export const ARMORS: Record<ArmorId, ArmorDef> = {
     name: 'Dad Jeans of Fortitude',
     cost: 115,
     hpBonus: 55,
-    defenseBonus: 0.16,
+    defenseBonus: 0.12,
     speedBonus: 0,
     damageBonus: 0,
     specialRechargeBonus: 0,
-    desc: 'Stonewashed denim & brass belt! +55 Max HP & +16% armor.',
+    desc: 'Stonewashed denim & brass belt! +55 Max HP & +12% armor.',
   },
   tinfoil_crown: {
     id: 'tinfoil_crown',
@@ -736,10 +736,10 @@ export const ARMORS: Record<ArmorId, ArmorDef> = {
     cost: 95,
     hpBonus: 15,
     defenseBonus: 0,
-    speedBonus: 0.2,
+    speedBonus: 0.12,
     damageBonus: 0.06,
     specialRechargeBonus: 0.1,
-    desc: 'Peak dad footwear! +20% move speed & stylish white socks.',
+    desc: 'Peak dad footwear! +12% move speed & stylish white socks.',
   },
   arch_bathrobe: {
     id: 'arch_bathrobe',
@@ -747,7 +747,7 @@ export const ARMORS: Record<ArmorId, ArmorDef> = {
     cost: 180,
     hpBonus: 35,
     defenseBonus: 0.1,
-    speedBonus: 0.05,
+    speedBonus: 0,
     damageBonus: 0.22,
     specialRechargeBonus: 0.15,
     desc: 'Fluffy arcane comfort! +22% ALL damage & gentle HP regen.',
@@ -793,7 +793,7 @@ export const UPGRADE_LIST: readonly UpgradeDef[] = [
 ];
 
 // ============================================================================
-// 10 Escalating Arena Stages (Horde Team-Ups, 1v1 Duels, Giant Dragon Boss)
+// 10 Escalating Arena Stages (Horde Team-Ups, Rival Showdowns, Giant Dragon Boss)
 // ============================================================================
 // Every stage is a horde fight. The last wave is the finale: it enters near the end of the survivor
 // timer or after enough kills (survivor.ts), and on duel and boss stages it brings the rival or dragon.
@@ -813,7 +813,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
   },
   {
     level: 2,
-    name: '1v1 Duel: Sir Grog',
+    name: 'Grudge Match: Sir Grog',
     subtitle: 'Hold off the horde until Rival Barbarian Sir Grog charges in',
     mode: 'duel',
     hasAlly: false,
@@ -849,7 +849,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
   },
   {
     level: 4,
-    name: '1v1 Duel: Lute-Lord Pip',
+    name: 'Encore Ambush: Lute-Lord Pip',
     subtitle: 'Hold off the horde until Rival Bard Gunslinger Pip struts in',
     mode: 'duel',
     hasAlly: false,
@@ -886,7 +886,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
   },
   {
     level: 6,
-    name: '1v1 Duel: Dame Aurelia',
+    name: 'Shining Siege: Dame Aurelia',
     subtitle: 'Hold off the horde until Armored Rival Paladin Aurelia marches in',
     mode: 'duel',
     hasAlly: false,
@@ -923,7 +923,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
   },
   {
     level: 8,
-    name: '1v1 Duel: Arch-Vex',
+    name: 'Gun-Mage Showdown: Arch-Vex',
     subtitle: 'Hold off the horde until Staff-and-Pistol Wizard Arch-Vex blinks in',
     mode: 'duel',
     hasAlly: false,

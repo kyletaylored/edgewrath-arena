@@ -50,9 +50,9 @@ const xpToNext = (level: number) => Math.round((16 + level * 11) * (1 + 0.12 * (
 /** Horde survival timer in seconds for a stage level. */
 const surviveSeconds = (level: number) => 72 + level * 4;
 /** Enemies kept alive at most during the horde timer. */
-const aliveCap = (level: number) => 64 + level * 8;
+const aliveCap = (level: number) => 60 + level * 6;
 /** Horde spawns per second at the start of the timer; it climbs as the timer runs. */
-const spawnRate = (level: number) => 1.4 + level * 0.12;
+const spawnRate = (level: number) => 1.4 + level * 0.09;
 /** How much faster the horde spawns by the end of the timer than at the start (1 = twice as fast). */
 const SPAWN_RAMP = 1.8;
 /** Horde enemies spawned at once when a stage starts, so the fight opens busy. */
@@ -75,8 +75,8 @@ const enrageAt = (level: number) => (level <= 3 ? [0.5] : [0.66, 0.33]);
 const HORDE_HP_MULT = 0.32;
 /** How much tougher horde enemies are by the end of the timer than at the start. */
 const HORDE_HP_RAMP = 0.7;
-/** Horde enemies also hit softer, since several are usually in contact at once. */
-const HORDE_DAMAGE_MULT = 0.3;
+/** Horde enemies also hit softer, since several are usually in contact at once; from stage 5 they hit a little harder each stage, so a fully geared hero still feels late stages. */
+const hordeDamageMult = (level: number) => 0.3 + Math.max(0, level - 4) * 0.03;
 /** How close a prop must be for auto-fire to take it over an enemy, and how far that enemy must be. */
 const PROP_REACH = 3.5;
 const PROP_ENEMY_CLEAR = 5;
@@ -313,7 +313,7 @@ export function survivorWaveDue(index: number, count: number) {
 
 /** Multiplier for damage an enemy deals to the hero. */
 export function survivorDamageScale(e: {id: string}) {
-  return e.id.startsWith('sv-') ? HORDE_DAMAGE_MULT : 1;
+  return e.id.startsWith('sv-') ? hordeDamageMult(state.stage?.level ?? 1) : 1;
 }
 
 export function onSurvivorKill(e: {kind: string; x: number; z: number}) {

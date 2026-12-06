@@ -31,7 +31,7 @@ export function HowToPlay({
                                 [Sword, '#9a3412', 'Left Hand Attack:', 'J or Left Mouse Click (or hold L-HAND on touch).'],
                                 [Wand, '#6b21a8', 'Right Hand Attack:', 'K or Right Mouse Click (or tap R-HAND on touch).'],
                                 [Sparkles, '#a16207', 'Hero Special Move:', "Spacebar or E (or tap MOVE on touch) to unleash your class's signature attack!"],
-                                [Coins, '#166534', 'Win & Loot:', 'Defeat skeletons, goblins, 1v1 rival champions, and the Giant Dragon! Spend gold between rounds on Dad Jeans of Fortitude, Bee-Fireball gear, and wild dual-hand combos.'],
+                                [Coins, '#166534', 'Win & Loot:', 'Defeat skeletons, goblins, rival champions, and the Giant Dragon! Spend gold between rounds on Dad Jeans of Fortitude, Bee-Fireball gear, and wild dual-hand combos.'],
                             ] as const
                         ).map(([RowIcon, color, label, text]) => (
                             <p key={label} className="flex items-start gap-2.5">
