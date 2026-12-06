@@ -4,6 +4,8 @@ import React, {useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {getConfig} from '../constants';
 import {FlameGlow} from '../lookdev';
+import {DECOR_BRAZIER} from '../modelDecorBrazier';
+import {PackedModel} from '../packedModel';
 import {Spectators} from '../spectators';
 import {createSeededRandom} from '../utils';
 
@@ -89,16 +91,23 @@ function ArenaBrazier({
 
   return (
     <group position={position}>
-      {/* Stone Pedestal */}
-      <mesh position={[0, 0.7, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.45, 0.58, 1.4, 8]} />
-        <meshStandardMaterial color="#8c7355" roughness={0.85} />
-      </mesh>
-      {/* Iron Bowl */}
-      <mesh position={[0, 1.5, 0]} castShadow>
-        <cylinderGeometry args={[0.58, 0.35, 0.35, 8]} />
-        <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.4} />
-      </mesh>
+      {/* Stone pedestal and iron bowl from the converted model, with the old shapes if it fails its checks */}
+      <PackedModel
+        model={DECOR_BRAZIER}
+        height={1.7}
+        fallback={
+          <>
+            <mesh position={[0, 0.7, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.45, 0.58, 1.4, 8]} />
+              <meshStandardMaterial color="#8c7355" roughness={0.85} />
+            </mesh>
+            <mesh position={[0, 1.5, 0]} castShadow>
+              <cylinderGeometry args={[0.58, 0.35, 0.35, 8]} />
+              <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.4} />
+            </mesh>
+          </>
+        }
+      />
       {/* Glowing Flame */}
       <mesh ref={flameRef} position={[0, 1.9, 0]}>
         <dodecahedronGeometry args={[0.35, 0]} />

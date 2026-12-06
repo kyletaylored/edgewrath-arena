@@ -10,6 +10,7 @@
 import {useFrame} from '@react-three/fiber';
 import React, {useMemo, useRef} from 'react';
 import * as THREE from 'three';
+import {BreakableModels, useBreakableModels} from './breakableModels';
 import {type BreakableKind, breakableProps, breakablesLayoutVersion} from './breakables';
 
 type ShapeKey = 'box' | 'cyl' | 'sphere' | 'rock' | 'gem';
@@ -110,11 +111,14 @@ export const BreakablesView = React.memo(function BreakablesView({version}: {ver
   const shapes = useMemo(makeShapes, []);
   const materials = useMemo(makeMaterials, []);
   const meshRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  // Kinds drawn from a 3D model (breakableModels.tsx) skip their simple-shape parts here.
+  const models = useBreakableModels();
 
   // Regroup every part by (shape, material) whenever a new layout is made.
   const batches = useMemo(() => {
     const map = new Map<string, Batch>();
     breakableProps.forEach((p, i) => {
+      if (models.has(p.kind)) return;
       for (const part of PARTS[p.kind]) {
         const key = `${part.shape}:${part.mat}`;
         let b = map.get(key);
@@ -128,7 +132,7 @@ export const BreakablesView = React.memo(function BreakablesView({version}: {ver
     return [...map.values()];
     // `version` changes with every new layout; breakableProps is mutated in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version]);
+  }, [version, models]);
 
   useFrame(() => {
     if (breakablesLayoutVersion() !== version) return;
@@ -173,6 +177,7 @@ export const BreakablesView = React.memo(function BreakablesView({version}: {ver
 
   return (
     <group>
+      <BreakableModels version={version} geos={models} />
       {batches.map((b, i) => (
         <instancedMesh
           key={`${version}-${b.key}`}
