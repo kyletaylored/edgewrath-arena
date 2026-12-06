@@ -1,11 +1,14 @@
 /**
  * Draws the burrow tunnels from tunnels.ts: a dark hole with a deeper middle,
- * a lip of packed earth and a few loose rocks round each one. Three
- * instanced meshes cover every tunnel.
+ * ringed by the dirt-and-flagstone rim from modelDecorTunnelRim.ts (one
+ * instanced mesh for every tunnel). Until that model is ready, or if it fails
+ * its checks, a lip of packed earth and a few loose rocks stand in for it.
  */
 
-import React, {useLayoutEffect, useMemo, useRef} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import * as THREE from 'three';
+import {StaticInstances, makeModelMaterial, placeMatrix, useCodeModel} from './codeModelKit';
+import {DECOR_TUNNEL_RIM} from './modelDecorTunnelRim';
 import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
 
 const ROCKS_PER_TUNNEL = 5;
@@ -15,6 +18,11 @@ export function TunnelMouths({arenaR}: {arenaR: number}) {
   const holeRef = useRef<THREE.InstancedMesh>(null);
   const lipRef = useRef<THREE.InstancedMesh>(null);
   const rockRef = useRef<THREE.InstancedMesh>(null);
+  // The model's opening is about 0.4 of its width; widen it so the hole shows through a 0.8 m opening.
+  const rim = useCodeModel(DECOR_TUNNEL_RIM, 0.5, 2.0);
+  const rimMat = useMemo(() => makeModelMaterial({roughness: 0.95}), []);
+  useEffect(() => () => rimMat.dispose(), [rimMat]);
+  const rimMatrices = useMemo(() => spots.map((s, i) => placeMatrix(s.x, 0, s.z, i * 1.7)), [spots]);
 
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
@@ -41,7 +49,7 @@ export function TunnelMouths({arenaR}: {arenaR: number}) {
       }
     });
     for (const m of [holeRef.current, lipRef.current, rockRef.current]) if (m) m.instanceMatrix.needsUpdate = true;
-  }, [spots]);
+  }, [spots, rim]);
 
   // The hole fades from near-black in the middle to dark earth at the edge.
   const holeGeo = useMemo(() => {
@@ -65,14 +73,20 @@ export function TunnelMouths({arenaR}: {arenaR: number}) {
       <instancedMesh ref={holeRef} args={[holeGeo, undefined, spots.length]} receiveShadow frustumCulled={false}>
         <meshStandardMaterial vertexColors roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={lipRef} args={[undefined, undefined, spots.length]} castShadow receiveShadow frustumCulled={false}>
-        <torusGeometry args={[1, 0.2, 8, 28]} />
-        <meshStandardMaterial color="#7a5a3a" roughness={0.95} flatShading />
-      </instancedMesh>
-      <instancedMesh ref={rockRef} args={[undefined, undefined, spots.length * ROCKS_PER_TUNNEL]} castShadow receiveShadow frustumCulled={false}>
-        <dodecahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial color="#8a7d6b" roughness={0.95} flatShading />
-      </instancedMesh>
+      {rim ? (
+        <StaticInstances geo={rim} material={rimMat} matrices={rimMatrices} />
+      ) : (
+        <>
+          <instancedMesh ref={lipRef} args={[undefined, undefined, spots.length]} castShadow receiveShadow frustumCulled={false}>
+            <torusGeometry args={[1, 0.2, 8, 28]} />
+            <meshStandardMaterial color="#7a5a3a" roughness={0.95} flatShading />
+          </instancedMesh>
+          <instancedMesh ref={rockRef} args={[undefined, undefined, spots.length * ROCKS_PER_TUNNEL]} castShadow receiveShadow frustumCulled={false}>
+            <dodecahedronGeometry args={[1, 0]} />
+            <meshStandardMaterial color="#8a7d6b" roughness={0.95} flatShading />
+          </instancedMesh>
+        </>
+      )}
     </group>
   );
 }

@@ -1,0 +1,308 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 12 of 12 for batch 51, the last one. The tunnel holes get their stone rims, and the arena walls get the new columns, team-coloured banners, a grand gate in the middle of the back wall with a statue either side, and weapon racks on the side walls. Each piece keeps its old look until its model is ready, and for good if the model fails its checks.
+
+**1. `tunnelsView.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * Draws the burrow tunnels from tunnels.ts: a dark hole with a deeper middle,
+ * a lip of packed earth and a few loose rocks round each one. Three
+ * instanced meshes cover every tunnel.
+ */
+
+import React, {useLayoutEffect, useMemo, useRef} from 'react';
+import * as THREE from 'three';
+import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+
+```
+
+and replace it with:
+
+```
+/**
+ * Draws the burrow tunnels from tunnels.ts: a dark hole with a deeper middle,
+ * ringed by the dirt-and-flagstone rim from modelDecorTunnelRim.ts (one
+ * instanced mesh for every tunnel). Until that model is ready, or if it fails
+ * its checks, a lip of packed earth and a few loose rocks stand in for it.
+ */
+
+import React, {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
+import * as THREE from 'three';
+import {StaticInstances, makeModelMaterial, placeMatrix, useCodeModel} from './codeModelKit';
+import {DECOR_TUNNEL_RIM} from './modelDecorTunnelRim';
+import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+
+```
+
+2) Find this exact block:
+
+```
+  const lipRef = useRef<THREE.InstancedMesh>(null);
+  const rockRef = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+```
+
+and replace it with:
+
+```
+  const lipRef = useRef<THREE.InstancedMesh>(null);
+  const rockRef = useRef<THREE.InstancedMesh>(null);
+  // The model's opening is about 0.4 of its width; widen it so the hole shows through a 0.8 m opening.
+  const rim = useCodeModel(DECOR_TUNNEL_RIM, 0.5, 2.0);
+  const rimMat = useMemo(() => makeModelMaterial({roughness: 0.95}), []);
+  useEffect(() => () => rimMat.dispose(), [rimMat]);
+  const rimMatrices = useMemo(() => spots.map((s, i) => placeMatrix(s.x, 0, s.z, i * 1.7)), [spots]);
+
+  useLayoutEffect(() => {
+```
+
+3) Find this exact block:
+
+```
+    });
+    for (const m of [holeRef.current, lipRef.current, rockRef.current]) if (m) m.instanceMatrix.needsUpdate = true;
+  }, [spots]);
+
+  // The hole fades from near-black in the middle to dark earth at the edge.
+```
+
+and replace it with:
+
+```
+    });
+    for (const m of [holeRef.current, lipRef.current, rockRef.current]) if (m) m.instanceMatrix.needsUpdate = true;
+  }, [spots, rim]);
+
+  // The hole fades from near-black in the middle to dark earth at the edge.
+```
+
+4) Find this exact block:
+
+```
+        <meshStandardMaterial vertexColors roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={lipRef} args={[undefined, undefined, spots.length]} castShadow receiveShadow frustumCulled={false}>
+        <torusGeometry args={[1, 0.2, 8, 28]} />
+        <meshStandardMaterial color="#7a5a3a" roughness={0.95} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={rockRef} args={[undefined, undefined, spots.length * ROCKS_PER_TUNNEL]} castShadow receiveShadow frustumCulled={false}>
+        <dodecahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial color="#8a7d6b" roughness={0.95} flatShading />
+      </instancedMesh>
+    </group>
+  );
+```
+
+and replace it with:
+
+```
+        <meshStandardMaterial vertexColors roughness={1} />
+      </instancedMesh>
+      {rim ? (
+        <StaticInstances geo={rim} material={rimMat} matrices={rimMatrices} />
+      ) : (
+        <>
+          <instancedMesh ref={lipRef} args={[undefined, undefined, spots.length]} castShadow receiveShadow frustumCulled={false}>
+            <torusGeometry args={[1, 0.2, 8, 28]} />
+            <meshStandardMaterial color="#7a5a3a" roughness={0.95} flatShading />
+          </instancedMesh>
+          <instancedMesh ref={rockRef} args={[undefined, undefined, spots.length * ROCKS_PER_TUNNEL]} castShadow receiveShadow frustumCulled={false}>
+            <dodecahedronGeometry args={[1, 0]} />
+            <meshStandardMaterial color="#8a7d6b" roughness={0.95} flatShading />
+          </instancedMesh>
+        </>
+      )}
+    </group>
+  );
+```
+
+**2. `components/ColosseumEnvironment.tsx`** (6 edits):
+
+1) Find this exact block:
+
+```
+import {PackedModel} from '../packedModel';
+import {Spectators} from '../spectators';
+import {BannerHangers} from './BannerHangers';
+import {createSeededRandom} from '../utils';
+```
+
+and replace it with:
+
+```
+import {PackedModel} from '../packedModel';
+import {Spectators} from '../spectators';
+import {ArenaDecor, GATE_OPENING, gateSegment, useArenaDecor} from './ArenaDecor';
+import {BannerHangers} from './BannerHangers';
+import {createSeededRandom} from '../utils';
+```
+
+2) Find this exact block:
+
+```
+  }, [arenaR]);
+
+  // Ambient floating golden dust motes
+  const dustRef = useRef<THREE.InstancedMesh>(null);
+```
+
+and replace it with:
+
+```
+  }, [arenaR]);
+
+  // Columns, banners, the gate, statues and weapon racks from 3D models (ArenaDecor.tsx).
+  // Until a model is ready, or if it fails its checks, the old shapes below stand in for it.
+  const decor = useArenaDecor();
+  const gateSeg = decor.gate ? gateSegment(wallSegments.length) : -1;
+  const hangerSegments = useMemo(() => wallSegments.filter((s) => s.i !== gateSeg), [wallSegments, gateSeg]);
+
+  // Ambient floating golden dust motes
+  const dustRef = useRef<THREE.InstancedMesh>(null);
+```
+
+3) Find this exact block:
+
+```
+            ) : (
+              <>
+                {/* Low Arena Parapet Wall */}
+                <mesh position={[0, 1.15, 0.3]} castShadow receiveShadow>
+                  <boxGeometry args={[seg.segLen * 1.04, 2.3, 1.2]} />
+                  <meshStandardMaterial color="#9a7d5e" roughness={0.88} />
+                </mesh>
+                {/* Tiered Spectator Steps Behind Wall */}
+                <mesh position={[0, 2.5, 2.1]} castShadow receiveShadow>
+```
+
+and replace it with:
+
+```
+            ) : (
+              <>
+                {/* Low Arena Parapet Wall, in two pieces either side of the gate on its segment */}
+                {(seg.i === gateSeg ? [-1, 1] : [0]).map((side) => {
+                  const len = side ? seg.segLen * 0.52 - GATE_OPENING : seg.segLen * 1.04;
+                  return (
+                    <mesh key={side} position={[side * (GATE_OPENING + len / 2), 1.15, 0.3]} castShadow receiveShadow>
+                      <boxGeometry args={[len, 2.3, 1.2]} />
+                      <meshStandardMaterial color="#9a7d5e" roughness={0.88} />
+                    </mesh>
+                  );
+                })}
+                {/* Tiered Spectator Steps Behind Wall */}
+                <mesh position={[0, 2.5, 2.1]} castShadow receiveShadow>
+```
+
+4) Find this exact block:
+
+```
+                </mesh>
+                {/* Tall Colosseum Column */}
+                <mesh
+                  position={[seg.segLen * 0.5, 4.2, 0.6]}
+                  castShadow
+                  receiveShadow>
+                  <cylinderGeometry args={[0.52, 0.62, 8.4, 8]} />
+                  <meshStandardMaterial color="#b89b78" roughness={0.85} />
+                </mesh>
+                {/* Upper Arch Beam */}
+                <mesh position={[0, 8.1, 0.6]} castShadow>
+```
+
+and replace it with:
+
+```
+                </mesh>
+                {/* Tall Colosseum Column */}
+                {!decor.column && (
+                  <mesh
+                    position={[seg.segLen * 0.5, 4.2, 0.6]}
+                    castShadow
+                    receiveShadow>
+                    <cylinderGeometry args={[0.52, 0.62, 8.4, 8]} />
+                    <meshStandardMaterial color="#b89b78" roughness={0.85} />
+                  </mesh>
+                )}
+                {/* Upper Arch Beam */}
+                <mesh position={[0, 8.1, 0.6]} castShadow>
+```
+
+5) Find this exact block:
+
+```
+                </mesh>
+                {/* Colorful Hanging Tournament Banner, hung from a rod under the arch beam (BannerHangers.tsx) */}
+                <mesh position={[0, 5.85, -0.05]} castShadow>
+                  <boxGeometry args={[1.35, 3.2, 0.08]} />
+                  <meshStandardMaterial
+                    color={seg.bannerColor}
+                    roughness={0.75}
+                  />
+                </mesh>
+                <mesh position={[0, 5.95, -0.1]}>
+                  <octahedronGeometry args={[0.32, 0]} />
+                  <meshStandardMaterial
+                    color="#fbbf24"
+                    metalness={0.8}
+                    roughness={0.25}
+                  />
+                </mesh>
+              </>
+            )}
+```
+
+and replace it with:
+
+```
+                </mesh>
+                {/* Colorful Hanging Tournament Banner, hung from a rod under the arch beam (BannerHangers.tsx) */}
+                {!decor.banner && seg.i !== gateSeg && (
+                  <>
+                    <mesh position={[0, 5.85, -0.05]} castShadow>
+                      <boxGeometry args={[1.35, 3.2, 0.08]} />
+                      <meshStandardMaterial
+                        color={seg.bannerColor}
+                        roughness={0.75}
+                      />
+                    </mesh>
+                    <mesh position={[0, 5.95, -0.1]}>
+                      <octahedronGeometry args={[0.32, 0]} />
+                      <meshStandardMaterial
+                        color="#fbbf24"
+                        metalness={0.8}
+                        roughness={0.25}
+                      />
+                    </mesh>
+                  </>
+                )}
+              </>
+            )}
+```
+
+6) Find this exact block:
+
+```
+      ))}
+
+      <BannerHangers segments={wallSegments} />
+
+      {/* Fans in the back and side stands */}
+```
+
+and replace it with:
+
+```
+      ))}
+
+      {!decor.banner && <BannerHangers segments={hangerSegments} />}
+      <ArenaDecor segments={wallSegments} models={decor} gateSeg={gateSeg} arenaR={arenaR} />
+
+      {/* Fans in the back and side stands */}
+```
+
+That's the full change.
