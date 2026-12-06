@@ -69,7 +69,7 @@ for (let s = 0; s < CAP; s++) {
     return {stageNo, hp, lv: document.querySelector('[data-testid=hud-level]')?.textContent, foes: document.querySelector('[data-testid=hud-foes]')?.textContent,
       surv: txt.match(/Survive (\\d+:\\d+)/)?.[1] ?? null, boss: boss ? {name: boss[1], hp: +boss[2], max: +boss[3]} : null,
       ready: [...document.querySelectorAll('span')].some((x) => x.textContent === 'Ready!'), card: /Choose an upgrade/i.test(txt),
-      cleared: /CLEARED|VICTORY|Victory|Champion of the Arena/i.test(txt), defeated: /DEFEATED/.test(txt)};
+      cleared: /CLEARED|VICTORY|Victory|Champion of the Arena|ARENA CHAMPION/i.test(txt), defeated: /DEFEATED/.test(txt)};
   })()`);
   if (!h) continue;
   if (h.stageNo) st.stageSeen = h.stageNo;
