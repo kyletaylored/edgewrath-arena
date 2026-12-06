@@ -1,0 +1,33 @@
+This is a small test file for checking what Playground can store; nothing imports it and the game doesn't change. Create it exactly as written, then list the file you created.
+
+**1. Create a new file `probeB.ts`** with exactly this code:
+
+```ts
+// Test data: one block of a packed model, as hexadecimal text.
+export const PROBE_B = [
+  '78da7d95755855d9d7c7f7de92b769b874c3252eddddd225a282844828d75131',
+  '5050b0d0c106acb11d7374ec00035b010331c6187bb03bc61883f73bbff3fbe3',
+  'be8fcffb3ef7391fced97bafef5aebbbcebd44f74d72bfc408f1d220e458f7a7',
+  'd60b2b6eb6265dfadc3a30fd538849af3b21c61bfe09b945cedb77dfd7a2c7cd',
+  '043675e49ee36d8f0d646c67fd2d8ecdea6bdb4bc37ee44c3aa4ad4bd6c3ee9f',
+  'dc705c99b3e92ecfdfccab68a9757be74f1ab23d9e3a1c0909be25717ca46268',
+  'd4fa8ae339362ebcf52cc76676ba6bb98e32a52a36917fba7354554be65f89e0',
+  'b893bf215ac78d632b7f88ceea688ec7f9a376aa8e5f24de2a5cbf9fa3b53073',
+  '7cf2f63c759ede1b3147135ee03eb98b321f0867242884cab411eaef6a7aa74c',
+  '6351c389759377f12d9a4dba94a9a1a676e8f0278e16eacecf173fe328d0195d',
+  'f6b89ce3efba1d62f2d153b0aefa97c468ddb4537f357014aade7c7f2e4499f5',
+  'fcf09a6fcd2ff863131a6bfe104d99f76c9eb6e88e8ff97f794464a8583fefb0',
+  'deed529e0fc7a7a2c2113b4e73d414b7d445f97274d3b08e5eff49999378f531',
+  'ce5d1c3fa9fdc5eb3ac4710aff649bfd11651ed03ce231bb55995fd56f79ae0f',
+  'e3982dfa18ffd3db1fa9270ded35e536c7b32cffcdfec3ca4c155bfbdd507014',
+  'abaf8cd257e7182e2d543965cad1d5284e42d517e9369d2a2ae7e82b5af16a47',
+  'b4325bb59e3d3ba8aecca192efbb5578cab4364e6fdc3f9fe309ddb42683768e',
+  '1f8d22fd7d1b380aa5398163151cdd8d8bfd0c4338361baa1e5eddc17187a6f5',
+  'cb8f2d3fb2567abcb1d89be37de31b65133b38465a04db7dfdce8c5f97dd99cf',
+  'b142aa1e38bf836382f1c5489927c74e677ffef3031c371bf53e22f7e6186eb6',
+  'd08a90237a0fe72f29e768e9de3b4653a0ccc3a60fff3cfd4d990166c37b35bb',
+  '9e3359dbe5416f9b1dff7aca35c272722fb7f371e61b7d26b26fae0e4cd77c9c',
+  '6b26abf4d07433eeddf65e99998ea3ee4e601c3758eb7d1965c27193fc044bb9',
+  '6feab996373352990277c3969d7c',
+];
+```

@@ -1,0 +1,10 @@
+This is a small test file for checking what Playground can store; nothing imports it and the game doesn't change. Create it exactly as written, then list the file you created.
+
+**1. Create a new file `probeA.ts`** with exactly this code:
+
+```ts
+// Test data: one block of a packed model, as base64 text.
+export const PROBE_A = [
+  'd1d12437:eNp9lXVYVdnXx/fekrdpuHTDJS7d3dIlooKESCjXUTFQULDQwQassR1zdOwAA1sBAzHGGHuwO8YYg/c7v/P7476Pz/s+9zkfztl7r+9a67vOvUT3TXK/xAjx0iDkWPen1gsrbrYmXfrcOjD9U4hJrzshxhv+CblFztt339eix80ENnXknuNtjw1kbGf9LY7N6mvbS8N+5Ew6pK1L1sPun9xwXJmz6S7P38yraKl1e+dPGrI9njocCQm+JXF8pGJo1PqK4zk2Lrz1LMdmdrpruY4ypSo2kX+6c1RVS+ZfieC4k78hWseNYyt/iM7qaI7H+aN2qo5fJN4qXL+fo7Uwc3zy9jx1nt4bMUcTXuA+uYsyHwhnJCiEyrQR6u9qeqdMY1HDiXWTd/Etmk26lKmhpnbo8CeOFurOzxc/4yjQGV32uJzj77odYvLRU7Cu+pfEaN20U381cBSq3nx/LkSZ9fzwmm/NL/hjExpr/hBNmfdsnrbojo/5f3lEZKhYP++w3u1Sng/Hp6LCETtOc9QUt9RF+XJ007COXv9JmZN49THOXRw/qf3F6zrEcQr/ZJv9EWUe0DziMbtVmV/Vb3muD+OYLfoY/9PbH6knDe015TbHsyz/zf7DykwVW/vdUHAUq6+M0lfnGC4tVDllytHVKE5C1RfpNp0qKufoK1rxake0Mlu1nj07qK7MoZLvu1V4yrQ2Tm/cP5/jCd20JoN2jh+NIv19GzgKpTmBYxUc3Y2L/QxDODYbqh5e3cFxh6b1y48tP7JWeryx2JvjfeMbZRM7OEZaBNt9/c6MX5fdmc+xQqoeOL+DY4LxxUiZJ8dOZ3/+8wMcNxv1PiL35hhuttCKkCN6D+cvKedo6d47RlOgzMOmD/88/U2ZAWbDezW7njNZ2+VBb5sd/3rKNcJyci+383HmG30msm+uDkzXfJxrJqv00HQz7t32XpmZjqPuTmAcN1jrfRllwnGT/ARLuW/quZY3M1KZAnfDlp18',
+];
+```

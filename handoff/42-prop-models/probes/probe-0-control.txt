@@ -1,0 +1,8 @@
+This is a small test file for checking what Playground can store; nothing imports it and the game doesn't change. Create it exactly as written, then list the file you created.
+
+**1. Create a new file `probeZero.ts`** with exactly this code:
+
+```ts
+// Test file with no data, to check that small updates go through.
+export const PROBE_ZERO = 1;
+```
