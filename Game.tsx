@@ -710,11 +710,6 @@ function Scene({
       }
       if (spawned > 0) {
         simRef.current.beeAlertCount += spawned;
-        if (simRef.current.bannerTimer <= 0.1) {
-          simRef.current.bannerText = 'BZZZ! FIREBALL TURNED INTO BEES!';
-          simRef.current.bannerAccent = '#facc15';
-          simRef.current.bannerTimer = 1.45;
-        }
       }
     },
     [],
@@ -1304,9 +1299,6 @@ function Scene({
           }
         }
         hitBreakablesInRadius(px, pz, 6.8, 44 * mult);
-        sim.bannerText = 'RAGE SLAM!';
-        sim.bannerAccent = '#ef4444';
-        sim.bannerTimer = 1.2;
       } else if (cls === 'wizard') {
         gameAudio.playPowerupChime();
         spawnRing(px, pz, 4.5, '#c084fc', 0.45, false);
@@ -1331,9 +1323,6 @@ function Scene({
           });
         }
         spawnBees(px, pz, 4, 8 * mult);
-        sim.bannerText = 'BEE-FIREBALL NOVA!';
-        sim.bannerAccent = '#facc15';
-        sim.bannerTimer = 1.3;
       } else if (cls === 'bard') {
         gameAudio.playPowerupChime();
         sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(24 * mult));
@@ -1354,9 +1343,6 @@ function Scene({
             e.stunTimer = 1.1;
           }
         }
-        sim.bannerText = 'SONIC ENCORE! +HP';
-        sim.bannerAccent = '#f472b6';
-        sim.bannerTimer = 1.2;
       } else if (cls === 'paladin') {
         gameAudio.playShieldBlock();
         heroAnimRef.current.shieldTime = 2.4 * mult;
@@ -1371,9 +1357,6 @@ function Scene({
             damageEnemy(e, 36 * mult, dx, dz, 10, true);
           }
         }
-        sim.bannerText = 'RADIANT SMITE SHIELD!';
-        sim.bannerAccent = '#facc15';
-        sim.bannerTimer = 1.2;
       } else if (cls === 'rogue') {
         gameAudio.playSwordClash();
         const aim = computeAimDirection(sim.rotY, 16, usingTouch);
@@ -1417,9 +1400,6 @@ function Scene({
             explosive: false,
           });
         }
-        sim.bannerText = 'SHADOW BLINK!';
-        sim.bannerAccent = '#34d399';
-        sim.bannerTimer = 1.1;
       } else {
         // Monk: Chi Hurricane Palm
         gameAudio.playChiptuneExplosion();
@@ -1449,9 +1429,6 @@ function Scene({
             explosive: false,
           });
         }
-        sim.bannerText = 'CHI HURRICANE PALM!';
-        sim.bannerAccent = '#fb923c';
-        sim.bannerTimer = 1.2;
       }
       // The move's own look: a shockwave, sound rings, a pillar of light, a tornado... (specialFx.ts)
       heroSpecialFx(cls, px, pz, sim.playerPos.x, sim.playerPos.z, sim.aimRotY);
