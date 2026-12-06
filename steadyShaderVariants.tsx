@@ -9,10 +9,15 @@
  * it switches, which was thousands of times a second with the horde on screen
  * and a steady stream of garbage for the collector.
  *
+ * Transparent double-sided materials (glows, auras) are worse: three.js draws
+ * their back faces and then their front faces by flipping the material's side,
+ * which marks it changed twice per object per frame.
+ *
  * So a few times a second this gives every InstancedMesh per-instance colours
- * (white, which changes nothing) if it has none, and gives instanced shadow
+ * (white, which changes nothing) if it has none, gives instanced shadow
  * casters their own depth material, so each material only ever sees one kind
- * of object. Mount it once inside the Canvas.
+ * of object, and draws transparent double-sided materials in a single pass.
+ * Mount it once inside the Canvas.
  */
 
 import {useFrame, useThree} from '@react-three/fiber';
@@ -33,6 +38,12 @@ export function SteadyShaderVariants() {
     timer.current = 0;
     scene.traverse((o) => {
       const mesh = o as THREE.InstancedMesh;
+      const mat = (mesh as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (mat) {
+        for (const m of Array.isArray(mat) ? mat : [mat]) {
+          if (m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass) m.forceSinglePass = true;
+        }
+      }
       if (!mesh.isInstancedMesh) return;
       if (!mesh.instanceColor) {
         const white = new Float32Array(mesh.instanceMatrix.count * 3).fill(1);
