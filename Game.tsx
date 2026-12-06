@@ -400,6 +400,7 @@ const EnemyVisual = React.memo(function EnemyVisual({
             ownedArmor={[]}
             animRef={rivalAnimRef}
             isMoving={rivalMoving}
+            rival={desc.name}
           />
         </group>
       )}

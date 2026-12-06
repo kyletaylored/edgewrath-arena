@@ -1,0 +1,275 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 1 of 2 for batch 34 (a distinct look for each rival champion). It only adds two new files that nothing uses yet, so the game doesn't change.
+
+**1. Create a new file `heroRivalLooks.ts`** with exactly this code:
+
+```ts
+/**
+ * Rival looks for the melee champions (assets/characters/rival_*.png), applied
+ * on top of their class parts by heroRivals.ts:
+ *
+ * - Sir Grog: dark green and rust, grey furs, a snapped right horn, a scowl and big gloves.
+ * - Dame Aurelia: pearl and gold plate, a winged helm with a gold-framed visor.
+ * - Viper-Step Zane: purple cobra hood over venom-green scale plates.
+ *
+ * The gunners (Pip and Arch-Vex) are in heroRivalGunners.ts.
+ */
+
+import {box, capsule, cone, cyl, HALF_PI, type MaterialKey, type Part, sphere, torus} from './crowdShapes';
+import {type HeroBone} from './heroParts';
+
+export interface RivalLook {
+  /** Class colour -> rival colour, optionally with a new material. */
+  recolor: Record<string, string | [string, MaterialKey]>;
+  /** Class parts to leave out (matched before recolouring). */
+  drop?: (p: Part, bone: HeroBone) => boolean;
+  add: Partial<Record<HeroBone, Part[]>>;
+}
+
+/** Same on both sides: parts made for one side, keyed by the bone names. */
+export function bothSides(make: (s: number) => Part[], upper: boolean): Partial<Record<HeroBone, Part[]>> {
+  return upper ? {leftArm: make(-1), rightArm: make(1)} : {leftForearm: make(-1), rightForearm: make(1)};
+}
+
+const near = (p: Part, x: number, y: number, z: number, d = 0.02) =>
+  !!p.pos && Math.abs(p.pos[0] - x) < d && Math.abs(p.pos[1] - y) < d && Math.abs(p.pos[2] - z) < d;
+
+export function grogLook(): RivalLook {
+  const rust = '#9a3412';
+  const glove = (s: number): Part[] => [
+    {geo: sphere(0.13, 14, 10), color: rust, pos: [0.4 * s, 0.77, -0.01], scale: [1, 1.05, 1.1]},
+    {geo: cyl(0.135, 0.12, 0.12, 14), color: '#b5431a', pos: [0.4 * s, 0.88, 0]},
+  ];
+  return {
+    recolor: {
+      '#8b1d1d': '#14532d',
+      '#8e2234': '#78716c',
+      '#7a1c2c': '#6b6460',
+      '#7a4a2a': rust,
+      '#3d1f12': '#173f27',
+      '#8a7b75': '#1f6b3a',
+      '#77695f': '#14532d',
+      '#e23b3b': rust,
+      '#8a8f98': '#b5431a',
+      '#f0b083': '#e8b48a',
+      '#4a2510': '#3b2010',
+    },
+    // The right horn is snapped off, the grin turns into a scowl and the brows get bushier.
+    drop: (p, bone) =>
+      bone === 'torso' &&
+      (near(p, 0.31, 2.05, 0) || (!!p.pos && Math.abs(p.pos[1] - 1.62) < 0.01 && p.pos[2] < -0.25) || p.color === '#4a2510'),
+    add: {
+      torso: [
+        {geo: cyl(0.05, 0.065, 0.13, 10), color: '#8b6b4e', pos: [0.31, 1.96, 0], rot: [0, 0, -0.9]},
+        {geo: cone(0.05, 0.05, 6), color: '#a88866', pos: [0.37, 2.0, 0], rot: [0.4, 0, -0.9]},
+        {geo: capsule(0.035, 0.1), color: '#3b2010', pos: [-0.095, 1.855, -0.268], rot: [0, 0, HALF_PI + 0.45]},
+        {geo: capsule(0.035, 0.1), color: '#3b2010', pos: [0.095, 1.855, -0.268], rot: [0, 0, HALF_PI - 0.45]},
+        {geo: torus(0.06, 0.016, Math.PI * 0.8), color: '#5b2a14', pos: [0, 1.59, -0.262], rot: [0, 0, Math.PI * 0.1]},
+        // Paler patches on the grey furs.
+        {geo: sphere(0.09, 10, 8), color: '#a8a29e', pos: [-0.27, 1.5, -0.12]},
+        {geo: sphere(0.08, 10, 8), color: '#a8a29e', pos: [0.3, 1.49, 0.08]},
+        {geo: sphere(0.07, 10, 8), color: '#57534e', pos: [0.12, 1.47, -0.25]},
+      ],
+      ...bothSides(glove, false),
+    },
+  };
+}
+
+export function aureliaLook(): RivalLook {
+  const pearl = '#f4efe2';
+  const gold = '#facc15';
+  const wing = (s: number): Part[] => [
+    {geo: sphere(0.1, 12, 8), color: '#fffdf5', mat: 'metal', pos: [0.32 * s, 2.0, 0.06], rot: [0, 0, -s * 0.4], scale: [0.55, 1, 0.4]},
+    ...[0, 1, 2].map((i) => ({
+      geo: capsule(0.065 - i * 0.01, 0.36 - i * 0.07),
+      color: '#fffdf5',
+      mat: 'metal' as MaterialKey,
+      pos: [s * (0.36 + i * 0.05), 2.1 - i * 0.05, 0.04 + i * 0.07] as [number, number, number],
+      rot: [0.15 + i * 0.3, 0, -s * (0.3 + i * 0.35)] as [number, number, number],
+      scale: [1, 1, 0.35] as [number, number, number],
+    })),
+  ];
+  return {
+    recolor: {
+      '#2557d6': [pearl, 'metal'],
+      '#1e45b0': [gold, 'metal'],
+      '#1e293b': '#a3a9b2',
+    },
+    // The golden plume makes way for the wings.
+    drop: (p, bone) => bone === 'torso' && (p.pos?.[1] ?? 0) > 2.28 && (p.color === gold || p.color === '#eab308'),
+    add: {
+      torso: [
+        ...wing(-1),
+        ...wing(1),
+        {geo: torus(0.17, 0.025), color: gold, mat: 'metal', pos: [0, 1.48, -0.01], rot: [HALF_PI, 0, 0]},
+        // Gold frame round the T-shaped visor.
+        {geo: box(0.36, 0.025, 0.03), color: gold, mat: 'metal', pos: [0, 1.85, -0.3]},
+        {geo: box(0.36, 0.025, 0.03), color: gold, mat: 'metal', pos: [0, 1.755, -0.3]},
+        {geo: box(0.025, 0.2, 0.03), color: gold, mat: 'metal', pos: [-0.065, 1.65, -0.3]},
+        {geo: box(0.025, 0.2, 0.03), color: gold, mat: 'metal', pos: [0.065, 1.65, -0.3]},
+      ],
+    },
+  };
+}
+
+export function zaneLook(): RivalLook {
+  const purple = '#4c1d95';
+  const venom = '#84cc16';
+  const venomDark = '#65a30d';
+  const plate = (x: number, y: number, r: number, depth: number, color: string, size = 0.085): Part => {
+    const a = Math.asin(Math.max(-1, Math.min(1, x / r)));
+    return {geo: sphere(size, 10, 8), color, pos: [x, y, -Math.cos(a) * depth], rot: [0.2, -a, 0], scale: [1, 1.15, 0.4]};
+  };
+  // Overlapping rows of scales, top row last so it sits on top.
+  const chest: Part[] = [];
+  [0.96, 1.08, 1.2, 1.32].forEach((y, row) => {
+    const n = row === 0 ? 4 : 5;
+    for (let i = 0; i < n; i++) chest.push(plate((i - (n - 1) / 2) * 0.12, y, 0.33, 0.29, row % 2 ? venom : venomDark));
+  });
+  const skirt: Part[] = [];
+  for (let i = 0; i < 5; i++) skirt.push(plate((i - 2) * 0.13, 0.76, 0.34, 0.31, i % 2 ? venomDark : venom, 0.1));
+  const shoulder = (s: number): Part[] => [
+    {geo: sphere(0.1, 10, 8), color: venom, pos: [0.39 * s, 1.49, 0], scale: [1.1, 0.45, 1.1]},
+    {geo: sphere(0.09, 10, 8), color: venomDark, pos: [0.43 * s, 1.39, 0], rot: [0, 0, s * 0.6], scale: [1.1, 0.45, 1.1]},
+  ];
+  return {
+    recolor: {
+      '#12694a': purple,
+      '#0d5a3e': '#3b1580',
+      '#1d4f5a': '#0f172a',
+      '#34d399': venom,
+      '#7c4a2a': '#1e1b4b',
+    },
+    add: {
+      root: skirt,
+      torso: [
+        ...chest,
+        // Cobra hood: wide flares either side of the head.
+        {geo: sphere(0.26, 16, 12), color: purple, pos: [-0.22, 1.8, 0.12], rot: [0, -0.5, 0], scale: [0.85, 1.1, 0.3]},
+        {geo: sphere(0.26, 16, 12), color: purple, pos: [0.22, 1.8, 0.12], rot: [0, 0.5, 0], scale: [0.85, 1.1, 0.3]},
+      ],
+      ...bothSides(shoulder, true),
+    },
+  };
+}
+```
+
+**2. Create a new file `heroRivalGunners.ts`** with exactly this code:
+
+```ts
+/**
+ * Rival looks for the two gunslinging champions (assets/characters/rival_*.png),
+ * applied on top of their class parts by heroRivals.ts:
+ *
+ * - Lute-Lord Pip: teal and gold, a wide feathered hat, a bandolier and a lute on his back.
+ * - Arch-Vex: black coat with glowing green trim, a high collar and a monocle.
+ */
+
+import * as THREE from 'three';
+import {box, capsule, cyl, HALF_PI, type MaterialKey, type Part, sphere, torus} from './crowdShapes';
+import {bothSides, type RivalLook} from './heroRivalLooks';
+
+/** Flat five-point star facing -Z. */
+function star(r: number) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const d = i % 2 ? r * 0.45 : r;
+    if (i === 0) shape.moveTo(Math.sin(a) * d, Math.cos(a) * d);
+    else shape.lineTo(Math.sin(a) * d, Math.cos(a) * d);
+  }
+  const g = new THREE.ExtrudeGeometry(shape, {depth: 0.016, bevelEnabled: false});
+  g.translate(0, 0, -0.008);
+  return g;
+}
+
+export function pipLook(): RivalLook {
+  const teal = '#0f766e';
+  const gold = '#fbbf24';
+  const leather = '#3b2416';
+  const hat = '#0d6b63';
+  const tip: [number, number, number] = [0.04, 0, -0.1];
+  const cuff = (s: number): Part[] => [{geo: cyl(0.13, 0.13, 0.08, 14), color: leather, pos: [0.4 * s, 0.86, 0]}];
+  return {
+    recolor: {
+      '#be185d': teal,
+      '#f472b6': '#0d9488',
+      '#d9468f': teal,
+      '#9d174d': leather,
+      '#312e81': teal,
+      '#2a2670': leather,
+    },
+    // The little feathered cap gives way to the wide hat.
+    drop: (p, bone) =>
+      bone === 'torso' && (['#a3134f', '#e8559b', '#ec4899'].includes(p.color) || (p.color === '#f472b6' && (p.pos?.[1] ?? 0) > 2)),
+    add: {
+      torso: [
+        // Wide-brimmed hat with a gold rim and a big gold feather.
+        {geo: cyl(0.52, 0.52, 0.035, 28), color: hat, pos: [0, 1.92, 0], rot: tip},
+        {geo: torus(0.52, 0.028), color: gold, pos: [0, 1.92, 0], rot: [HALF_PI + tip[0], 0, tip[2]]},
+        {geo: cyl(0.2, 0.25, 0.24, 18), color: hat, pos: [-0.01, 2.04, 0], rot: tip},
+        {geo: sphere(0.2, 16, 10), color: hat, pos: [-0.02, 2.16, 0], rot: tip, scale: [1, 0.35, 1]},
+        {geo: torus(0.245, 0.025), color: '#115e59', pos: [-0.005, 1.97, 0], rot: [HALF_PI + tip[0], 0, tip[2]]},
+        {geo: capsule(0.075, 0.3), color: gold, pos: [-0.27, 2.2, 0.04], rot: [0.2, 0, 0.35], scale: [1, 1, 0.35]},
+        {geo: capsule(0.055, 0.18), color: gold, pos: [-0.33, 2.42, 0.06], rot: [0.2, 0, 0.8], scale: [1, 1, 0.35]},
+        // Gold line down the front, a crossed bandolier and a gold buckle.
+        {geo: box(0.035, 0.42, 0.02), color: gold, pos: [0, 1.17, -0.282]},
+        {geo: torus(0.17, 0.02), color: gold, pos: [0, 1.52, 0], rot: [HALF_PI, 0, 0]},
+        {geo: capsule(0.04, 0.6), color: leather, pos: [0, 1.15, -0.275], rot: [0, 0, 0.72], scale: [1, 1, 0.5]},
+        {geo: capsule(0.04, 0.6), color: leather, pos: [0, 1.15, -0.275], rot: [0, 0, -0.72], scale: [1, 1, 0.5]},
+        {geo: box(0.13, 0.1, 0.04), color: gold, mat: 'metal', pos: [0, 0.9, -0.3]},
+        // Lute slung across the back.
+        {geo: sphere(0.2, 16, 12), color: '#a0522d', pos: [0.1, 1.0, 0.33], rot: [0, 0, 0.55], scale: [1, 1.2, 0.4]},
+        {geo: cyl(0.05, 0.05, 0.02, 12), color: leather, pos: [0.1, 1.0, 0.25], rot: [HALF_PI, 0, 0]},
+        {geo: box(0.07, 0.42, 0.04), color: '#7c3f1d', pos: [-0.12, 1.36, 0.33], rot: [0, 0, 0.55]},
+        {geo: box(0.12, 0.13, 0.05), color: '#a0522d', pos: [-0.25, 1.56, 0.33], rot: [0, 0, 0.55]},
+      ],
+      ...bothSides(cuff, false),
+    },
+  };
+}
+
+export function vexLook(): RivalLook {
+  const black = '#111827';
+  const green = '#22c55e';
+  const glow: [string, MaterialKey] = ['#16a34a', 'glow'];
+  const collar = '#0b1120';
+  const hatStar = (a: number, y: number, r: number, size: number): Part => ({
+    geo: star(size),
+    color: '#16a34a',
+    mat: 'glow',
+    pos: [Math.sin(a) * r, y, -Math.cos(a) * r],
+    rot: [0.38, -a, 0],
+  });
+  return {
+    recolor: {
+      '#5b25ad': black,
+      '#c084fc': glow,
+      '#d8b4fe': glow,
+      '#1e1b4b': collar,
+      '#16133a': collar,
+      '#5b21b6': '#1a1f2e',
+      '#e0a82e': glow,
+    },
+    add: {
+      torso: [
+        // High collar standing up behind the head.
+        {geo: box(0.2, 0.32, 0.04), color: collar, pos: [-0.2, 1.6, -0.08], rot: [0.1, -0.9, -0.25]},
+        {geo: box(0.2, 0.32, 0.04), color: collar, pos: [0.2, 1.6, -0.08], rot: [0.1, 0.9, 0.25]},
+        {geo: box(0.4, 0.36, 0.04), color: collar, pos: [0, 1.62, 0.17], rot: [-0.25, 0, 0]},
+        // Monocle with a green lens and a chain.
+        {geo: torus(0.052, 0.012), color: '#9ca3af', mat: 'metal', pos: [0.085, 1.77, -0.272]},
+        {geo: cyl(0.045, 0.045, 0.008, 14), color: green, mat: 'glow', pos: [0.085, 1.77, -0.274], rot: [HALF_PI, 0, 0]},
+        {geo: capsule(0.006, 0.14), color: '#9ca3af', mat: 'metal', pos: [0.13, 1.66, -0.262], rot: [0, 0, 0.25]},
+        // Glowing stars on the hat.
+        hatStar(-0.5, 2.06, 0.25, 0.04),
+        hatStar(0.55, 2.1, 0.24, 0.035),
+        hatStar(-0.2, 2.24, 0.19, 0.03),
+      ],
+    },
+  };
+}
+```
+
+That's the full change.

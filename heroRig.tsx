@@ -28,6 +28,7 @@ import {type Armor, barbarianParts, type HeroBone, type HeroParts, offset, PIVOT
 import {bardParts} from './heroBard';
 import {monkParts} from './heroMonk';
 import {paladinParts} from './heroPaladin';
+import {applyRival, rivalAccent, rivalFor} from './heroRivals';
 import {rogueParts} from './heroRogue';
 import {HeroWeapon, MOUNTS} from './heroWeapons';
 import {wizardParts} from './heroWizard';
@@ -61,6 +62,8 @@ interface HeroModelProps {
     hitFlash: number;
   }>;
   isMoving: boolean;
+  /** A rival champion's name: dresses the class in that rival's own look (heroRivals.ts). */
+  rival?: string;
 }
 
 export function HeroModel(props: HeroModelProps) {
@@ -74,8 +77,9 @@ interface BakedMesh {
   castShadow: boolean;
 }
 
-function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving}: HeroModelProps) {
+function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving, rival}: HeroModelProps) {
   const def = HERO_CLASSES[classId];
+  const look = rivalFor(rival, classId);
   const armorKey = [...ownedArmor].sort().join(',');
   const materials = useMemo(createMaterials, []);
   const baked = useMemo(() => {
@@ -85,7 +89,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
       sandals: ownedArmor.includes('socks_sandals'),
       robe: ownedArmor.includes('arch_bathrobe'),
     };
-    const parts = PART_BUILDERS[classId]!(armor);
+    const parts = applyRival(look, PART_BUILDERS[classId]!(armor));
     const out = {} as Record<HeroBone, BakedMesh[]>;
     for (const bone of Object.keys(PIVOTS) as HeroBone[]) {
       out[bone] = [];
@@ -99,7 +103,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
     return out;
     // armorKey stands in for ownedArmor so a new array with the same items doesn't rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classId, armorKey, materials]);
+  }, [classId, armorKey, materials, look]);
 
   useEffect(
     () => () => {
@@ -277,7 +281,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
       <mesh ref={auraRef} position={[0, 0.06, 0]} rotation={[-HALF_PI, 0, 0]} visible={false}>
         <ringGeometry args={[0.68, 0.96, 24]} />
         <meshBasicMaterial
-          color={classId === 'barbarian' ? '#ef4444' : def.accentColor}
+          color={look ? rivalAccent(look) : classId === 'barbarian' ? '#ef4444' : def.accentColor}
           transparent
           opacity={0.75}
           side={THREE.DoubleSide}
