@@ -41,6 +41,12 @@ const PARTS: Record<BreakableKind, Part[]> = {
     {shape: 'sphere', mat: 'clay', pos: [0, 0.45, 0], scale: [0.55, 0.5, 0.55]},
     {shape: 'cyl', mat: 'clay', pos: [0, 0.92, 0], scale: [0.3, 0.22, 0.3]},
   ],
+  chest: [
+    {shape: 'box', mat: 'woodDark', pos: [0, 0.35, 0], scale: [1.3, 0.7, 0.85]},
+    {shape: 'cyl', mat: 'wood', pos: [0, 0.72, 0], scale: [0.42, 1.3, 0.42], rot: [0, 0, Math.PI / 2]},
+    {shape: 'box', mat: 'gold', pos: [0, 0.55, 0], scale: [0.14, 0.9, 0.9]},
+    {shape: 'box', mat: 'gold', pos: [0, 0.55, -0.44], scale: [0.22, 0.24, 0.06]},
+  ],
   goldVein: [
     {shape: 'rock', mat: 'stone', pos: [0, 0.6, 0], scale: [1.15, 0.85, 1.0]},
     {shape: 'gem', mat: 'gold', pos: [0.45, 1.0, 0.25], scale: [0.32, 0.4, 0.32]},

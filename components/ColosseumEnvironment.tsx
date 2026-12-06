@@ -7,6 +7,7 @@ import {FlameGlow} from '../lookdev';
 import {DECOR_BRAZIER} from '../modelDecorBrazier';
 import {PackedModel} from '../packedModel';
 import {Spectators} from '../spectators';
+import {BannerHangers} from './BannerHangers';
 import {createSeededRandom} from '../utils';
 
 
@@ -344,15 +345,15 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
                   <boxGeometry args={[seg.segLen * 1.1, 0.9, 1.0]} />
                   <meshStandardMaterial color="#a68967" roughness={0.86} />
                 </mesh>
-                {/* Colorful Hanging Tournament Banner */}
-                <mesh position={[0, 5.5, -0.05]} castShadow>
+                {/* Colorful Hanging Tournament Banner, hung from a rod under the arch beam (BannerHangers.tsx) */}
+                <mesh position={[0, 5.85, -0.05]} castShadow>
                   <boxGeometry args={[1.35, 3.2, 0.08]} />
                   <meshStandardMaterial
                     color={seg.bannerColor}
                     roughness={0.75}
                   />
                 </mesh>
-                <mesh position={[0, 5.6, -0.1]}>
+                <mesh position={[0, 5.95, -0.1]}>
                   <octahedronGeometry args={[0.32, 0]} />
                   <meshStandardMaterial
                     color="#fbbf24"
@@ -377,6 +378,8 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
           )}
         </group>
       ))}
+
+      <BannerHangers segments={wallSegments} />
 
       {/* Fans in the back and side stands */}
       <Spectators segments={wallSegments} />

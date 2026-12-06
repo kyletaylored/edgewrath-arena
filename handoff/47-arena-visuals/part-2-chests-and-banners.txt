@@ -1,0 +1,381 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 3 for batch 47. It adds treasure chests as a breakable prop (one to three per stage, drawn from the treasure chest model already in the project), hangs every arena banner from an iron rod under its arch, and adds a new file for the chest's coin burst that the next part switches on. The game works after this part: chests already break and pay out gold.
+
+**1. Create a new file `chestFx.tsx`** with exactly this code:
+
+```tsx
+/**
+ * Treasure chests bursting open: a fountain of spinning gold coins that rain
+ * down and bounce, plus a bonus on top of the chest's gold (a heal or a burst
+ * of XP crystals, or neither).
+ *
+ * Game.tsx pays out the chest's gold and puffs its wood and gold debris like
+ * any other prop, then calls `openChest` for the rest, and draws <ChestFx />.
+ */
+
+import {useFrame} from '@react-three/fiber';
+import React, {useEffect, useMemo, useRef} from 'react';
+import * as THREE from 'three';
+import {gameAudio} from './utils/helper';
+import {dropSurvivorXp} from './survivor';
+
+const MAX_COINS = 64;
+const COINS_PER_CHEST = 26;
+const COIN_LIFE = 1.7;
+const GRAVITY = 15;
+
+interface Coin {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  age: number;
+}
+
+const coins: Coin[] = Array.from({length: MAX_COINS}, () => ({active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, age: 0}));
+let nextCoin = 0;
+
+type Puff = (x: number, y: number, z: number, color: string, count: number, speed: number, size: number) => void;
+type Ring = (x: number, z: number, r: number, color: string, sec: number, danger: boolean) => void;
+
+/** Bursts a chest open at (x, z): coins, sparkle, and the bonus heal or crystals. */
+export function openChest(x: number, z: number, sim: {hp: number; maxHp: number; playerPos: {x: number; z: number}}, puff: Puff, ring: Ring) {
+  for (let i = 0; i < COINS_PER_CHEST; i++) {
+    const c = coins[nextCoin];
+    nextCoin = (nextCoin + 1) % MAX_COINS;
+    const a = Math.random() * Math.PI * 2;
+    const out = 1.2 + Math.random() * 2.6;
+    c.active = true;
+    c.x = x;
+    c.y = 0.9;
+    c.z = z;
+    c.vx = Math.sin(a) * out;
+    c.vz = Math.cos(a) * out;
+    c.vy = 6 + Math.random() * 4;
+    c.spin = Math.random() * Math.PI * 2;
+    c.age = -Math.random() * 0.15;
+  }
+  puff(x, 1.1, z, '#fde047', 18, 6, 0.16);
+  ring(x, z, 2.6, '#fbbf24', 0.45, false);
+  gameAudio.playPowerupChime();
+
+  const roll = Math.random();
+  if (roll < 0.4 && sim.hp > 0) {
+    sim.hp = Math.min(sim.maxHp, sim.hp + Math.max(20, sim.maxHp * 0.2));
+    puff(sim.playerPos.x, 1.4, sim.playerPos.z, '#4ade80', 12, 3.5, 0.18);
+  } else if (roll < 0.75) {
+    // A crystal burst: six XP crystals scattered round the chest.
+    dropSurvivorXp(x, z, 12);
+    dropSurvivorXp(x, z, 12);
+    puff(x, 1.0, z, '#a78bfa', 12, 5, 0.16);
+  }
+}
+
+export function clearChestFx() {
+  for (const c of coins) c.active = false;
+}
+
+const _obj = new THREE.Object3D();
+
+export function ChestFx() {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const res = useMemo(
+    () => ({
+      geo: new THREE.CylinderGeometry(0.14, 0.14, 0.04, 10),
+      mat: new THREE.MeshStandardMaterial({color: '#fbbf24', emissive: '#b45309', emissiveIntensity: 0.5, metalness: 0.7, roughness: 0.3}),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      res.geo.dispose();
+      res.mat.dispose();
+    },
+    [res],
+  );
+
+  useFrame((_, rawDt) => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dt = Math.min(rawDt, 0.05);
+    for (let i = 0; i < MAX_COINS; i++) {
+      const c = coins[i];
+      if (c.active) {
+        c.age += dt;
+        if (c.age >= COIN_LIFE) c.active = false;
+      }
+      if (!c.active || c.age < 0) {
+        _obj.position.set(0, -50, 0);
+        _obj.scale.set(0, 0, 0);
+        _obj.updateMatrix();
+        mesh.setMatrixAt(i, _obj.matrix);
+        continue;
+      }
+      c.vy -= GRAVITY * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.z += c.vz * dt;
+      if (c.y < 0.04) {
+        // Bounce once or twice, losing most of the speed, then settle.
+        c.y = 0.04;
+        c.vy = Math.abs(c.vy) > 1.5 ? -c.vy * 0.4 : 0;
+        c.vx *= 0.55;
+        c.vz *= 0.55;
+      }
+      const resting = c.y <= 0.04 && c.vy === 0;
+      if (!resting) c.spin += dt * 14;
+      const k = Math.min(1, (COIN_LIFE - c.age) / 0.3);
+      _obj.position.set(c.x, c.y, c.z);
+      _obj.rotation.set(resting ? 0 : c.spin, c.spin * 0.3, resting ? 0 : Math.PI / 2);
+      _obj.scale.set(k, k, k);
+      _obj.updateMatrix();
+      mesh.setMatrixAt(i, _obj.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return <instancedMesh ref={ref} args={[res.geo, res.mat, MAX_COINS]} castShadow frustumCulled={false} />;
+}
+```
+
+**2. `breakables.ts`** (4 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * Breakable arena props: crates, barrels and pots that pop open for gold, XP or
+ * a snack, gold veins and crystal clusters that take longer but pay out more,
+ * and stone pillars that work as cover until they crumble.
+ *
+ * Game.tsx owns the simulation and calls in at a few points:
+```
+
+and replace it with:
+
+```
+/**
+ * Breakable arena props: crates, barrels and pots that pop open for gold, XP or
+ * a snack, rare treasure chests that burst with gold, gold veins and crystal
+ * clusters that take longer but pay out more, and stone pillars that work as cover until they crumble.
+ *
+ * Game.tsx owns the simulation and calls in at a few points:
+```
+
+2) Find this exact block:
+
+```
+import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+
+export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'goldVein' | 'crystal' | 'pillar';
+
+export interface BreakableDef {
+```
+
+and replace it with:
+
+```
+import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+
+export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'chest' | 'goldVein' | 'crystal' | 'pillar';
+
+export interface BreakableDef {
+```
+
+3) Find this exact block:
+
+```
+  barrel: {hp: 40, radius: 0.65, gold: 2, xp: 3, heal: 0, debris: ['#92400e', '#57534e'], autoTarget: true},
+  pot: {hp: 14, radius: 0.55, gold: 4, xp: 0, heal: 12, debris: ['#c2410c', '#fdba74'], autoTarget: true},
+  goldVein: {hp: 150, radius: 1.15, gold: 16, xp: 2, heal: 0, debris: ['#fbbf24', '#78716c'], autoTarget: true},
+  crystal: {hp: 120, radius: 1.05, gold: 2, xp: 12, heal: 0, debris: ['#a78bfa', '#60a5fa'], autoTarget: true},
+```
+
+and replace it with:
+
+```
+  barrel: {hp: 40, radius: 0.65, gold: 2, xp: 3, heal: 0, debris: ['#92400e', '#57534e'], autoTarget: true},
+  pot: {hp: 14, radius: 0.55, gold: 4, xp: 0, heal: 12, debris: ['#c2410c', '#fdba74'], autoTarget: true},
+  // Rarer and richer than a crate; chestFx.ts adds the coin fountain and the bonus heal or crystal burst.
+  chest: {hp: 60, radius: 0.8, gold: 22, xp: 3, heal: 0, debris: ['#8b5a2b', '#fbbf24'], autoTarget: true},
+  goldVein: {hp: 150, radius: 1.15, gold: 16, xp: 2, heal: 0, debris: ['#fbbf24', '#78716c'], autoTarget: true},
+  crystal: {hp: 120, radius: 1.05, gold: 2, xp: 12, heal: 0, debris: ['#a78bfa', '#60a5fa'], autoTarget: true},
+```
+
+4) Find this exact block:
+
+```
+    }
+  }
+}
+
+```
+
+and replace it with:
+
+```
+    }
+  }
+
+  // One to three treasure chests, out in the open band away from the middle.
+  const chests = 1 + Math.floor(rng() * 3);
+  for (let i = 0; i < chests; i++) place('chest', 0.35, 0.9);
+}
+
+```
+
+**3. `breakablesView.tsx`** (1 edit):
+
+1) Find this exact block:
+
+```
+    {shape: 'sphere', mat: 'clay', pos: [0, 0.45, 0], scale: [0.55, 0.5, 0.55]},
+    {shape: 'cyl', mat: 'clay', pos: [0, 0.92, 0], scale: [0.3, 0.22, 0.3]},
+  ],
+  goldVein: [
+```
+
+and replace it with:
+
+```
+    {shape: 'sphere', mat: 'clay', pos: [0, 0.45, 0], scale: [0.55, 0.5, 0.55]},
+    {shape: 'cyl', mat: 'clay', pos: [0, 0.92, 0], scale: [0.3, 0.22, 0.3]},
+  ],
+  chest: [
+    {shape: 'box', mat: 'woodDark', pos: [0, 0.35, 0], scale: [1.3, 0.7, 0.85]},
+    {shape: 'cyl', mat: 'wood', pos: [0, 0.72, 0], scale: [0.42, 1.3, 0.42], rot: [0, 0, Math.PI / 2]},
+    {shape: 'box', mat: 'gold', pos: [0, 0.55, 0], scale: [0.14, 0.9, 0.9]},
+    {shape: 'box', mat: 'gold', pos: [0, 0.55, -0.44], scale: [0.22, 0.24, 0.06]},
+  ],
+  goldVein: [
+```
+
+**4. `breakableModels.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+import {PROP_CRATE} from './modelPropCrate';
+import {PROP_POT} from './modelPropPot';
+
+/** Which props have a model, and how tall each stands (metres). */
+```
+
+and replace it with:
+
+```
+import {PROP_CRATE} from './modelPropCrate';
+import {PROP_POT} from './modelPropPot';
+import {TREASURE_CHEST} from './modelTreasureChest';
+
+/** Which props have a model, and how tall each stands (metres). */
+```
+
+2) Find this exact block:
+
+```
+  {kind: 'barrel', model: PROP_BARREL, height: 1.2},
+  {kind: 'pot', model: PROP_POT, height: 1.1},
+];
+
+```
+
+and replace it with:
+
+```
+  {kind: 'barrel', model: PROP_BARREL, height: 1.2},
+  {kind: 'pot', model: PROP_POT, height: 1.1},
+  {kind: 'chest', model: TREASURE_CHEST, height: 1.05},
+];
+
+```
+
+**5. `components/ColosseumEnvironment.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+import {PackedModel} from '../packedModel';
+import {Spectators} from '../spectators';
+import {createSeededRandom} from '../utils';
+
+```
+
+and replace it with:
+
+```
+import {PackedModel} from '../packedModel';
+import {Spectators} from '../spectators';
+import {BannerHangers} from './BannerHangers';
+import {createSeededRandom} from '../utils';
+
+```
+
+2) Find this exact block:
+
+```
+                  <meshStandardMaterial color="#a68967" roughness={0.86} />
+                </mesh>
+                {/* Colorful Hanging Tournament Banner */}
+                <mesh position={[0, 5.5, -0.05]} castShadow>
+                  <boxGeometry args={[1.35, 3.2, 0.08]} />
+                  <meshStandardMaterial
+```
+
+and replace it with:
+
+```
+                  <meshStandardMaterial color="#a68967" roughness={0.86} />
+                </mesh>
+                {/* Colorful Hanging Tournament Banner, hung from a rod under the arch beam (BannerHangers.tsx) */}
+                <mesh position={[0, 5.85, -0.05]} castShadow>
+                  <boxGeometry args={[1.35, 3.2, 0.08]} />
+                  <meshStandardMaterial
+```
+
+3) Find this exact block:
+
+```
+                  />
+                </mesh>
+                <mesh position={[0, 5.6, -0.1]}>
+                  <octahedronGeometry args={[0.32, 0]} />
+                  <meshStandardMaterial
+```
+
+and replace it with:
+
+```
+                  />
+                </mesh>
+                <mesh position={[0, 5.95, -0.1]}>
+                  <octahedronGeometry args={[0.32, 0]} />
+                  <meshStandardMaterial
+```
+
+4) Find this exact block:
+
+```
+      ))}
+
+      {/* Fans in the back and side stands */}
+      <Spectators segments={wallSegments} />
+```
+
+and replace it with:
+
+```
+      ))}
+
+      <BannerHangers segments={wallSegments} />
+
+      {/* Fans in the back and side stands */}
+      <Spectators segments={wallSegments} />
+```
+
+That's the full change.
