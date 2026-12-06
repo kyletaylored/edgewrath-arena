@@ -58,15 +58,21 @@ const HUD_CSS = `
 .ew-orb:hover { filter: brightness(1.2); } .ew-orb:active { transform: translateY(1px) scale(.96); }
 .ew-orb:focus-visible { outline: 2px solid #fde68a; outline-offset: .4em; }
 
-.ew-tag { --a: #facc15; position: relative; display: flex; align-items: center; gap: .4em; height: 1.95em; padding: 0 .7em 0 2.15em; border-radius: .4em;
+.ew-tag { --a: #facc15; position: relative; display: flex; align-items: center; gap: .4em; height: 2em; padding: 0 .7em 0 2.2em; border-radius: .4em;
   border: .1em solid transparent; white-space: nowrap; font-weight: 600; font-size: 1em; font-variant-numeric: tabular-nums; color: #fff3d6; text-shadow: 0 .08em 0 #000;
   background: linear-gradient(180deg,rgba(58,38,24,.94),rgba(26,16,10,.94)) padding-box, linear-gradient(180deg,#e0b24a,#6b4a16) border-box;
   box-shadow: 0 0 0 1px rgba(11,7,5,.9), 0 .15em .35em rgba(0,0,0,.55); }
-.ew-tag--r { padding: 0 2.15em 0 .7em; }
-.ew-tag-gem { position: absolute; top: 50%; left: -.35em; width: 2.2em; height: 2.2em; transform: translateY(-50%); border-radius: 9999px; display: grid; place-items: center; color: var(--a);
+.ew-tag--r { padding: 0 2.2em 0 .7em; }
+.ew-tag-gem { position: absolute; top: 50%; left: -.3em; width: 1.9em; height: 1.9em; transform: translateY(-50%); border-radius: 9999px; display: grid; place-items: center; color: var(--a);
   background: radial-gradient(circle at 50% 30%,#4a3726,#140c07 75%); box-shadow: 0 0 0 .1em #0b0705, 0 0 0 .22em var(--a), 0 0 0 .3em #0b0705, inset 0 .1em .25em rgba(0,0,0,.85), 0 0 .5em color-mix(in srgb,var(--a) 40%,transparent); }
 .ew-tag--r .ew-tag-gem { left: auto; right: -.35em; }
 .ew-tag-label { font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: .8em; letter-spacing: .05em; }
+.ew-stage { font-size: .95em; letter-spacing: .12em; word-spacing: .1em; }
+/* The survive timer: a small plaque hanging under the stage and experience bars. */
+.ew-plaque { align-self: center; margin-top: .05em; padding: .12em .9em; border-radius: 0 0 .5em .5em; border: .1em solid transparent; border-top: 0;
+  font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: .85em; letter-spacing: .06em; white-space: nowrap; text-shadow: 0 .08em 0 #000;
+  background: linear-gradient(180deg,rgba(40,26,16,.95),rgba(18,11,6,.95)) padding-box, linear-gradient(180deg,#6b4a16,#e0b24a) border-box;
+  box-shadow: 0 .15em .35em rgba(0,0,0,.55); }
 .ew-meter { position: relative; display: inline-block; width: 4.2em; height: .6em; border-radius: 9999px; overflow: hidden; border: .08em solid transparent;
   background: linear-gradient(#0d0805,#1d120a) padding-box, ${IRON_RIM} border-box; }
 .ew-meter > span { display: block; height: 100%; }

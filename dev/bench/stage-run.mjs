@@ -73,7 +73,7 @@ for (let s = 0; s < CAP; s++) {
     const hp = document.querySelector('[data-hero-hp]')?.dataset.hp ?? null;
     const top = document.querySelector('[data-testid=hud-level]')?.parentElement?.innerText ?? '';
     const boss = top.match(/^\\s*\\d+\\s*\\n([^\\n]+)\\n(\\d+)\\/(\\d+)/);
-    const stageNo = Number(txt.match(/Stage (\\d+)\\/10/)?.[1] ?? 0);
+    const stageNo = Number(document.querySelector('[data-testid=hud-stage]')?.textContent?.match(/(\\d+)/)?.[1] ?? txt.match(/Stage (\\d+)\\/10/)?.[1] ?? 0);
     return {stageNo, hp, lv: document.querySelector('[data-testid=hud-level]')?.textContent, foes: document.querySelector('[data-testid=hud-foes]')?.textContent,
       surv: txt.match(/Survive (\\d+:\\d+)/)?.[1] ?? null, boss: boss ? {name: boss[1], hp: +boss[2], max: +boss[3]} : null,
       ready: [...document.querySelectorAll('span')].some((x) => x.textContent === 'Ready!'), card: /Choose an upgrade/i.test(txt),

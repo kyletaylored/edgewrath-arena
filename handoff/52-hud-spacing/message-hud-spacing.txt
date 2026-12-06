@@ -1,0 +1,169 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is batch 52, a single message that tidies the top HUD. The gold, score, Sir Bumbles, stage, foe and hype tags are spaced out so their round icons no longer overlap. The survive timer moves out of the stage bar onto a small plaque hanging under the bars, so the milestone sockets have the bar to themselves, and the flag at the bar's end is gone (the last socket marks the end). The stage tag now reads just '1 / 10'.
+
+**1. `components/GameHud.tsx`** (5 edits):
+
+1) Find this exact block:
+
+```
+ */
+
+import { Castle, Coins, Crown, Flag, Pause, Shield, Skull, Star, Swords } from 'lucide-react';
+import React from 'react';
+import { TOTAL_LEVELS } from '../constants';
+```
+
+and replace it with:
+
+```
+ */
+
+import { Castle, Coins, Crown, Pause, Shield, Skull, Star, Swords } from 'lucide-react';
+import React from 'react';
+import { TOTAL_LEVELS } from '../constants';
+```
+
+2) Find this exact block:
+
+```
+                                    {hasChampion ? <Crown size="1em" /> : <Swords size="1em" />}
+                                </Milestone>
+                                <div className={`ew-bar-label tabular-nums ${hurry ? 'text-red-200' : 'text-amber-50'}`}>
+                                    <span className="truncate px-[.6em] rounded-[.3em] bg-[rgba(15,9,5,.78)]">
+                                        {s.timeLeft !== null
+                                            ? `Survive ${formatTime(s.timeLeft)}`
+                                            : `Clear the arena · ${hud.enemiesRemaining} left`}
+                                    </span>
+                                </div>
+                                <Flag size="1em" className="absolute right-[.75em] top-1/2 -translate-y-1/2 z-[1] text-amber-200" />
+                            </>
+                        )}
+```
+
+and replace it with:
+
+```
+                                    {hasChampion ? <Crown size="1em" /> : <Swords size="1em" />}
+                                </Milestone>
+                            </>
+                        )}
+```
+
+3) Find this exact block:
+
+```
+                        <div style={{ width: `${xpRatio * 100}%` }} />
+                    </div>
+                </div>
+
+```
+
+and replace it with:
+
+```
+                        <div style={{ width: `${xpRatio * 100}%` }} />
+                    </div>
+                    {/* The timer hangs under the bars, so the milestone sockets have the bar to themselves. */}
+                    {!bossUp && (
+                        <div className={`ew-plaque tabular-nums ${hurry ? 'text-red-200' : 'text-amber-50'}`}>
+                            {s.timeLeft !== null
+                                ? `Survive ${formatTime(s.timeLeft)}`
+                                : `Clear the arena · ${hud.enemiesRemaining} left`}
+                        </div>
+                    )}
+                </div>
+
+```
+
+4) Find this exact block:
+
+```
+            {/* Counters: gold and score on the left, stage and foes on the right */}
+            <div className="flex justify-between items-start gap-[.5em] pl-[.75em] pr-[.75em] pt-[.45em]">
+                <div className="flex flex-col items-start gap-[.5em]">
+                    <Counter accent="#facc15" icon={<Coins size="1.05em" />}>
+                        {loadout.gold}
+```
+
+and replace it with:
+
+```
+            {/* Counters: gold and score on the left, stage and foes on the right */}
+            <div className="flex justify-between items-start gap-[.5em] pl-[.75em] pr-[.75em] pt-[.45em]">
+                <div className="flex flex-col items-start gap-[.7em]">
+                    <Counter accent="#facc15" icon={<Coins size="1.05em" />}>
+                        {loadout.gold}
+```
+
+5) Find this exact block:
+
+```
+                    )}
+                </div>
+                <div className="flex flex-col items-end gap-[.5em]">
+                    <Counter accent="#c084fc" icon={<Castle size="1em" />} right>
+                        <span className="ew-tag-label">
+                            Stage {currentStage.level}/{TOTAL_LEVELS}
+                        </span>
+                    </Counter>
+```
+
+and replace it with:
+
+```
+                    )}
+                </div>
+                <div className="flex flex-col items-end gap-[.7em]">
+                    <Counter accent="#c084fc" icon={<Castle size="1em" />} right>
+                        <span className="ew-tag-label ew-stage" data-testid="hud-stage" aria-label={`Stage ${currentStage.level} of ${TOTAL_LEVELS}`}>
+                            {currentStage.level} / {TOTAL_LEVELS}
+                        </span>
+                    </Counter>
+```
+
+**2. `components/hudStyles.ts`** (1 edit):
+
+1) Find this exact block:
+
+```
+.ew-orb:focus-visible { outline: 2px solid #fde68a; outline-offset: .4em; }
+
+.ew-tag { --a: #facc15; position: relative; display: flex; align-items: center; gap: .4em; height: 1.95em; padding: 0 .7em 0 2.15em; border-radius: .4em;
+  border: .1em solid transparent; white-space: nowrap; font-weight: 600; font-size: 1em; font-variant-numeric: tabular-nums; color: #fff3d6; text-shadow: 0 .08em 0 #000;
+  background: linear-gradient(180deg,rgba(58,38,24,.94),rgba(26,16,10,.94)) padding-box, linear-gradient(180deg,#e0b24a,#6b4a16) border-box;
+  box-shadow: 0 0 0 1px rgba(11,7,5,.9), 0 .15em .35em rgba(0,0,0,.55); }
+.ew-tag--r { padding: 0 2.15em 0 .7em; }
+.ew-tag-gem { position: absolute; top: 50%; left: -.35em; width: 2.2em; height: 2.2em; transform: translateY(-50%); border-radius: 9999px; display: grid; place-items: center; color: var(--a);
+  background: radial-gradient(circle at 50% 30%,#4a3726,#140c07 75%); box-shadow: 0 0 0 .1em #0b0705, 0 0 0 .22em var(--a), 0 0 0 .3em #0b0705, inset 0 .1em .25em rgba(0,0,0,.85), 0 0 .5em color-mix(in srgb,var(--a) 40%,transparent); }
+.ew-tag--r .ew-tag-gem { left: auto; right: -.35em; }
+.ew-tag-label { font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: .8em; letter-spacing: .05em; }
+.ew-meter { position: relative; display: inline-block; width: 4.2em; height: .6em; border-radius: 9999px; overflow: hidden; border: .08em solid transparent;
+  background: linear-gradient(#0d0805,#1d120a) padding-box, ${IRON_RIM} border-box; }
+```
+
+and replace it with:
+
+```
+.ew-orb:focus-visible { outline: 2px solid #fde68a; outline-offset: .4em; }
+
+.ew-tag { --a: #facc15; position: relative; display: flex; align-items: center; gap: .4em; height: 2em; padding: 0 .7em 0 2.2em; border-radius: .4em;
+  border: .1em solid transparent; white-space: nowrap; font-weight: 600; font-size: 1em; font-variant-numeric: tabular-nums; color: #fff3d6; text-shadow: 0 .08em 0 #000;
+  background: linear-gradient(180deg,rgba(58,38,24,.94),rgba(26,16,10,.94)) padding-box, linear-gradient(180deg,#e0b24a,#6b4a16) border-box;
+  box-shadow: 0 0 0 1px rgba(11,7,5,.9), 0 .15em .35em rgba(0,0,0,.55); }
+.ew-tag--r { padding: 0 2.2em 0 .7em; }
+.ew-tag-gem { position: absolute; top: 50%; left: -.3em; width: 1.9em; height: 1.9em; transform: translateY(-50%); border-radius: 9999px; display: grid; place-items: center; color: var(--a);
+  background: radial-gradient(circle at 50% 30%,#4a3726,#140c07 75%); box-shadow: 0 0 0 .1em #0b0705, 0 0 0 .22em var(--a), 0 0 0 .3em #0b0705, inset 0 .1em .25em rgba(0,0,0,.85), 0 0 .5em color-mix(in srgb,var(--a) 40%,transparent); }
+.ew-tag--r .ew-tag-gem { left: auto; right: -.35em; }
+.ew-tag-label { font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: .8em; letter-spacing: .05em; }
+.ew-stage { font-size: .95em; letter-spacing: .12em; word-spacing: .1em; }
+/* The survive timer: a small plaque hanging under the stage and experience bars. */
+.ew-plaque { align-self: center; margin-top: .05em; padding: .12em .9em; border-radius: 0 0 .5em .5em; border: .1em solid transparent; border-top: 0;
+  font-family: 'Cinzel','Georgia',serif; font-weight: 900; font-size: .85em; letter-spacing: .06em; white-space: nowrap; text-shadow: 0 .08em 0 #000;
+  background: linear-gradient(180deg,rgba(40,26,16,.95),rgba(18,11,6,.95)) padding-box, linear-gradient(180deg,#6b4a16,#e0b24a) border-box;
+  box-shadow: 0 .15em .35em rgba(0,0,0,.55); }
+.ew-meter { position: relative; display: inline-block; width: 4.2em; height: .6em; border-radius: 9999px; overflow: hidden; border: .08em solid transparent;
+  background: linear-gradient(#0d0805,#1d120a) padding-box, ${IRON_RIM} border-box; }
+```
+
+That's the full change.

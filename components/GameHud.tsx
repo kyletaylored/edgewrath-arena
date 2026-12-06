@@ -12,7 +12,7 @@
  * (Game.tsx), and the small building blocks are in hudParts.tsx.
  */
 
-import { Castle, Coins, Crown, Flag, Pause, Shield, Skull, Star, Swords } from 'lucide-react';
+import { Castle, Coins, Crown, Pause, Shield, Skull, Star, Swords } from 'lucide-react';
 import React from 'react';
 import { TOTAL_LEVELS } from '../constants';
 import { stageMilestones, useSurvivorUi } from '../survivor';
@@ -96,20 +96,20 @@ export function GameHudTop({ hud, loadout, gameState, currentStage, setIsGameMen
                                 <Milestone at={ms.finale} passed={progress >= ms.finale} label={hasChampion ? 'Champion' : 'Final wave'}>
                                     {hasChampion ? <Crown size="1em" /> : <Swords size="1em" />}
                                 </Milestone>
-                                <div className={`ew-bar-label tabular-nums ${hurry ? 'text-red-200' : 'text-amber-50'}`}>
-                                    <span className="truncate px-[.6em] rounded-[.3em] bg-[rgba(15,9,5,.78)]">
-                                        {s.timeLeft !== null
-                                            ? `Survive ${formatTime(s.timeLeft)}`
-                                            : `Clear the arena · ${hud.enemiesRemaining} left`}
-                                    </span>
-                                </div>
-                                <Flag size="1em" className="absolute right-[.75em] top-1/2 -translate-y-1/2 z-[1] text-amber-200" />
                             </>
                         )}
                     </div>
                     <div className="ew-xpbar" role="progressbar" aria-label="Experience" aria-valuenow={Math.round(xpRatio * 100)}>
                         <div style={{ width: `${xpRatio * 100}%` }} />
                     </div>
+                    {/* The timer hangs under the bars, so the milestone sockets have the bar to themselves. */}
+                    {!bossUp && (
+                        <div className={`ew-plaque tabular-nums ${hurry ? 'text-red-200' : 'text-amber-50'}`}>
+                            {s.timeLeft !== null
+                                ? `Survive ${formatTime(s.timeLeft)}`
+                                : `Clear the arena · ${hud.enemiesRemaining} left`}
+                        </div>
+                    )}
                 </div>
 
                 {/* Pause */}
@@ -129,7 +129,7 @@ export function GameHudTop({ hud, loadout, gameState, currentStage, setIsGameMen
 
             {/* Counters: gold and score on the left, stage and foes on the right */}
             <div className="flex justify-between items-start gap-[.5em] pl-[.75em] pr-[.75em] pt-[.45em]">
-                <div className="flex flex-col items-start gap-[.5em]">
+                <div className="flex flex-col items-start gap-[.7em]">
                     <Counter accent="#facc15" icon={<Coins size="1.05em" />}>
                         {loadout.gold}
                     </Counter>
@@ -148,10 +148,10 @@ export function GameHudTop({ hud, loadout, gameState, currentStage, setIsGameMen
                         </Counter>
                     )}
                 </div>
-                <div className="flex flex-col items-end gap-[.5em]">
+                <div className="flex flex-col items-end gap-[.7em]">
                     <Counter accent="#c084fc" icon={<Castle size="1em" />} right>
-                        <span className="ew-tag-label">
-                            Stage {currentStage.level}/{TOTAL_LEVELS}
+                        <span className="ew-tag-label ew-stage" data-testid="hud-stage" aria-label={`Stage ${currentStage.level} of ${TOTAL_LEVELS}`}>
+                            {currentStage.level} / {TOTAL_LEVELS}
                         </span>
                     </Counter>
                     <Counter accent="#f87171" icon={<Skull size="1em" />} right>
