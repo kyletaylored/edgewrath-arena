@@ -153,6 +153,8 @@ Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D game
 2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data and builds the geometry. With **Debug mode** on (a pause-menu setting stored in `debugMode.ts`), a tag over the model says whether it decoded; otherwise it stays hidden (`showStatus` forces it on). A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
 3. **Budget:** keep a model file under about 12k characters so it fits one message, sent on its own and before the code that uses it. Tell the agent to copy the chunks exactly.
 
+**Props and decor:** `docs/prop-model-brief.md` is the brief for the design agent (concept prompts and 3D specs for 6 breakable props and 7 decor pieces). Its `.glb` files arrive in `docs/models/`.
+
 The earlier PNG route (batch 29: `dev/models-packed/shrink-glb.py` and `pack-png.py`) works locally but not on Playground. The image can't be saved as a project file, and `fetch` can't resolve a relative path in the game's sandboxed page ("Failed to parse URL"). Revisit it if Playground adds an asset manager for 3D games.
 
 ## Design direction (agreed with the user)
