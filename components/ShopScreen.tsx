@@ -102,6 +102,8 @@ export function ShopScreen({
         }));
     };
 
+    const nextStage = ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)];
+
     return (
         <MenuOverlay tone="victory" zIndex={40}>
             <FantasyPanel tone="victory" className="ew-rise !max-w-none !w-[calc(100vw-2rem)] sm:!w-[min(42rem,calc(100vw-2rem))] lg:!w-[min(64rem,calc(100vw-2rem))]">
@@ -127,8 +129,13 @@ export function ShopScreen({
                         onClick={startNextStage}
                         autoFocus
                         className="w-full sm:w-auto sm:min-w-[24rem] !text-sm sm:!text-base">
-                        <Play size={18} />
-                        NEXT: {ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)].name}
+                        <Play size={18} className="shrink-0" />
+                        <span className="min-w-0 flex flex-col items-center leading-tight">
+                            <span className="whitespace-nowrap">NEXT: STAGE {nextStage.level}</span>
+                            <span className="max-w-full truncate text-[11px] sm:text-xs tracking-normal opacity-80">
+                                {nextStage.name}
+                            </span>
+                        </span>
                     </FantasyButton>
 
                     {/* Armory Tabs */}

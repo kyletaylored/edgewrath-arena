@@ -2,17 +2,17 @@
 /* eslint-disable */
 /**
  * The lower half of the in-game HUD (the top is GameHudTop in GameHud.tsx):
- * the callout banner, the equipment tray along the bottom (both hands and the
+ * the arena announcement (HudBanner.tsx), the equipment tray along the bottom (both hands and the
  * special move with its charge), the desktop controls hint and the one-hand
  * touch controls.
  */
 
 import { Zap } from 'lucide-react';
 import React from 'react';
-import { THEME } from '../constants';
 import type { HeroClassDef, HeroLoadout, LiveHudSnapshot, WeaponDef } from '../types';
 import type { GameState } from '../utils/helper';
 import { FallbackIcon, WEAPON_ICONS } from './fantasyIcons';
+import { HudBanner } from './HudBanner';
 import { clamp01, TraySlot } from './hudParts';
 import { OneHandTouchControls } from './OneHandControls';
 import type { TouchState } from './TouchControls';
@@ -50,38 +50,26 @@ export function GameHudOverlays({
     const RightIcon = WEAPON_ICONS[rightWep.id] ?? FallbackIcon;
     return (
         <>
-            {/* Callout banner, just under the top bars */}
-            {playing && hud.bannerText && (
-                <div className="absolute top-[136px] sm:top-[92px] inset-x-0 flex justify-center pointer-events-none z-20 px-3">
-                    <div
-                        className="px-3 py-1 rounded-full bg-stone-950/85 border text-xs sm:text-sm font-extrabold tracking-wide shadow-lg"
-                        style={{
-                            borderColor: hud.bannerAccent,
-                            color: hud.bannerAccent,
-                            fontFamily: THEME.fontDisplay,
-                        }}>
-                        {hud.bannerText}
-                    </div>
-                </div>
-            )}
+            {/* Arena announcement for status changes, held and queued so each one can be read */}
+            <HudBanner text={hud.bannerText} accent={hud.bannerAccent} visible={playing} />
 
             {/* Equipment tray: both hands and the special move */}
             {playing && (
                 <div
-                    className="absolute inset-x-0 flex flex-col items-center gap-1.5 pointer-events-none z-20 px-3"
-                    style={{ bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
+                    className="ew-hud absolute inset-x-0 flex flex-col items-center gap-[.5em] pointer-events-none z-20 px-3"
+                    style={{ bottom: 'calc(.7em + env(safe-area-inset-bottom, 0px))' }}>
                     {!showTouchControls && showDesktopHint && (
-                        <div className="px-3 py-1 rounded-full bg-stone-950/80 border border-amber-400/30 text-[11px] text-amber-100 font-semibold">
+                        <div className="ew-hint">
                             WASD Move · J / L-Click: {leftWep.shortName} · K / R-Click: {rightWep.shortName} · Space / E:{' '}
                             {currentClass.specialName}
                         </div>
                     )}
-                    <div className="flex gap-1.5 p-1.5 rounded-lg bg-black/70 border border-amber-500/40 shadow-lg">
+                    <div className="ew-tray">
                         <TraySlot label={leftWep.shortName} keyHint={showTouchControls ? null : 'J'} color={leftWep.color}>
-                            <LeftIcon size={20} />
+                            <LeftIcon size="1.6em" />
                         </TraySlot>
                         <TraySlot label={rightWep.shortName} keyHint={showTouchControls ? null : 'K'} color={rightWep.color}>
-                            <RightIcon size={20} />
+                            <RightIcon size="1.6em" />
                         </TraySlot>
                         <TraySlot
                             label={isBarbarian ? `Wrath ${Math.round(charge * 100)}%` : specialReady ? 'Ready!' : 'Charging'}
@@ -89,7 +77,7 @@ export function GameHudOverlays({
                             color="#fbbf24"
                             fill={charge}
                             glow={specialReady}>
-                            <Zap size={20} />
+                            <Zap size="1.6em" />
                         </TraySlot>
                     </div>
                 </div>

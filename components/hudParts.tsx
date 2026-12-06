@@ -1,38 +1,73 @@
 // tslint:disable
 /* eslint-disable */
-/** Small building blocks for the in-game HUD in GameHud.tsx. */
+/** Small building blocks for the in-game HUD in GameHud.tsx. Styles are in hudStyles.ts. */
 
 import React from 'react';
+import './hudStyles';
 
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 export const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Keeps white text readable over any bar colour. */
 export const BAR_TEXT_SHADOW = '0 1px 0 #000, 0 0 4px rgba(0,0,0,.9)';
 
-/** An icon on the stage bar at fraction `at` of the way along; it lights up once passed. */
+/** A gem socket on the stage bar at fraction `at` of the way along; it lights up once passed. */
 export function Milestone({ at, passed, label, children }: { at: number; passed: boolean; label: string; children: React.ReactNode }) {
     return (
-        <div
-            className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center border ${passed ? 'bg-amber-200 text-stone-900 border-amber-50' : 'bg-stone-950/85 text-amber-200 border-amber-400/60'}`}
-            style={{ left: `${at * 100}%` }}
-            aria-label={label}>
+        <div className={`ew-socket${passed ? ' ew-socket--lit' : ''}`} style={{ left: `${at * 100}%` }} aria-label={label}>
             {children}
         </div>
     );
 }
 
-/** A dark counter chip with a coloured edge on the outer side. */
-export function Counter({ accent, right, children }: { accent: string; right?: boolean; children: React.ReactNode }) {
+/** Shield-shaped hero level badge. Only the number is text, so harness scripts can read it. */
+export function LevelShield({ level }: { level: number }) {
+    return (
+        <div className="ew-shield" aria-label={`Level ${level}`} data-testid="hud-level">
+            <svg viewBox="0 0 60 70" aria-hidden="true">
+                <defs>
+                    <linearGradient id="ew-shield-rim" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#fff1b8" />
+                        <stop offset=".5" stopColor="#e0b24a" />
+                        <stop offset="1" stopColor="#7a5216" />
+                    </linearGradient>
+                    <linearGradient id="ew-shield-field" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopColor="#5b21b6" />
+                        <stop offset="1" stopColor="#1e1b4b" />
+                    </linearGradient>
+                </defs>
+                <path d="M30 2L57 10V33C57 51 45 62 30 68C15 62 3 51 3 33V10Z" fill="url(#ew-shield-rim)" stroke="#2a1605" strokeWidth="1.5" />
+                <path d="M30 8L51 14.5V33C51 47 42 56 30 61.5C18 56 9 47 9 33V14.5Z" fill="url(#ew-shield-field)" />
+                <path d="M30 8L51 14.5V22C40 18 20 18 9 22V14.5Z" fill="#fff" opacity=".12" />
+                <circle cx="30" cy="3.5" r="2.6" fill="#f8dc8c" stroke="#2a1605" strokeWidth=".8" />
+            </svg>
+            <span>{level}</span>
+        </div>
+    );
+}
+
+/** A leather counter tag with its icon set in a gem socket on the outer end. */
+export function Counter({
+    accent,
+    icon,
+    right,
+    children,
+}: {
+    accent: string;
+    icon?: React.ReactNode;
+    right?: boolean;
+    children: React.ReactNode;
+}) {
     return (
         <div
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-xs sm:text-sm font-bold text-amber-50 tabular-nums whitespace-nowrap"
-            style={right ? { borderRight: `2px solid ${accent}` } : { borderLeft: `2px solid ${accent}` }}>
+            className={`ew-tag${right ? ' ew-tag--r' : ''}${icon ? '' : ' !px-[.7em]'}`}
+            style={{ ['--a' as string]: accent } as React.CSSProperties}>
+            {icon && <span className="ew-tag-gem">{icon}</span>}
             {children}
         </div>
     );
 }
 
-/** One tray slot: an icon over a short label, with an optional charge fill rising from the bottom. */
+/** One tray slot: an icon in an iron socket over a short label, with an optional charge fill rising from the bottom. */
 export function TraySlot({
     label,
     keyHint,
@@ -49,23 +84,15 @@ export function TraySlot({
     children: React.ReactNode;
 }) {
     return (
-        <div className="flex flex-col items-center gap-0.5 w-[62px] sm:w-[70px]">
+        <div className="ew-tslot">
             <div
-                className="relative w-11 h-11 rounded-md border-2 bg-stone-900 flex items-center justify-center overflow-hidden"
-                style={{
-                    borderColor: glow ? '#fde68a' : `${color}aa`,
-                    color: glow ? '#fff7d6' : color,
-                    boxShadow: glow ? '0 0 12px rgba(251,191,36,.85)' : undefined,
-                }}>
-                {fill !== undefined && (
-                    <div className="absolute inset-x-0 bottom-0 bg-amber-500/45" style={{ height: `${fill * 100}%` }} />
-                )}
-                <span className="relative">{children}</span>
-                {keyHint && (
-                    <span className="absolute top-0 left-0.5 text-[8px] font-bold text-stone-300 leading-none">{keyHint}</span>
-                )}
+                className={`ew-tslot-box${glow ? ' ew-tslot-box--ready' : ''}`}
+                style={{ ['--c' as string]: color } as React.CSSProperties}>
+                {fill !== undefined && !glow && <div className="ew-tslot-fill" style={{ height: `${fill * 100}%` }} />}
+                <span className="relative grid place-items-center">{children}</span>
+                {keyHint && <span className="ew-tslot-key">{keyHint}</span>}
             </div>
-            <span className="max-w-full truncate text-[9px] sm:text-[10px] font-bold text-amber-100 leading-tight">{label}</span>
+            <span className="ew-tslot-label">{label}</span>
         </div>
     );
 }

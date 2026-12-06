@@ -1,0 +1,418 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 5 for batch 44. It restyles the HUD building blocks (counter tags, gem sockets, tray slots, the level shield), adds the new arena announcement banner that holds each message for about 3 seconds, and switches the equipment tray, the banner and the crowd hype meter to the new look.
+
+**1. Replace the entire contents of `components/hudParts.tsx`** with exactly this code (delete everything that's there now):
+
+```tsx
+// tslint:disable
+/* eslint-disable */
+/** Small building blocks for the in-game HUD in GameHud.tsx. Styles are in hudStyles.ts. */
+
+import React from 'react';
+import './hudStyles';
+
+export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+export const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** Keeps white text readable over any bar colour. */
+export const BAR_TEXT_SHADOW = '0 1px 0 #000, 0 0 4px rgba(0,0,0,.9)';
+
+/** A gem socket on the stage bar at fraction `at` of the way along; it lights up once passed. */
+export function Milestone({ at, passed, label, children }: { at: number; passed: boolean; label: string; children: React.ReactNode }) {
+    return (
+        <div className={`ew-socket${passed ? ' ew-socket--lit' : ''}`} style={{ left: `${at * 100}%` }} aria-label={label}>
+            {children}
+        </div>
+    );
+}
+
+/** Shield-shaped hero level badge. Only the number is text, so harness scripts can read it. */
+export function LevelShield({ level }: { level: number }) {
+    return (
+        <div className="ew-shield" aria-label={`Level ${level}`} data-testid="hud-level">
+            <svg viewBox="0 0 60 70" aria-hidden="true">
+                <defs>
+                    <linearGradient id="ew-shield-rim" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#fff1b8" />
+                        <stop offset=".5" stopColor="#e0b24a" />
+                        <stop offset="1" stopColor="#7a5216" />
+                    </linearGradient>
+                    <linearGradient id="ew-shield-field" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopColor="#5b21b6" />
+                        <stop offset="1" stopColor="#1e1b4b" />
+                    </linearGradient>
+                </defs>
+                <path d="M30 2L57 10V33C57 51 45 62 30 68C15 62 3 51 3 33V10Z" fill="url(#ew-shield-rim)" stroke="#2a1605" strokeWidth="1.5" />
+                <path d="M30 8L51 14.5V33C51 47 42 56 30 61.5C18 56 9 47 9 33V14.5Z" fill="url(#ew-shield-field)" />
+                <path d="M30 8L51 14.5V22C40 18 20 18 9 22V14.5Z" fill="#fff" opacity=".12" />
+                <circle cx="30" cy="3.5" r="2.6" fill="#f8dc8c" stroke="#2a1605" strokeWidth=".8" />
+            </svg>
+            <span>{level}</span>
+        </div>
+    );
+}
+
+/** A leather counter tag with its icon set in a gem socket on the outer end. */
+export function Counter({
+    accent,
+    icon,
+    right,
+    children,
+}: {
+    accent: string;
+    icon?: React.ReactNode;
+    right?: boolean;
+    children: React.ReactNode;
+}) {
+    return (
+        <div
+            className={`ew-tag${right ? ' ew-tag--r' : ''}${icon ? '' : ' !px-[.7em]'}`}
+            style={{ ['--a' as string]: accent } as React.CSSProperties}>
+            {icon && <span className="ew-tag-gem">{icon}</span>}
+            {children}
+        </div>
+    );
+}
+
+/** One tray slot: an icon in an iron socket over a short label, with an optional charge fill rising from the bottom. */
+export function TraySlot({
+    label,
+    keyHint,
+    color,
+    fill,
+    glow,
+    children,
+}: {
+    label: string;
+    keyHint: string | null;
+    color: string;
+    fill?: number;
+    glow?: boolean;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="ew-tslot">
+            <div
+                className={`ew-tslot-box${glow ? ' ew-tslot-box--ready' : ''}`}
+                style={{ ['--c' as string]: color } as React.CSSProperties}>
+                {fill !== undefined && !glow && <div className="ew-tslot-fill" style={{ height: `${fill * 100}%` }} />}
+                <span className="relative grid place-items-center">{children}</span>
+                {keyHint && <span className="ew-tslot-key">{keyHint}</span>}
+            </div>
+            <span className="ew-tslot-label">{label}</span>
+        </div>
+    );
+}
+```
+
+**2. Create a new file `components/HudBanner.tsx`** with exactly this code:
+
+```tsx
+// tslint:disable
+/* eslint-disable */
+/**
+ * The arena announcement: a big swallowtail ribbon in the upper middle of the
+ * screen for meaningful status changes (a champion entering or enraged, the
+ * horde scattering, tunnel rushes, the crowd's favour). The sim only shows its
+ * banner text for a second or two, so this view keeps each message up for at
+ * least HOLD_MS (longer for champion news) and queues any that arrive while
+ * one is showing. It hides while the level-up cards are open. Styles are in
+ * hudStyles.ts.
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { useSurvivorUi } from '../survivor';
+import './hudStyles';
+
+const HOLD_MS = 3000;
+const HOLD_CHAMPION_MS = 3500;
+const EXIT_MS = 380;
+const QUEUE_MAX = 3;
+
+type Announcement = { text: string; accent: string; id: number };
+
+const holdFor = (text: string) => (/ENTERS|ENRAGED|CHAMPION/i.test(text) ? HOLD_CHAMPION_MS : HOLD_MS);
+
+export function HudBanner({ text, accent, visible }: { text: string | null; accent: string; visible: boolean }) {
+    const [shown, setShown] = useState<Announcement | null>(null);
+    const [leaving, setLeaving] = useState(false);
+    const queue = useRef<Announcement[]>([]);
+    const lastSeen = useRef<string | null>(null);
+    const nextId = useRef(1);
+    const cardsOpen = !!useSurvivorUi().offer;
+
+    // Queue each new message the sim raises; the same text held over several frames counts once.
+    useEffect(() => {
+        if (text === lastSeen.current) return;
+        lastSeen.current = text;
+        if (!text) return;
+        if (shown?.text === text && !leaving) return;
+        if (queue.current.some((q) => q.text === text)) return;
+        queue.current.push({ text, accent, id: nextId.current++ });
+        if (queue.current.length > QUEUE_MAX) queue.current.shift();
+        if (!shown) setShown(queue.current.shift() ?? null);
+    }, [text, accent, shown, leaving]);
+
+    // Hold, play the exit, then move on to the next queued message.
+    useEffect(() => {
+        if (!shown) return;
+        const hold = window.setTimeout(() => setLeaving(true), holdFor(shown.text));
+        return () => window.clearTimeout(hold);
+    }, [shown]);
+    useEffect(() => {
+        if (!leaving) return;
+        const done = window.setTimeout(() => {
+            setLeaving(false);
+            setShown(queue.current.shift() ?? null);
+        }, EXIT_MS);
+        return () => window.clearTimeout(done);
+    }, [leaving]);
+
+    if (!visible || cardsOpen || !shown) return null;
+    return (
+        <div
+            className="ew-hud absolute top-[calc(env(safe-area-inset-top,0px)+11.6em)] sm:top-[calc(env(safe-area-inset-top,0px)+6.4em)] inset-x-0 flex justify-center pointer-events-none z-20 px-3"
+            role="status"
+            aria-live="polite">
+            <div key={shown.id} className={`ew-announce${leaving ? ' ew-announce--out' : ''}`} style={{ ['--a' as string]: shown.accent } as React.CSSProperties}>
+                <span>{shown.text}</span>
+            </div>
+        </div>
+    );
+}
+```
+
+**3. `components/GameHudBottom.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * The lower half of the in-game HUD (the top is GameHudTop in GameHud.tsx):
+ * the callout banner, the equipment tray along the bottom (both hands and the
+ * special move with its charge), the desktop controls hint and the one-hand
+ * touch controls.
+```
+
+and replace it with:
+
+```
+/**
+ * The lower half of the in-game HUD (the top is GameHudTop in GameHud.tsx):
+ * the arena announcement (HudBanner.tsx), the equipment tray along the bottom (both hands and the
+ * special move with its charge), the desktop controls hint and the one-hand
+ * touch controls.
+```
+
+2) Find this exact block:
+
+```
+import { Zap } from 'lucide-react';
+import React from 'react';
+import { THEME } from '../constants';
+import type { HeroClassDef, HeroLoadout, LiveHudSnapshot, WeaponDef } from '../types';
+import type { GameState } from '../utils/helper';
+import { FallbackIcon, WEAPON_ICONS } from './fantasyIcons';
+import { clamp01, TraySlot } from './hudParts';
+import { OneHandTouchControls } from './OneHandControls';
+```
+
+and replace it with:
+
+```
+import { Zap } from 'lucide-react';
+import React from 'react';
+import type { HeroClassDef, HeroLoadout, LiveHudSnapshot, WeaponDef } from '../types';
+import type { GameState } from '../utils/helper';
+import { FallbackIcon, WEAPON_ICONS } from './fantasyIcons';
+import { HudBanner } from './HudBanner';
+import { clamp01, TraySlot } from './hudParts';
+import { OneHandTouchControls } from './OneHandControls';
+```
+
+3) Find this exact block:
+
+```
+    return (
+        <>
+            {/* Callout banner, just under the top bars */}
+            {playing && hud.bannerText && (
+                <div className="absolute top-[136px] sm:top-[92px] inset-x-0 flex justify-center pointer-events-none z-20 px-3">
+                    <div
+                        className="px-3 py-1 rounded-full bg-stone-950/85 border text-xs sm:text-sm font-extrabold tracking-wide shadow-lg"
+                        style={{
+                            borderColor: hud.bannerAccent,
+                            color: hud.bannerAccent,
+                            fontFamily: THEME.fontDisplay,
+                        }}>
+                        {hud.bannerText}
+                    </div>
+                </div>
+            )}
+
+            {/* Equipment tray: both hands and the special move */}
+            {playing && (
+                <div
+                    className="absolute inset-x-0 flex flex-col items-center gap-1.5 pointer-events-none z-20 px-3"
+                    style={{ bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}>
+                    {!showTouchControls && showDesktopHint && (
+                        <div className="px-3 py-1 rounded-full bg-stone-950/80 border border-amber-400/30 text-[11px] text-amber-100 font-semibold">
+                            WASD Move · J / L-Click: {leftWep.shortName} · K / R-Click: {rightWep.shortName} · Space / E:{' '}
+                            {currentClass.specialName}
+                        </div>
+                    )}
+                    <div className="flex gap-1.5 p-1.5 rounded-lg bg-black/70 border border-amber-500/40 shadow-lg">
+                        <TraySlot label={leftWep.shortName} keyHint={showTouchControls ? null : 'J'} color={leftWep.color}>
+                            <LeftIcon size={20} />
+                        </TraySlot>
+                        <TraySlot label={rightWep.shortName} keyHint={showTouchControls ? null : 'K'} color={rightWep.color}>
+                            <RightIcon size={20} />
+                        </TraySlot>
+                        <TraySlot
+```
+
+and replace it with:
+
+```
+    return (
+        <>
+            {/* Arena announcement for status changes, held and queued so each one can be read */}
+            <HudBanner text={hud.bannerText} accent={hud.bannerAccent} visible={playing} />
+
+            {/* Equipment tray: both hands and the special move */}
+            {playing && (
+                <div
+                    className="ew-hud absolute inset-x-0 flex flex-col items-center gap-[.5em] pointer-events-none z-20 px-3"
+                    style={{ bottom: 'calc(.7em + env(safe-area-inset-bottom, 0px))' }}>
+                    {!showTouchControls && showDesktopHint && (
+                        <div className="ew-hint">
+                            WASD Move · J / L-Click: {leftWep.shortName} · K / R-Click: {rightWep.shortName} · Space / E:{' '}
+                            {currentClass.specialName}
+                        </div>
+                    )}
+                    <div className="ew-tray">
+                        <TraySlot label={leftWep.shortName} keyHint={showTouchControls ? null : 'J'} color={leftWep.color}>
+                            <LeftIcon size="1.6em" />
+                        </TraySlot>
+                        <TraySlot label={rightWep.shortName} keyHint={showTouchControls ? null : 'K'} color={rightWep.color}>
+                            <RightIcon size="1.6em" />
+                        </TraySlot>
+                        <TraySlot
+```
+
+4) Find this exact block:
+
+```
+                            fill={charge}
+                            glow={specialReady}>
+                            <Zap size={20} />
+                        </TraySlot>
+                    </div>
+```
+
+and replace it with:
+
+```
+                            fill={charge}
+                            glow={specialReady}>
+                            <Zap size="1.6em" />
+                        </TraySlot>
+                    </div>
+```
+
+**4. `components/HypeMeter.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+/* eslint-disable */
+/**
+ * The Crowd Hype meter: a small chip under the foe counter in the top HUD.
+ * The ticks mark where the crowd throws a gift; at the end the crowd goes
+ * wild. It reads crowdHype.ts in its own animation loop, so the HUD doesn't
+```
+
+and replace it with:
+
+```
+/* eslint-disable */
+/**
+ * The Crowd Hype meter: a counter tag under the foe counter in the top HUD.
+ * The ticks mark where the crowd throws a gift; at the end the crowd goes
+ * wild. It reads crowdHype.ts in its own animation loop, so the HUD doesn't
+```
+
+2) Find this exact block:
+
+```
+                        ? 'linear-gradient(90deg,#fb923c,#f472b6)'
+                        : 'linear-gradient(90deg,#fbbf24,#fb923c)';
+                chipRef.current.style.boxShadow = wild ? '0 0 10px rgba(251,146,60,.9)' : 'none';
+                chipRef.current.dataset.hype = String(Math.round(crowdHype.value));
+            }
+```
+
+and replace it with:
+
+```
+                        ? 'linear-gradient(90deg,#fb923c,#f472b6)'
+                        : 'linear-gradient(90deg,#fbbf24,#fb923c)';
+                chipRef.current.style.filter = wild ? 'drop-shadow(0 0 .45em rgba(251,146,60,.95))' : 'none';
+                chipRef.current.dataset.hype = String(Math.round(crowdHype.value));
+            }
+```
+
+3) Find this exact block:
+
+```
+        <div
+            ref={chipRef}
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-xs sm:text-sm font-bold text-amber-50 whitespace-nowrap"
+            style={{ borderRight: '2px solid #fb923c' }}
+            aria-label="Crowd hype"
+            data-testid="hud-hype">
+            <Megaphone size={12} className="text-orange-300" />
+            <span className="relative inline-block w-12 sm:w-16 h-1.5 rounded-full bg-stone-800 overflow-hidden">
+                <span ref={fillRef} className="block h-full" style={{ width: '0%' }} />
+                {HYPE_TIERS.map((tier) => (
+                    <span key={tier} className="absolute inset-y-0 w-px bg-black/70" style={{ left: `${tier}%` }} />
+                ))}
+            </span>
+```
+
+and replace it with:
+
+```
+        <div
+            ref={chipRef}
+            className="ew-tag ew-tag--r"
+            style={{ ['--a' as string]: '#fb923c' } as React.CSSProperties}
+            aria-label="Crowd hype"
+            data-testid="hud-hype">
+            <span className="ew-tag-gem">
+                <Megaphone size="1em" />
+            </span>
+            <span className="ew-meter sm:!w-[5em]">
+                <span ref={fillRef} style={{ width: '0%' }} />
+                {HYPE_TIERS.map((tier) => (
+                    <span key={tier} className="absolute inset-y-0 !w-px bg-black/70" style={{ left: `${tier}%` }} />
+                ))}
+            </span>
+```
+
+4) Find this exact block:
+
+```
+    );
+}
+```
+
+and replace it with:
+
+```
+    );
+}
+
+```
+
+That's the full change.

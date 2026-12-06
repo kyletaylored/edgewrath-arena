@@ -72,9 +72,9 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `screenshot.mjs <outDir> <url> [shot.png]`: loads a page, reports console errors, optionally saves a screenshot.
   - `playtest.mjs <outDir> <url> <seconds> [kite]`: plays a round and logs HUD state every second. Env: `CLASS=Wizard`, `MOBILE=1`, `SEG=2.5` (seconds per kiting direction; 2.5 makes wide loops), `EXTRA='<js expression>'` (logged every second), `CDP_PORT`.
   - `intro-shots.mjs <outDir> <url>`: screenshots the round intro. Env: `CLASS`, `STEP`, `SHOTS`.
-  - `menus.mjs <outDir> <url>`: screenshots every menu, HUD and shop screen. Env: `MOBILE=1` for 375px, `NO_PREVIEW=1`.
+  - `menus.mjs <outDir> <url>`: screenshots every menu, HUD and shop screen. Env: `MOBILE=1` for 375px, `DESK=1920x1080` for another desktop size, `SHOP_LEVEL=3` for the shop after that stage, `NO_PREVIEW=1`.
   - `frames.mjs` and `tier-check.mjs`: frame-by-frame captures and quality-tier checks.
-- `stage-run.mjs <outDir> <url> <stage>`: plays one whole stage with a kiting bot and prints a JSON summary: outcome, seconds, HP low point, level reached, and when the champion appeared and how long it lasted. Env: `CLASS`, `SEG`, `CAP`, `CDP_PORT`. The bot starts each stage fresh (level 1, no shop gear) and is far worse at dodging than a player, so read its results as a lower bound.
+- `stage-run.mjs <outDir> <url> <stage>`: plays one whole stage with a kiting bot and prints a JSON summary: outcome, seconds, HP low point, level reached, and when the champion appeared and how long it lasted. Env: `CLASS`, `SEG`, `CAP`, `CDP_PORT`, `SHOT_BOSS=1` (screenshots the champion's arrival). The bot starts each stage fresh (level 1, no shop gear) and is far worse at dodging than a player, so read its results as a lower bound.
 - **Long benchmark runs:** use a built copy, not the dev server. Vite hot-reloads every open page when a source file changes, which silently ruins runs in progress. Build with `npx vite build --minify false --outDir <scratch>/bench-dist` (unminified, because the harness finds React components by name), then serve with `npx vite preview --outDir <scratch>/bench-dist --port 5300`.
 - **Contact sheets:** `uv run --with pillow python dev/handoff/contact-sheet.py <dir> '*.jpg' 3`.
 - **Reading values from the running game:** add a temporary line such as `(window as any).__dbg = {...}; // DBG` in the frame loop, log it with `EXTRA='JSON.stringify(window.__dbg)'`, then delete every `// DBG` line (`sed -i '' '/\/\/ DBG$/d' <files>`) before generating messages. Permanent hooks for the harness are `data-testid` attributes (`hud-level`, `hud-foes`, `boss-intro`, `mobile-joystick`, `menu-button`) and `data-hero-hp` on the hero's health bar.
@@ -109,7 +109,9 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
 - **HUD:**
   - `components/GameHud.tsx`: the top bar (XP line, level, stage progress or the champion's health, counters).
   - `components/GameHudBottom.tsx`: the banner, the equipment tray and the touch layer.
-  - `components/hudParts.tsx`: small shared pieces.
+  - `components/hudParts.tsx`: small shared pieces (level shield, counter tags, gem sockets, tray slots).
+  - `components/hudStyles.ts`: the HUD's stylesheet (batch 44). Everything is sized in em off `.ew-hud`, whose font size follows the viewport (13px on phones up to 24px on large monitors), so change sizes there rather than per element.
+  - `components/HudBanner.tsx`: the arena announcement ribbon. It holds each `bannerText` for at least 3 s (3.5 s for champion news) and queues new ones, whatever the sim's timer says, and hides while the upgrade cards are open. Keep `bannerText` for meaningful status changes only.
   - `components/OneHandControls.tsx`: drag anywhere to move, double-tap for the special.
   - `components/TouchControls.tsx`: touch state and detection.
 - **Arena life (batch 37):**
