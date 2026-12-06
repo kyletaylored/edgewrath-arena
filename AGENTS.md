@@ -6,6 +6,7 @@ Read this before changing anything. It records how these games are built, tested
 
 - **EdgeWrath Arena** (the repo root): a Deep Rock Galactic: Survivor-style horde game in React, three.js and @react-three/fiber. You pick one of six hero classes and survive ten colosseum stages against crowds of skeletons and goblins, with rival champions and a final dragon. It runs on **Google Playground**.
 - **Workshop Rumble** (`docs/workshop-rumble/`): a separate 2D HTML5 brawler with multiplayer, also a Playground game, optimized in its own session. See [Workshop Rumble](#workshop-rumble-docsworkshop-rumble) below.
+- **Starting a new Playground game:** `docs/playground-new-game-prompt.md` explains how to write the first prompt so Playground's agent skips its default menu and HUD and uses the art approach that works. It ends with a fill-in template.
 - Reference material: `docs/model-build-plan.md` (how concept sheets become models), `docs/art-brief.md`, `docs/holiday-game-agent-brief.md`, and the concept sheets in `assets/characters/` (with `manifest.json` holding each image's generation prompt).
 
 ## The one big constraint: Playground
@@ -71,6 +72,8 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `intro-shots.mjs <outDir> <url>`: screenshots the round intro. Env: `CLASS`, `STEP`, `SHOTS`.
   - `menus.mjs <outDir> <url>`: screenshots every menu, HUD and shop screen. Env: `MOBILE=1` for 375px, `NO_PREVIEW=1`.
   - `frames.mjs` and `tier-check.mjs`: frame-by-frame captures and quality-tier checks.
+- `stage-run.mjs <outDir> <url> <stage>`: plays one whole stage with a kiting bot and prints a JSON summary: outcome, seconds, HP low point, level reached, and when the champion appeared and how long it lasted. Env: `CLASS`, `SEG`, `CAP`, `CDP_PORT`. The bot starts each stage fresh (level 1, no shop gear) and is far worse at dodging than a player, so read its results as a lower bound.
+- **Long benchmark runs:** use a built copy, not the dev server. Vite hot-reloads every open page when a source file changes, which silently ruins runs in progress. Build with `npx vite build --minify false --outDir <scratch>/bench-dist` (unminified, because the harness finds React components by name), then serve with `npx vite preview --outDir <scratch>/bench-dist --port 5300`.
 - **Contact sheets:** `uv run --with pillow python dev/handoff/contact-sheet.py <dir> '*.jpg' 3`.
 - **Reading values from the running game:** add a temporary line such as `(window as any).__dbg = {...}; // DBG` in the frame loop, log it with `EXTRA='JSON.stringify(window.__dbg)'`, then delete every `// DBG` line (`sed -i '' '/\/\/ DBG$/d' <files>`) before generating messages. Permanent hooks for the harness are `data-testid` attributes (`hud-level`, `hud-foes`, `boss-intro`, `mobile-joystick`, `menu-button`) and `data-hero-hp` on the hero's health bar.
 - **Parallel sessions** must use their own Vite port (5200+) and `CDP_PORT` range so they don't clash, and must never kill another session's processes.
