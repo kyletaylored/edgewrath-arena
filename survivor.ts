@@ -37,6 +37,7 @@ import {BAT_SWARM, isNewKind, NEW_KIND_STATS, type NewKind} from './enemyKinds';
 import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
 import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
 import {gameAudio} from './utils/helper';
+import {statCard, statCrystal, statKnockout, statLevelUp, statTick} from './runStats';
 
 
 // ============================================================================
@@ -326,6 +327,7 @@ export function survivorDamageScale(e: {id: string}) {
 
 export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
   state.kills++;
+  statKnockout(e.kind);
   dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? (isNewKind(e.kind) ? NEW_KIND_STATS[e.kind].xp : 0));
 }
 
@@ -390,6 +392,7 @@ export function updateSurvivor(sim: SurvivorSim, dt: number, arenaR: number): bo
   if (ui.offer) return true;
   const stage = state.stage;
   if (!stage) return false;
+  statTick(dt);
 
   updateGems(sim, dt);
   updateBoss(sim, stage, dt, arenaR);
@@ -417,6 +420,7 @@ export function chooseUpgrade(index: number) {
   const def = offer && UPGRADES.find((u) => u.id === offer.id);
   if (!offer || !def || !state.live || !state.sim) return;
   def.apply(def.base * RARITY[offer.rarity].mult, state.live, state.sim, state);
+  statCard();
   gameAudio.playConfirmSelect();
   publish({offer: null});
 }
@@ -445,6 +449,7 @@ function updateGems(sim: SurvivorSim, dt: number) {
     if (dist < COLLECT_RADIUS) {
       g.active = false;
       addXp(g.value);
+      statCrystal(g.value);
       if (state.pickupSoundCd <= 0) {
         gameAudio.playCrispClick();
         state.pickupSoundCd = 0.07;
@@ -460,6 +465,7 @@ function addXp(amount: number) {
     state.xp -= xpToNext(state.level);
     state.level++;
     state.pendingLevels++;
+    statLevelUp();
   }
 }
 

@@ -1,15 +1,18 @@
 // tslint:disable
 /* eslint-disable */
 /**
- * End-of-run screens: Defeated (GAME_OVER) and Arena Champion (VICTORY).
+ * End-of-run screens: Defeated (GAME_OVER) and Arena Champion (VICTORY),
+ * each with the run summary from runStats.ts (components/RunSummary.tsx).
  */
 
 import { RotateCw, ShieldOff, Trophy, Users } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 import { TOTAL_LEVELS } from '../constants';
-import type { StageDef } from '../types';
+import { finishRun } from '../runStats';
+import type { HeroLoadout, StageDef } from '../types';
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { FantasyButton, FantasyPanel, Medallion, OrnateDivider } from './FantasyUi';
+import { RunSummaryView } from './RunSummary';
 
 export interface GameOverScreenProps {
     username: string;
@@ -18,6 +21,7 @@ export interface GameOverScreenProps {
     setIsLeaderboardOpen: (open: boolean) => void;
     setGameState: React.Dispatch<React.SetStateAction<GameState>>;
     currentStage: StageDef;
+    loadout: HeroLoadout;
     initGame: () => void;
 }
 
@@ -28,11 +32,14 @@ export function GameOverScreen({
     setIsLeaderboardOpen,
     setGameState,
     currentStage,
+    loadout,
     initGame,
 }: GameOverScreenProps) {
+    // Read once when the screen opens; the counters stay put until the next run starts.
+    const [summary] = useState(() => finishRun(gameState.score, currentStage.level, false, loadout.shopLevels));
     return (
         <MenuOverlay tone="danger" zIndex={40}>
-            <FantasyPanel tone="danger" className="ew-rise">
+            <FantasyPanel tone="danger" className="ew-rise sm:!max-w-xl">
                 <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
                     <Medallion size={64} color="#f87171" className="mt-1 [@media(max-height:450px)]:!hidden">
                         <ShieldOff size={30} />
@@ -42,10 +49,9 @@ export function GameOverScreen({
                     </h2>
                     <OrnateDivider />
                     <p className="text-sm text-amber-100 text-center">
-                        {username.trim() || 'ArenaHero'} fell on Stage{' '}
-                        {currentStage.level}/{TOTAL_LEVELS} · {gameState.score} pts
-                        {playerRank ? ` · Rank #${playerRank}` : ''}
+                        {username.trim() || 'ArenaHero'} fell on Stage {currentStage.level} of {TOTAL_LEVELS}
                     </p>
+                    <RunSummaryView summary={summary} rank={playerRank} />
                     <FantasyButton
                         variant="gold"
                         size="lg"
@@ -88,6 +94,7 @@ export interface VictoryScreenProps {
     playerRank: number | null;
     setIsLeaderboardOpen: (open: boolean) => void;
     setGameState: React.Dispatch<React.SetStateAction<GameState>>;
+    loadout: HeroLoadout;
     resetGame: () => void;
 }
 
@@ -97,11 +104,13 @@ export function VictoryScreen({
     playerRank,
     setIsLeaderboardOpen,
     setGameState,
+    loadout,
     resetGame,
 }: VictoryScreenProps) {
+    const [summary] = useState(() => finishRun(gameState.score, TOTAL_LEVELS, true, loadout.shopLevels));
     return (
         <MenuOverlay tone="victory" zIndex={40}>
-            <FantasyPanel tone="victory" className="ew-rise">
+            <FantasyPanel tone="victory" className="ew-rise sm:!max-w-xl">
                 <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
                     <div className="relative mt-1 [@media(max-height:450px)]:hidden">
                         <div
@@ -117,9 +126,9 @@ export function VictoryScreen({
                     </h2>
                     <OrnateDivider />
                     <p className="text-sm text-emerald-100 text-center">
-                        {username.trim() || 'ArenaHero'} won all {TOTAL_LEVELS} stages · {gameState.score} pts
-                        {playerRank ? ` · Rank #${playerRank}` : ''}
+                        {username.trim() || 'ArenaHero'} conquered all {TOTAL_LEVELS} stages!
                     </p>
+                    <RunSummaryView summary={summary} rank={playerRank} />
                     <FantasyButton
                         variant="emerald"
                         size="lg"

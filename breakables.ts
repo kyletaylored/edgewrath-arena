@@ -17,6 +17,7 @@
  */
 
 import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
+import {statProp} from './runStats';
 
 export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'chest' | 'goldVein' | 'crystal' | 'pillar';
 
@@ -180,6 +181,7 @@ function damageProp(p: BreakableProp, dmg: number) {
     p.hp = 0;
     p.alive = false;
     broken.push(p);
+    statProp();
   }
 }
 

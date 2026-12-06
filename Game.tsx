@@ -96,6 +96,7 @@ import {
 } from './types';
 import {isBodyAlive, toVec3} from './utils';
 import {applyShopStats} from './shopUpgrades';
+import {statHit, statHurt, statSpecial, statStageStart} from './runStats';
 import {gameAudio, type GameState} from './utils/helper';
 import {playShotSound, shotStyle} from './weaponShots';
 
@@ -992,6 +993,7 @@ function Scene({
     
     
     resetSurvivor(stageDef);
+    statStageStart(stageDef.level, loadout.classId, loadout.gold, loadout.shopLevels, sim);
     resetArenaLife();
     clearSpecialFx();
     resetBreakables(arenaR, stageDef.level);
@@ -1070,6 +1072,7 @@ function Scene({
 
       e.hp -= Math.round(dmg);
       e.hitFlash = 0.14;
+      statHit(Math.round(dmg), isCrit, e.hp + Math.round(dmg));
       pushHitNumber(
         e.x,
         e.kind === 'dragon' ? 3.6 : e.kind === 'rival' || e.kind === 'brute' ? 2.7 : 2.1,
@@ -1305,6 +1308,7 @@ function Scene({
         return;
       }
       sim.specialCd = heroStats.specialCooldown;
+      statSpecial();
       const mult = heroStats.specialPowerMult;
       const cls = loadout.classId;
       const px = sim.playerPos.x;
@@ -1499,6 +1503,7 @@ function Scene({
         ),
       );
       sim.hp = Math.max(0, sim.hp - dmg);
+      statHurt(dmg);
       sim.invulnTimer = 0.42;
       heroAnimRef.current.hitFlash = 1;
       // Getting hit makes the Barbarian MADDER!
