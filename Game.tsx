@@ -18,7 +18,6 @@ import React, {
 } from 'react';
 import * as THREE from 'three';
 import {
-  DragonBossMesh3D,
   GoblinMesh3D,
   HeroCharacter3D,
   SkeletonMesh3D,
@@ -80,6 +79,7 @@ import {resetArenaLife, updateArenaLife} from './crowdGifts';
 import {CrowdGifts} from './crowdGiftsView';
 import {PackedModel} from './packedModel';
 import {TREASURE_CHEST} from './modelTreasureChest';
+import {IgnisRexModel} from './ignisRex';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
 import {pushHitNumber} from './hitNumbers';
@@ -409,12 +409,12 @@ const EnemyVisual = React.memo(function EnemyVisual({
           />
         </group>
       )}
-      {desc.kind === 'dragon' && <DragonBossMesh3D />}
+      {desc.kind === 'dragon' && <IgnisRexModel />}
 
       {/* World-Space HP Bar strictly for Rivals & Dragon Boss, gated cleanly with zIndexRange */}
       {showLabel && (desc.kind === 'rival' || desc.kind === 'dragon') && (
         <Html
-          position={[0, desc.kind === 'dragon' ? 4.4 : 2.85, 0]}
+          position={[0, desc.kind === 'dragon' ? 4.8 : 2.85, 0]}
           center
           zIndexRange={[10, 0]}>
           <div className="pointer-events-none select-none px-2 py-0.5 rounded bg-stone-950/85 border border-amber-400/70 text-center whitespace-nowrap shadow">
