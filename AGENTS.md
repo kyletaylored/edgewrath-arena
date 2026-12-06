@@ -162,27 +162,27 @@ The earlier PNG route (batch 29: `dev/models-packed/shrink-glb.py` and `pack-png
 
 The goal is a survivor-style game: one-thumb movement, auto-fire, XP crystals, choose one of three upgrades, tunnel spawns, and a champion at the end of stages. The user compares against Deep Rock Galactic: Survivor screenshots, and that's the reference for the HUD layout and feel.
 
-## Status and backlog (as of batch 28)
+## Status and backlog (as of batch 42)
 
 Done:
-- arena and look passes
-- crowd rendering
-- the survivor loop
-- camera and feel
-- all six heroes, the weapons and Sir Bumbles on rigs
+- arena and look passes, crowd rendering, the survivor loop, camera and feel
+- all six heroes, Sir Bumbles and the horde on rigs
 - difficulty passes and breakable props
-- round intro and champion entrances
+- round intro and champion entrances (champions face the camera, spin down and crouch on landing: batch 39)
 - tunnels and the horde retreat
 - the DRG-style HUD and one-hand phone controls
+- balance pass of stages 2 to 10 and the renamed rival stages (batch 33)
+- rival looks (34), floating damage numbers (35), new enemy types (36), arena life (37)
+- Ignis Rex as a converted 3D model (38)
+- smooth fans, visible crystal magnet (39)
+- signature starting weapons per class (40)
+- special-move effects for heroes and champions (41)
+- crate, barrel, pot and brazier as converted 3D models (42)
 
-Next, in the user's rough order:
-1. A playthrough and balance check of stages 2 to 10.
-2. A distinct look for each rival (palette plus a signature accessory).
-3. Rebuilding Ignis Rex, the stage 10 dragon, which is still an old model.
-4. Floating damage numbers.
-5. Renaming the "1v1 Duel" stages (the title font makes "1v1" read as "Ivi").
-6. New enemy types with their own behaviour: Skeleton Archer, Bat Imp, Pumpkin Bomber, Shield Bearer.
-7. ~~Arena life: spectators, a crowd-hype meter and crowd gifts.~~ Batch 37.
+Next:
+1. The rest of `docs/prop-model-brief.md`: gold vein, crystal cluster, pillar, column and burrow rim swap straight in for existing shapes; the banner needs light cloth so code can tint it per team; the statue, gate and weapon rack are new pieces that need places in the arena.
+2. A balance re-check of stages 2 to 10 after batches 36 and 40 (new enemies, new starting weapons).
+3. The test treasure chest standing in the arena (`Game.tsx`, `TREASURE_CHEST`): make it real loot or remove it.
 
 ## Working in parallel
 

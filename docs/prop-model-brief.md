@@ -100,9 +100,9 @@ These dress the arena's edge and walls. They don't break, and each one is drawn 
 ### 9. `decor_banner.glb`: tournament banner
 
 - Real size: 1.4 m wide, 3.2 m tall, hanging from a 1.6 m crossbar. Budget about 200 triangles.
-- Colours: one cloth colour from the team set (`#ef4444` red is the master; the game recolours copies), gold trim `#fbbf24`, a simple emblem shape (crossed swords, sun or crown) in cream `#fde68a`.
+- Colours: **cloth in plain off-white `#f5f0e6`** so the game can tint each copy to a team colour (a coloured cloth can't be recoloured), gold trim `#fbbf24`, and a simple emblem shape (crossed swords, sun or crown) in a darker warm grey `#6b6256` so it stays visible after tinting.
 - Rigid: model the cloth with a gentle static wave, and give it real thickness (about 8 cm).
-- Prompt: *A hanging tournament banner on a wooden crossbar with gold finials, a swallow-tailed bottom edge and gold trim, with a big simple crossed-swords emblem in the middle. Thick, cartoony cloth with a soft static ripple.*
+- Prompt: *A hanging tournament banner of plain off-white cloth on a wooden crossbar with gold finials, a swallow-tailed bottom edge and gold trim, with a big simple dark-grey crossed-swords emblem in the middle. Thick, cartoony cloth with a soft static ripple.*
 
 ### 10. `decor_statue.glb`: champion statue
 
