@@ -53,8 +53,8 @@ The model viewer needs a hero mode for this phase (show the shared rig with a ch
 | Step | What | Notes |
 |---|---|---|
 | D1 | XP crystals | Swap the octahedron pickups in `survivorUi.tsx` for the faceted crystal shape on `arena_props` (blue, purple, gold) |
-| D2 | Spectators | Six bean-shaped team-color fans, instanced into the stands; comes with the Crowd Hype meter |
-| D3 | Crowd gifts and tomatoes | Gift box, drumstick, goblet, tomato. **Regenerate the tomato splat first**: the current flat red puddle reads as blood, which conflicts with the IARC rating |
+| D2 | Spectators | **Built (batch 37):** `spectators.tsx`, six bean-shaped team fans instanced into the back and side stands (8 draw calls, about 380 triangles each, fewer seats on the Potato tier); they bob, cheer with Crowd Hype (`crowdHype.ts`) and run a stadium wave when the crowd goes wild |
+| D3 | Crowd gifts and tomatoes | **Built (batch 37):** `crowdGifts.ts` / `crowdGiftsView.tsx`. Gift box (gold and XP), drumstick (health), goblet (full Wrath, faster special) and the comedy tomato, whose splat follows the regenerated concept (orange pulp, seeds, stem) |
 | D4 | Bees | Replace the projectile bees with the round, big-eyed bee from `arena_props` |
 
 ## Suggested order
@@ -66,6 +66,6 @@ The model viewer needs a hero mode for this phase (show the shared rig with a ch
 
 ## Concepts to regenerate before building
 
-- `arena_props`: the tomato splat (IARC risk).
+- ~~`arena_props`: the tomato splat (IARC risk).~~ Done for batch 37: the splat is now orange tomato pulp with seeds and a stem.
 - `shield_bearer`: barrel instead of a tower shield (optional; it's funny and readable).
 - `ignis_rex`: more menacing (optional).

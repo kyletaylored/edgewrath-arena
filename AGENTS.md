@@ -110,6 +110,10 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `components/hudParts.tsx`: small shared pieces.
   - `components/OneHandControls.tsx`: drag anywhere to move, double-tap for the special.
   - `components/TouchControls.tsx`: touch state and detection.
+- **Arena life (batch 37):**
+  - `crowdHype.ts`: Crowd Hype, 0 to 100. Rises with knockouts, combos, broken props, specials and champion hits, decays over time, and queues gifts at 35, 65 and 100 (the crowd goes wild) or a tomato when the crowd is bored.
+  - `crowdGifts.ts` / `crowdGiftsView.tsx`: gifts thrown from the stands that land near the hero (gift box, drumstick, goblet) and the harmless tomato splat. `updateArenaLife` feeds hype by watching the sim (enemies going down, champion health, the special's cooldown, broken props), so the fight code has no extra calls.
+  - `spectators.tsx`: the instanced fans in the stands. `components/HypeMeter.tsx`: the hype chip under the foe counter.
 - `App.tsx` and `components/*Screen.tsx`: menus, shop, pause, standings, end screens. `components/ClassPreview.tsx` is the title screen's class preview: a turning 3D hero on a pedestal, with story, stats and moves (beside the menu on wide screens, inside it on phones). `debugMode.ts` is the pause menu's Debug setting, which gates diagnostic overlays. `components/useLeaderboard.ts` handles the username (defaulting to the Playground display name) and score submission.
 - **Tuning:** `constants.ts` has stage definitions, classes, weapons and armor. `playground_config.json` has the values Playground exposes as sliders, read with `getConfig()`.
 
@@ -175,7 +179,7 @@ Next, in the user's rough order:
 4. Floating damage numbers.
 5. Renaming the "1v1 Duel" stages (the title font makes "1v1" read as "Ivi").
 6. New enemy types with their own behaviour: Skeleton Archer, Bat Imp, Pumpkin Bomber, Shield Bearer.
-7. Arena life: spectators, a crowd-hype meter and crowd gifts. Regenerate the tomato splat concept first, since it reads as blood.
+7. ~~Arena life: spectators, a crowd-hype meter and crowd gifts.~~ Batch 37.
 
 ## Working in parallel
 
