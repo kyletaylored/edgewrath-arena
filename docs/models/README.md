@@ -14,11 +14,12 @@ Delivered as code models, ready for `<PackedModel model={...} height={...} />` (
 | `decor_tunnel_rim.glb` | `modelDecorTunnelRim.ts` | `DECOR_TUNNEL_RIM` | 700 | 9.9k | 0.5 | Open hole straight through the middle (about 1 m across at this size). Dark brown dirt ring and grey flagstones. About 2.2 m across. |
 | `decor_banner.glb` | `modelDecorBanner.ts` | `DECOR_BANNER` | 700 | 11.1k | 3.4 | Off-white cloth for tinting, gold trim and finials, solid dark-grey crossed swords. Faces -X: rotate by `rotation={[0, Math.PI / 2, 0]}` to face +Z. About 2.4 m wide at this height, so the crossbar is wider than the brief's 1.6 m. |
 | `decor_statue.glb` | `modelDecorStatue.ts` | `DECOR_STATUE` | 780 | 11.8k | 3.5 | Gold laurel and bronze figure on a sandstone plinth. Faces +X: rotate by `-Math.PI / 2` to face +Z. 780 triangles, not 900, to stay under 12k. |
+| `decor_gate.glb` | `modelDecorGate.ts` | `DECOR_GATE` | 820 | 11.9k | 6.0 | Reads as a plain sandstone arch closed by a dark door, with no see-through gap. The gold keystone and portcullis bars from the concept don't survive the conversion, even at 820 triangles (the most under 12k); shipped as plain decor. Faces -X: rotate by `Math.PI / 2` to face +Z. About 5.4 m wide and 3.2 m deep at this height. |
 | `decor_weapon_rack.glb` | `modelDecorWeaponRack.ts` | `DECOR_WEAPON_RACK` | 700 | 10.9k | 1.8 | Red and blue grips and striped shield survive. Faces +X: rotate by `-Math.PI / 2` to face +Z. The spear tip is pointed, not blunt. |
 
 What differs from the brief:
 
-- **Triangle budgets:** 700 for props, decor and the banner, 780 for the statue (the most that fits under 12k), instead of the brief's 200 to 500. At low counts, bands, hoops and trim have no faces left to carry their colour.
+- **Triangle budgets:** 700 for props, decor and the banner, 780 for the statue and 820 for the gate (the most that fits under 12k), instead of the brief's 200 to 500. At low counts, bands, hoops and trim have no faces left to carry their colour.
 - **Size and origin:** the models were generated at about 1 m. `PackedModel` scales each one to `height` and stands it on the ground at its group's origin, so pass the height in the table. Widths follow the model's own proportions (noted where they differ from the brief).
 - **Facing:** the round and square props can be turned freely. The banner, statue and weapon rack have a front; the rotations in the table turn that front toward +Z (toward the default camera in `dev/packed.html`). Add `Math.PI` where the game wants it facing -Z.
 - **Colours** are baked per face from the texture (`glb-to-ts.py --colors faces`), so colour bands stay sharp under the game's flat shading. The colours are the concept's, close to the brief's hex values.
