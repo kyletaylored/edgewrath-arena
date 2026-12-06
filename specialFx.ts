@@ -11,6 +11,8 @@
  */
 
 import {ageFx, clearFx, emit, fxDetail, type FxOwner, shadowOf, under} from './fxPool';
+import {fireBurst} from './fireFx';
+import {fireBreath, fireLane, fireRing} from './fireFxEffects';
 import {type HeroClassId} from './types';
 
 export type FxStyle = 'quake' | 'sonic' | 'holy' | 'arcane' | 'shadow' | 'wind' | 'fire';
@@ -99,16 +101,9 @@ function burst(style: FxStyle, x: number, z: number, R: number, c1: string, c2: 
     shadowOf(emit('wave', x, z, 0.45, 0.5, R, c1, 1.2), '#9a3412', 0.4);
     for (let i = 1; i < 3; i++) emit('ring', x, z, 0.5, 0.5, R * 0.9, c2, 1.2, true).delay = i * 0.1;
   } else {
-    // Fire: a wall of flame that rolls outwards, with a scorch left behind.
-    const wall = emit('column', x, z, 0.6, 0.5, R, c1, 2);
-    wall.h0 = 1.8;
-    wall.h1 = 0.6;
-    wall.flicker = true;
-    const inner = emit('column', x, z, 0.6, 0.4, R * 0.9, c2, 1.2, true);
-    inner.h0 = 1;
-    inner.h1 = 0.4;
-    inner.delay = 0.05;
-    inner.flicker = true;
+    // Fire: a wall of flame that rolls outwards (fireFx.ts), with a scorch left behind.
+    fireRing(x, z, 0.5, R, 0.55);
+    fireBurst(x, 0.6, z, Math.min(1.6, R * 0.3), 12);
     emit('wave', x, z, 0.5, 0.5, R * 1.05, c1, 1.6);
     emit('disk', x, z, 0.8, R * 0.9, R, c1, 0.5).flicker = true;
     // Scorched floor left behind.
@@ -130,7 +125,10 @@ const HEROES: Record<HeroClassId, [FxStyle, string, string, number]> = {
 export function heroSpecialFx(cls: HeroClassId, x: number, z: number, x2: number, z2: number, aimRotY: number) {
   const [style, c1, c2, R] = HEROES[cls];
   burst(style, x, z, R, c1, c2, -Math.sin(aimRotY), -Math.cos(aimRotY), x2, z2);
-  if (cls === 'bard') {
+  if (cls === 'wizard') {
+    // The nova's ring of flame rolling out behind its fireballs.
+    fireRing(x, z, 0.8, R, 0.45);
+  } else if (cls === 'bard') {
     // The encore's healing glow rising round the hero.
     const heal = emit('column', x, z, 0.8, 0.9, 1.1, '#fde047', 1, true);
     heal.h0 = 0.4;
@@ -215,6 +213,7 @@ function strikeFx(e: Champ, look: Look) {
       s.h0 = 18;
       s.h1 = 18;
     }
+    fireBreath(e.x - Math.sin(e.rotY) * 2.5, 1.5, e.z - Math.cos(e.rotY) * 2.5, -Math.sin(e.rotY), -Math.cos(e.rotY), 13, 0.9, 0.45);
     emit('wave', e.x - Math.sin(e.rotY) * 2.5, e.z - Math.cos(e.rotY) * 2.5, 0.4, 0.5, 3, c1, 1.3);
   } else {
     fxDetail();
@@ -321,6 +320,8 @@ export function markLane(o: FxOwner, m: Mover, x: number, z: number, dx: number,
   core.h0 = core.h1 = len * 1.25;
   core.owner = o;
   emit('ring', x + dx * len, z + dz * len, 1, w * 0.5, w * 0.5, c1, 1.4).owner = o;
+  // Ignis Rex's lanes smoulder with real flames and flare up when the move lands (fireFxEffects.ts).
+  if (m.kind === 'dragon') fireLane(x, z, dx, dz, len, w, 0, o);
 }
 
 /** One thin line per shot about to fly from (x, z), so the gaps between them show. */

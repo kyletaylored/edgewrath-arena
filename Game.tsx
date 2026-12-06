@@ -82,6 +82,9 @@ import {CrowdGifts} from './crowdGiftsView';
 import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
 import {type ChampCtx, championHud, championOpenMult, championShortName, driveChampion, entranceGroup, poseChampion} from './championMoves';
 import {SpecialFxView} from './specialFxView';
+import {fireSparks, FIRE_ORANGE, isFireShot} from './fireFx';
+import {clearFireFx, stepFireFx} from './fireFxEffects';
+import {FireFxView} from './fireFxView';
 import {ChestFx, clearChestFx, openChest} from './chestFx';
 import {clearEnemyArrows, EnemyArrows, spawnEnemyArrow, stepEnemyArrows} from './enemyArrows';
 import {IgnisRexModel} from './ignisRex';
@@ -646,6 +649,11 @@ function Scene({
       speed = 5,
       size = 0.2,
     ) => {
+      // Fire-coloured sparks become licks of flame and embers (fireFx.ts).
+      if (color === FIRE_ORANGE) {
+        fireSparks(x, y, z, count, speed, size);
+        return;
+      }
       const pool = simRef.current.particles;
       let spawned = 0;
       for (let i = 0; i < pool.length && spawned < count; i++) {
@@ -1007,6 +1015,7 @@ function Scene({
     statStageStart(stageDef.level, loadout.classId, loadout.gold, loadout.shopLevels, sim);
     resetArenaLife();
     clearSpecialFx();
+    clearFireFx();
     resetBreakables(arenaR, stageDef.level);
     setBreakablesVersion(breakablesLayoutVersion());
     spawnWave(0);
@@ -2194,8 +2203,10 @@ function Scene({
 
       if (projMesh) {
         if (p.active) {
+          // Fire shots are drawn as flames instead (fireFx.ts).
+          const ps = isFireShot(p) ? 0 : p.scale;
           _dummyObj.position.set(p.x, p.y, p.z);
-          _dummyObj.scale.set(p.scale, p.scale, p.scale);
+          _dummyObj.scale.set(ps, ps, ps);
           _dummyObj.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
           _dummyObj.updateMatrix();
           projMesh.setMatrixAt(i, _dummyObj.matrix);
@@ -2442,6 +2453,8 @@ function Scene({
     updateArenaLife(dt, sim, arenaR, onAddGold, spawnParticles, spawnRing);
     // Special-move effects, and the champions' telegraphs and strikes (specialFx.ts).
     stepSpecialFx(dt, sim.enemies);
+    // Flames on fire shots, and the fire effects' pool (fireFx.ts).
+    stepFireFx(dt, sim.projectiles);
 
     // -----------------------------------------------------------------------
     // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
@@ -2530,6 +2543,7 @@ function Scene({
       <SteadyShaderVariants />
       <CrowdGifts />
       <SpecialFxView />
+      <FireFxView />
       <EnemyArrows />
       <ChestFx />
       <IntroFx />

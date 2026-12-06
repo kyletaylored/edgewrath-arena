@@ -218,7 +218,7 @@ export const FrostArena = React.memo(function FrostArena({arenaR, sky}: {arenaR:
       <Instances geometry={pines.geo} material={pines.mat} matrices={pines.list} receiveShadow={false} />
 
       {fires.map((p, i) => (
-        <ThemeFire key={i} position={p} phase={i * 1.3} flameY={1.75} flame="#cffafe" glow="#38bdf8" light="#8fd3ff" intensity={16}>
+        <ThemeFire key={i} position={p} phase={i * 1.3} flameY={1.75} flame="#cffafe" glow="#38bdf8" light="#8fd3ff" intensity={16} frost>
           <mesh position={[0, 0.7, 0]} castShadow receiveShadow>
             <cylinderGeometry args={[0.42, 0.56, 1.4, 8]} />
             <meshStandardMaterial color="#7d8ea4" roughness={0.85} />

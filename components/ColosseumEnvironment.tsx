@@ -3,7 +3,7 @@ import {CuboidCollider, RigidBody} from '@react-three/rapier';
 import React, {useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {getConfig} from '../constants';
-import {FlameGlow} from '../lookdev';
+import {FireFlame} from '../fireFxView';
 import {DECOR_BRAZIER} from '../modelDecorBrazier';
 import {PackedModel} from '../packedModel';
 import {Spectators} from '../spectators';
@@ -78,16 +78,11 @@ function ArenaBrazier({
   [key: string]: any;
 }) {
   const lightRef = useRef<THREE.PointLight>(null);
-  const flameRef = useRef<THREE.Mesh>(null);
 
   useFrame(({clock}) => {
     const t = clock.getElapsedTime() + phase;
     if (lightRef.current) {
       lightRef.current.intensity = 18 + Math.sin(t * 15) * 4 + Math.sin(t * 27) * 2;
-    }
-    if (flameRef.current) {
-      const s = 0.88 + Math.sin(t * 14) * 0.16;
-      flameRef.current.scale.set(s, 1 + Math.sin(t * 19) * 0.22, s);
     }
   });
 
@@ -110,15 +105,8 @@ function ArenaBrazier({
           </>
         }
       />
-      {/* Glowing Flame */}
-      <mesh ref={flameRef} position={[0, 1.9, 0]}>
-        <dodecahedronGeometry args={[0.35, 0]} />
-        <meshStandardMaterial
-          color="#fb923c"
-          emissive="#f97316"
-          emissiveIntensity={2.0}
-        />
-      </mesh>
+      {/* Flame in the bowl, with its embers and the glow on the floor (fireFxView.tsx) */}
+      <FireFlame position={[0, 1.62, 0]} size={0.95} />
       <pointLight
         ref={lightRef}
         position={[0, 2.35, 0]}
@@ -128,7 +116,6 @@ function ArenaBrazier({
         decay={1.4}
         castShadow={false}
       />
-      <FlameGlow position={[0, 2.0, 0]} groundY={0} size={2.6} poolSize={5.5} />
     </group>
   );
 }
