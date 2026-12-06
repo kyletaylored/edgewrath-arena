@@ -69,6 +69,7 @@ import {
   updateBreakables,
 } from './breakables';
 import {BreakablesView} from './breakablesView';
+import {SteadyShaderVariants} from './steadyShaderVariants';
 import {introActive, startIntro, stopIntro, updateIntro, useIntroUi} from './intro';
 import {IntroFx, IntroOverlay} from './introView';
 import {bossIntroActive, bossIntroTargetId, startBossIntro, stopBossIntro, updateBossIntro, useBossIntroRunning} from './bossIntro';
@@ -515,6 +516,7 @@ function Scene({
   // Bumped when a stage lays out a new set of breakable props, so the renderer rebuilds.
   const [breakablesVersion, setBreakablesVersion] = useState(0);
   const [bossHpRatio, setBossHpRatio] = useState(1);
+  const bossHpRef = useRef(1);
   const enemyGroupsRef = useRef<Map<string, THREE.Group>>(new Map());
   const registerEnemyRef = useCallback(
     (id: string, group: THREE.Group | null) => {
@@ -565,6 +567,10 @@ function Scene({
     bannerAccent: '#fbbf24',
     beeAlertCount: 0,
     hudTimer: 0,
+    // Gold and score earned since the last flush to React (see flushRewards).
+    pendingGold: 0,
+    pendingScore: 0,
+    rewardTimer: 0,
     enemies: [] as EnemyRuntime[],
     projectiles: Array.from({length: MAX_PROJ}, (): ProjectileRuntime => ({
       active: false,
@@ -917,6 +923,7 @@ function Scene({
         }
       }
       setBossHpRatio(1);
+      bossHpRef.current = 1;
 
 
       const champion = wave.rival?.name ?? wave.boss?.name;
@@ -947,6 +954,9 @@ function Scene({
     sim.bannerTimer = 0;
     sim.rotY = 0;
     sim.aimHold = 0;
+    sim.pendingGold = 0;
+    sim.pendingScore = 0;
+    sim.rewardTimer = 0;
 
     // Reset pools
     sim.projectiles.forEach((p) => {
@@ -985,6 +995,20 @@ function Scene({
     };
   }, [allyEnabled, heroStats.hasSquireUpgrade, heroStats.maxHp, loadout.classId, spawnWave, stageDef]);
 
+
+  // Hands the gold and score earned since the last call to React in one update each.
+  const flushRewards = useCallback(() => {
+    const sim = simRef.current;
+    if (sim.pendingGold > 0) {
+      onAddGold(sim.pendingGold);
+      sim.pendingGold = 0;
+    }
+    if (sim.pendingScore > 0) {
+      const add = sim.pendingScore;
+      sim.pendingScore = 0;
+      setGameState((prev) => ({...prev, score: prev.score + add}));
+    }
+  }, [onAddGold, setGameState]);
 
   // Helper: damage an enemy and handle death / score / gold / wrath
   const damageEnemy = useCallback(
@@ -1060,16 +1084,13 @@ function Scene({
         isCrit ? 0.22 : 0.15,
       );
 
-      if (e.kind === 'dragon' || e.kind === 'rival') {
-        setBossHpRatio(Math.max(0, e.hp / e.maxHp));
-      }
-
       if (e.hp <= 0) {
         e.alive = false;
         e.hp = 0;
-        const goldGain = Math.round(e.goldValue * getConfig('goldMultiplier'));
-        onAddGold(goldGain);
-        setGameState((prev) => ({...prev, score: prev.score + e.scoreValue}));
+        // Added up here and handed to React a couple of times a second (flushRewards):
+        // a state update per knockout re-rendered the whole scene dozens of times a second.
+        sim.pendingGold += Math.round(e.goldValue * getConfig('goldMultiplier'));
+        sim.pendingScore += e.scoreValue;
         gameAudio.playCoinPickup();
         spawnParticles(e.x, 1.3, e.z, '#fbbf24', 16, 6.5, 0.24);
         onSurvivorKill(e);
@@ -1086,7 +1107,7 @@ function Scene({
         }
       }
     },
-    [heroStats.critChance, heroStats.damageMult, loadout.classId, onAddGold, setGameState, spawnParticles, spawnRing],
+    [heroStats.critChance, heroStats.damageMult, loadout.classId, spawnParticles, spawnRing],
   );
 
   // Helper: find aim direction with soft directional auto-aim
@@ -1485,10 +1506,11 @@ function Scene({
 
       if (sim.hp <= 0) {
         sim.stageDone = true;
+        flushRewards();
         setGameState((prev) => ({...prev, status: 'GAME_OVER'}));
       }
     },
-    [assistOnRef, heroStats.defense, loadout.classId, setGameState, spawnParticles],
+    [assistOnRef, heroStats.defense, loadout.classId, setGameState, spawnParticles, flushRewards],
   );
 
   // Edge-trigger Escape key for pausing cleanly without changing primary gameState.status
@@ -2297,7 +2319,7 @@ function Scene({
       spawnParticles(b.x, 0.6, b.z, def.debris[1], big ? 10 : 6, 3.5, 0.2);
       spawnRing(b.x, b.z, b.radius + 1.4, '#f5e6c8', 0.35, false);
       if (def.gold > 0) {
-        onAddGold(Math.round(def.gold * getConfig('goldMultiplier')));
+        sim.pendingGold += Math.round(def.gold * getConfig('goldMultiplier'));
         gameAudio.playCoinPickup();
       }
       if (def.xp > 0) dropSurvivorXp(b.x, b.z, def.xp);
@@ -2482,6 +2504,7 @@ function Scene({
         }
       } else {
         sim.stageDone = true;
+        flushRewards();
         const stageGold = Math.round(
           stageDef.rewardGold * getConfig('goldMultiplier'),
         );
@@ -2540,6 +2563,11 @@ function Scene({
     // -----------------------------------------------------------------------
     // 10. Throttled HUD Telemetry Push (~12 Hz)
     // -----------------------------------------------------------------------
+    sim.rewardTimer += dt;
+    if (sim.rewardTimer >= 0.5) {
+      sim.rewardTimer = 0;
+      flushRewards();
+    }
     sim.hudTimer += dt;
     if (sim.hudTimer >= 0.085) {
       sim.hudTimer = 0;
@@ -2553,6 +2581,11 @@ function Scene({
       const bossOrRival = sim.enemies.find(
         (e) => e.alive && (e.kind === 'dragon' || e.kind === 'rival'),
       );
+      // The champion's name-tag bar, updated only when it moves by a percent (it re-renders the scene).
+      if (bossOrRival && Math.abs(bossOrRival.hp / bossOrRival.maxHp - bossHpRef.current) >= 0.01) {
+        bossHpRef.current = Math.max(0, bossOrRival.hp / bossOrRival.maxHp);
+        setBossHpRatio(bossHpRef.current);
+      }
       onHudUpdate({
         hp: Math.ceil(sim.hp),
         maxHp: sim.maxHp,
@@ -2581,6 +2614,7 @@ function Scene({
       {/* Golden-Hour Colosseum Environment */}
       <ColosseumEnvironment />
       <BreakablesView version={breakablesVersion} />
+      <SteadyShaderVariants />
       <TunnelMouths arenaR={arenaR} />
       <CrowdGifts />
       <SpecialFxView />
@@ -2834,8 +2868,11 @@ class CanvasErrorBoundary extends Component<
   }
 }
 
-/** Main Game Component mounting the R3F Canvas, Lighting, Physics, and Arena Scene. */
-export function Game({
+/**
+ * Main Game Component mounting the R3F Canvas, Lighting, Physics, and Arena Scene.
+ * Memoized: App re-renders about 12 times a second for the HUD, and none of that should reach the scene.
+ */
+export const Game = React.memo(function Game({
   gameState,
   setGameState,
   exitChat,
@@ -2976,4 +3013,4 @@ export function Game({
       {gameState.status === 'PLAYING' && <BossIntroOverlay />}
     </div>
   );
-}
+});

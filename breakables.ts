@@ -234,7 +234,10 @@ export function nearestBreakable(x: number, z: number, range: number): Breakable
  */
 export function pushOutOfBreakables(body: {x: number; z: number}, radius: number): boolean {
   let moved = false;
-  for (const p of props) {
+  // An index loop: it's called for every foe every frame with differently shaped objects,
+  // and a for-of loop there allocated an iterator result per prop.
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
     if (!p.alive) continue;
     const dx = body.x - p.x;
     const dz = body.z - p.z;
@@ -258,9 +261,11 @@ export function updateBreakables(dt: number) {
   for (const p of props) if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
 }
 
+const NONE_BROKEN: BreakableProp[] = [];
+
 /** Props that broke since the last call; the list is emptied each time. */
 export function takeBrokenProps(): BreakableProp[] {
-  if (broken.length === 0) return [];
+  if (broken.length === 0) return NONE_BROKEN;
   const out = broken.slice();
   broken.length = 0;
   return out;
