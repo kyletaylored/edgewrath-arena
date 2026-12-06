@@ -1,0 +1,223 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 2 for batch 35. It switches the hit numbers on: Game.tsx reports each hit to the number pool and mounts the view inside the Canvas, bee stings get their own colour, and the pause menu gets a "Damage numbers: On/Off" button (Quit to Menu spans the row under it, and short landscape screens use three columns so the menu still fits).
+
+**1. `Game.tsx`** (5 edits):
+
+1) Find this exact block:
+
+```
+import {HeroModel} from './heroRig';
+import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
+import {QualityMonitor, useQuality} from './quality';
+import {
+```
+
+and replace it with:
+
+```
+import {HeroModel} from './heroRig';
+import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
+import {pushHitNumber} from './hitNumbers';
+import {HitNumbersView} from './hitNumbersView';
+import {QualityMonitor, useQuality} from './quality';
+import {
+```
+
+2) Find this exact block:
+
+```
+      knockStrength: number,
+      isFromPlayer: boolean,
+    ) => {
+      if (!e.alive) return;
+```
+
+and replace it with:
+
+```
+      knockStrength: number,
+      isFromPlayer: boolean,
+      source?: 'bee',
+    ) => {
+      if (!e.alive) return;
+```
+
+3) Find this exact block:
+
+```
+      e.hp -= Math.round(dmg);
+      e.hitFlash = 0.14;
+      const kbResistance = e.kind === 'dragon' ? 0.12 : e.kind === 'brute' ? 0.45 : 1.0;
+      const len = Math.hypot(knockX, knockZ) || 1;
+```
+
+and replace it with:
+
+```
+      e.hp -= Math.round(dmg);
+      e.hitFlash = 0.14;
+      pushHitNumber(
+        e.x,
+        e.kind === 'dragon' ? 3.6 : e.kind === 'rival' || e.kind === 'brute' ? 2.7 : 2.1,
+        e.z,
+        Math.round(dmg),
+        isCrit ? 'crit' : source === 'bee' ? 'bee' : isFromPlayer ? 'hit' : 'ally',
+        e.id,
+      );
+      const kbResistance = e.kind === 'dragon' ? 0.12 : e.kind === 'brute' ? 0.45 : 1.0;
+      const len = Math.hypot(knockX, knockZ) || 1;
+```
+
+4) Find this exact block:
+
+```
+          b.vz = approach(b.vz, (dz / len) * 9.5, 5, dt);
+          if (len <= target.radius + 0.55) {
+            damageEnemy(target, b.damage, dx, dz, 1.8, true);
+            gameAudio.playCrispClick();
+            spawnParticles(b.x, b.y, b.z, '#facc15', 4, 3.5, 0.14);
+```
+
+and replace it with:
+
+```
+          b.vz = approach(b.vz, (dz / len) * 9.5, 5, dt);
+          if (len <= target.radius + 0.55) {
+            damageEnemy(target, b.damage, dx, dz, 1.8, true, 'bee');
+            gameAudio.playCrispClick();
+            spawnParticles(b.x, b.y, b.z, '#facc15', 4, 3.5, 0.14);
+```
+
+5) Find this exact block:
+
+```
+              
+              <PostEffects />
+              <QualityMonitor />
+              <SceneReadySignal />
+```
+
+and replace it with:
+
+```
+              
+              <PostEffects />
+              <HitNumbersView
+                active={gameState.status === 'PLAYING'}
+                paused={isPaused || survivorUi.offer !== null}
+              />
+              <QualityMonitor />
+              <SceneReadySignal />
+```
+
+**2. `components/PauseMenu.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+ */
+
+import { Bug, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import React from 'react';
+import { TOTAL_LEVELS } from '../constants';
+import { cycleQualityPreference, qualityLabel, useQuality } from '../quality';
+import { setDebugMode, useDebugMode } from '../debugMode';
+import type { StageDef } from '../types';
+import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
+```
+
+and replace it with:
+
+```
+ */
+
+import { Bug, Hash, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import React from 'react';
+import { TOTAL_LEVELS } from '../constants';
+import { cycleQualityPreference, qualityLabel, useQuality } from '../quality';
+import { setDebugMode, useDebugMode } from '../debugMode';
+import { setHitNumbersOn, useHitNumbersOn } from '../hitNumbers';
+import type { StageDef } from '../types';
+import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
+```
+
+2) Find this exact block:
+
+```
+}: PauseMenuProps) {
+    const debugOn = useDebugMode();
+    return (
+        <MenuOverlay tone="neutral" zIndex={40}>
+```
+
+and replace it with:
+
+```
+}: PauseMenuProps) {
+    const debugOn = useDebugMode();
+    const hitNumbersOn = useHitNumbersOn();
+    return (
+        <MenuOverlay tone="neutral" zIndex={40}>
+```
+
+3) Find this exact block:
+
+```
+                    </FantasyButton>
+
+                    {/* All secondary buttons in 2-col grid (<= 4 rows total) */}
+                    <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                        <FantasyButton
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+```
+
+and replace it with:
+
+```
+                    </FantasyButton>
+
+                    {/* All secondary buttons in a 2-col grid (3 columns on short landscape screens) */}
+                    <div className="w-full grid grid-cols-2 gap-2.5 [@media(max-height:450px)]:gap-1.5 [@media(max-height:450px)]:grid-cols-3">
+                        <FantasyButton
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+```
+
+4) Find this exact block:
+
+```
+                        </FantasyButton>
+
+                        <FantasyButton
+                            variant="danger"
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+                            onClick={() => {
+                                gameAudio.playCrispClick();
+```
+
+and replace it with:
+
+```
+                        </FantasyButton>
+
+                        {/* Floating numbers over enemies when they take a hit */}
+                        <FantasyButton
+                            variant={hitNumbersOn ? 'on' : 'stone'}
+                            aria-pressed={hitNumbersOn}
+                            className="text-xs sm:text-sm max-sm:!tracking-normal"
+                            onClick={() => {
+                                gameAudio.playCrispClick();
+                                setHitNumbersOn(!hitNumbersOn);
+                            }}>
+                            <Hash size={15} className={hitNumbersOn ? '' : 'text-amber-300'} />
+                            Damage numbers: {hitNumbersOn ? 'On' : 'Off'}
+                        </FantasyButton>
+
+                        <FantasyButton
+                            variant="danger"
+                            className="col-span-2 [@media(max-height:450px)]:col-span-1 text-xs sm:text-sm max-sm:!tracking-normal"
+                            onClick={() => {
+                                gameAudio.playCrispClick();
+```
+
+That's the full change.
