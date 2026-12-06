@@ -2,10 +2,11 @@
 /* eslint-disable */
 /**
  * Between-stage armory shop (LEVEL_COMPLETE): next-stage button and the
- * Silly Armor / Dual Hands / Moves tabs with their purchases.
+ * Power-ups / Silly Armor / Dual Hands / Moves tabs with their purchases.
+ * Power-ups (repeatable stat boosts) are in ShopStatsGrid.tsx.
  */
 
-import { Check, Coins, Play, Shirt, Sparkles, Star, Swords } from 'lucide-react';
+import { Check, ChevronsUp, Coins, Play, Shirt, Sparkles, Star, Swords } from 'lucide-react';
 import React from 'react';
 import {
     ARENA_STAGES,
@@ -20,8 +21,9 @@ import type { ArmorId, HeroLoadout, StageDef, UpgradeId, WeaponId } from '../typ
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
 import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
+import { ShopStatsGrid } from './ShopStatsGrid';
 
-export type ShopTab = 'armor' | 'weapons' | 'moves';
+export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
 
 export interface ShopScreenProps {
     loadout: HeroLoadout;
@@ -42,6 +44,9 @@ export function ShopScreen({
     shopTab,
     setShopTab,
 }: ShopScreenProps) {
+    // The featured power-up deal can be taken once per visit.
+    const [dealUsed, setDealUsed] = React.useState(false);
+
     // Shop Purchases & Dual-Hand Equipping
     const buyArmor = (armorId: ArmorId, cost: number) => {
         if (loadout.ownedArmor.includes(armorId)) return;
@@ -99,7 +104,7 @@ export function ShopScreen({
 
     return (
         <MenuOverlay tone="victory" zIndex={40}>
-            <FantasyPanel tone="victory" className="ew-rise">
+            <FantasyPanel tone="victory" className="ew-rise !max-w-none !w-[calc(100vw-2rem)] sm:!w-[min(42rem,calc(100vw-2rem))] lg:!w-[min(64rem,calc(100vw-2rem))]">
                 <div className="w-full flex flex-col items-center gap-2.5 [@media(max-height:450px)]:gap-1.5">
                     <BannerHeader tone="victory" className="!text-base sm:!text-xl">
                         STAGE {currentStage.level} CLEARED!
@@ -121,20 +126,21 @@ export function ShopScreen({
                         size="lg"
                         onClick={startNextStage}
                         autoFocus
-                        className="w-full !text-sm sm:!text-base">
+                        className="w-full sm:w-auto sm:min-w-[24rem] !text-sm sm:!text-base">
                         <Play size={18} />
                         NEXT: {ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)].name}
                     </FantasyButton>
 
                     {/* Armory Tabs */}
-                    <div className="w-full grid grid-cols-3 gap-1.5" role="tablist">
+                    <div className="w-full grid grid-cols-4 gap-1.5" role="tablist">
                         {(
                             [
-                                ['armor', 'Silly Armor', Shirt],
-                                ['weapons', 'Dual Hands', Swords],
-                                ['moves', 'Moves', Sparkles],
+                                ['stats', '', 'Power-ups', ChevronsUp],
+                                ['armor', 'Silly ', 'Armor', Shirt],
+                                ['weapons', 'Dual ', 'Hands', Swords],
+                                ['moves', '', 'Moves', Sparkles],
                             ] as const
-                        ).map(([tabId, label, TabIcon]) => (
+                        ).map(([tabId, wide, label, TabIcon]) => (
                             <button
                                 key={tabId}
                                 type="button"
@@ -146,13 +152,24 @@ export function ShopScreen({
                                 }}
                                 className={`ew-tab px-1 max-sm:!text-[11px] max-sm:!tracking-normal ${shopTab === tabId ? 'ew-tab--active' : ''}`}>
                                 <TabIcon size={14} className="shrink-0 max-sm:hidden" />
+                                <span className="max-sm:hidden">{wide}</span>
                                 {label}
                             </button>
                         ))}
                     </div>
 
+                    {shopTab === 'stats' && (
+                        <ShopStatsGrid
+                            loadout={loadout}
+                            setLoadout={setLoadout}
+                            stageLevel={currentStage.level}
+                            dealUsed={dealUsed}
+                            onDealUsed={() => setDealUsed(true)}
+                        />
+                    )}
+
                     {/* Shop Items List */}
-                    <div className="w-full flex flex-col gap-2">
+                    <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-2">
                         {shopTab === 'armor' &&
                             ARMOR_LIST.map((a) => {
                                 const owned = loadout.ownedArmor.includes(a.id);

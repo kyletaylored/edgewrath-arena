@@ -4,7 +4,7 @@
 // first upgrade card. It starts each stage fresh: level 1, starting weapons, no gold or gear from earlier stages,
 // so it's weaker than a player who has been shopping, and much less clever about dodging.
 // Prints one JSON summary line: outcome (cleared / defeated / timeout), seconds, HP low point, hero level reached,
-// when the champion appeared and how long it lasted.
+// when the champion appeared and how long it lasted, and the gold earned during the stage (gold, read from App's loadout).
 import {spawn} from 'node:child_process';
 import {mkdtempSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -31,6 +31,13 @@ const setAppState = (keys, patch) => ev(`(() => {
   while (stack.length) { const f = stack.pop(); if (f.type && f.type.name === 'App') { app = f; break; } if (f.child) stack.push(f.child); if (f.sibling) stack.push(f.sibling); }
   for (let h = app?.memoizedState; h; h = h.next) { const s = h.memoizedState; if (s && typeof s === 'object' && ${JSON.stringify(keys)}.every((x) => x in s) && h.queue?.dispatch) { h.queue.dispatch((prev) => ({...prev, ...${JSON.stringify(patch)}})); return true; } }
   return false; })()`);
+// Reads one field of App's useState hook whose value has all the given keys.
+const getAppState = (keys, field) => ev(`(() => {
+  const root = document.getElementById('root'); const k = Object.keys(root).find((x) => x.startsWith('__reactContainer'));
+  const stack = [root[k]]; let app = null;
+  while (stack.length) { const f = stack.pop(); if (f.type && f.type.name === 'App') { app = f; break; } if (f.child) stack.push(f.child); if (f.sibling) stack.push(f.sibling); }
+  for (let h = app?.memoizedState; h; h = h.next) { const s = h.memoizedState; if (s && typeof s === 'object' && ${JSON.stringify(keys)}.every((x) => x in s)) return s[${JSON.stringify(field)}]; }
+  return null; })()`);
 
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 800, deviceScaleFactor: 1, mobile: false});
@@ -51,6 +58,7 @@ if (stage > 1) {
   await sleep(1200); await click('/Dismiss Leaderboard/i'); await click('/NEXT/i');
 } else await click('/START/i');
 await sleep(1500);
+const gold0 = (await getAppState(['classId', 'gold'], 'gold')) ?? 0;
 
 const dirs = [['w'], ['w', 'd'], ['d'], ['s', 'd'], ['s'], ['s', 'a'], ['a'], ['w', 'a']];
 const st = {...st0, stage, cls: process.env.CLASS ?? 'Wizard', outcome: 'timeout', seconds: CAP, hpMin: 1e9, hpMax: 0, level: 1, cards: 0, specials: 0, bossName: null, bossMaxHp: 0, bossIn: null, bossOut: null, bossHpAtEnd: null, foesMax: 0};
@@ -81,9 +89,10 @@ for (let s = 0; s < CAP; s++) {
   log.push({s, hp: h.hp, foes: h.foes, surv: h.surv, boss: h.boss?.hp ?? null});
   if (h.card) { st.cards++; await tap('1', 'Digit1', 49); }
   if (h.ready || st.cls.toLowerCase() === 'barbarian') { st.specials += h.ready ? 1 : 0; await tap(' ', 'Space', 32); }
-  if (h.cleared) { st.outcome = 'cleared'; st.seconds = s; break; }
+  if (h.cleared) { st.outcome = 'cleared'; st.seconds = s; await sleep(500); break; }
   if (h.defeated) { st.outcome = 'defeated'; st.seconds = s; break; }
 }
+st.gold = ((await getAppState(['classId', 'gold'], 'gold')) ?? 0) - gold0;
 if (st.bossIn !== null && st.bossOut !== null) st.bossSeconds = st.bossOut - st.bossIn;
 // The jump to a stage finds App by its component name, so a minified build silently stays on stage 1.
 if (st.stageSeen !== stage) st.outcome = `wrong stage (saw ${st.stageSeen})`;

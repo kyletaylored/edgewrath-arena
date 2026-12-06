@@ -1,4 +1,4 @@
-// Screenshots every menu screen: loading, title, How to Play, Standings, HUD, upgrade cards, pause, shop tabs, game over, victory.
+// Screenshots every menu screen: loading, title, How to Play, Standings, HUD, upgrade cards, pause, shop tabs (power-ups, armor, hands, moves), game over, victory.
 // Usage: node dev/bench/menus.mjs <outDir> <url> [prefix]   (env: MOBILE=1 for 375px, VIEWPORT=800x360 for other phone sizes, CDP_PORT, NO_PREVIEW=1 to skip ui-preview.html)
 // Game over, victory and the shop are reached by dispatching App's gameState through the React fiber tree (dev build only).
 import {spawn} from 'node:child_process';
@@ -59,9 +59,12 @@ if (card) { await sleep(400); await shot('05-cards'); await key('1', 'Digit1', 4
 else console.error('no upgrade card appeared');
 await shot('06-hud-later');
 await click('/Menu/i'); await shot('07-pause'); await click('/Resume/i');
-await setAppState(['classId', 'gold'], {gold: 260});
+await setAppState(['classId', 'gold'], {gold: 260, shopLevels: {might: 2, vigor: 5, reach: 1, greed: 3}});
 await setAppState(['status', 'level', 'score'], {status: 'LEVEL_COMPLETE', score: 1840});
-await sleep(800); await click('/Dismiss Leaderboard/i'); await shot('08-shop-armor');
+await sleep(800); await click('/Dismiss Leaderboard/i'); await shot('08-shop-stats');
+// The power-up grid scrolls inside the panel on phones.
+await ev(`document.querySelector('.ew-panel .overflow-y-auto')?.scrollTo(0, 1e5)`); await sleep(300); await shot('08b-shop-stats-end');
+await click('/Silly Armor/i'); await shot('08c-shop-armor');
 await click('/Dual Hands/i'); await shot('09-shop-weapons');
 await click('/^\\s*Moves\\s*$/i'); await shot('10-shop-moves');
 await setAppState(['status', 'level', 'score'], {status: 'GAME_OVER', level: 3, score: 2650});

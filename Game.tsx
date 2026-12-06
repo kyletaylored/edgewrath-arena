@@ -94,6 +94,7 @@ import {
   type WeaponId,
 } from './types';
 import {isBodyAlive, toVec3} from './utils';
+import {applyShopStats} from './shopUpgrades';
 import {gameAudio, type GameState} from './utils/helper';
 import {playShotSound, shotStyle} from './weaponShots';
 
@@ -321,7 +322,7 @@ function computeHeroStats(loadout: HeroLoadout) {
   const hasHyperWrath = loadout.ownedUpgrades.includes('hyper_wrath');
   const hasSquireUpgrade = loadout.ownedUpgrades.includes('squire_upgrade');
 
-  return {
+  return applyShopStats({
     cls,
     maxHp,
     defense: Math.min(0.65, defense),
@@ -339,7 +340,9 @@ function computeHeroStats(loadout: HeroLoadout) {
     extraBeeChance:
       (loadout.classId === 'wizard' ? 0.25 : 0) +
       (loadout.ownedArmor.includes('tinfoil_crown') ? 0.2 : 0),
-  };
+    magnetBonus: 0,
+    xpMult: 1,
+  }, loadout.shopLevels);
 }
 
 /** Enemy visual wrapper whose transform is driven imperatively via ref map. */
@@ -471,7 +474,9 @@ function Scene({
     Math.min(ARENA_STAGES.length - 1, (gameState.level || 1) - 1),
   );
   const stageDef = ARENA_STAGES[stageIdx];
-  const heroStats = useMemo(() => withSurvivorStats(computeHeroStats(loadout)), [loadout]);
+  // Gold changes on every pickup, so the stats key leaves it out: rebuilding them mid-stage would drop the level-up cards.
+  const gearKey = JSON.stringify({...loadout, gold: 0});
+  const heroStats = useMemo(() => withSurvivorStats(computeHeroStats(loadout)), [gearKey]);
 
   // Player RigidBody + Visual Group Refs
   const playerBodyRef = useRef<RapierRigidBody>(null);
