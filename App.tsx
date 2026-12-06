@@ -27,6 +27,7 @@ import {
     getConfig,
 } from './constants';
 import { Game } from './Game';
+import { shopGoldMult } from './shopUpgrades';
 import { useIntroUi } from './intro';
 import { useBossIntroRunning } from './bossIntro';
 import { createInitialInputSnapshot, type InputSnapshot } from './input';
@@ -102,7 +103,7 @@ export default function App() {
     const [loadout, setLoadout] = useState<HeroLoadout>(() =>
         createDefaultLoadout('wizard'),
     );
-    const [shopTab, setShopTab] = useState<ShopTab>('armor');
+    const [shopTab, setShopTab] = useState<ShopTab>('stats');
     const [hud, setHud] = useState<LiveHudSnapshot>(INITIAL_HUD);
     const [showDesktopHint, setShowDesktopHint] = useState(false);
 
@@ -230,9 +231,16 @@ export default function App() {
         startRun(nextLevel, gameStateRef.current.score);
     }, [startRun]);
 
+    // Coin Purse power-ups raise every pickup; the fraction carries over to the next one.
+    const goldCarryRef = useRef(0);
+    const loadoutRef = useRef(loadout);
+    loadoutRef.current = loadout;
     const handleAddGold = useCallback((amount: number) => {
         if (amount <= 0) return;
-        setLoadout((prev) => ({ ...prev, gold: prev.gold + amount }));
+        const raw = amount * shopGoldMult(loadoutRef.current.shopLevels) + goldCarryRef.current;
+        const gain = Math.floor(raw);
+        goldCarryRef.current = raw - gain;
+        if (gain > 0) setLoadout((prev) => ({ ...prev, gold: prev.gold + gain }));
     }, []);
 
     const handleTogglePause = useCallback(() => {

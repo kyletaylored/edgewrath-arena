@@ -140,6 +140,8 @@ export interface HeroLoadout {
   ownedArmor: ArmorId[];
   ownedUpgrades: UpgradeId[];
   gold: number;
+  /** Power-up levels bought in the armory (shopUpgrades.ts), keyed by power-up id. */
+  shopLevels?: Partial<Record<string, number>>;
 }
 
 export interface StageDef {

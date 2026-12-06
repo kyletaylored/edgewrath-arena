@@ -96,6 +96,9 @@ export interface SurvivorStats {
   hpRegen: number;
   specialCooldown: number;
   extraBeeChance: number;
+  /** Armory power-ups (shopUpgrades.ts): extra crystal pickup radius and an XP multiplier. */
+  magnetBonus?: number;
+  xpMult?: number;
 }
 
 export interface SurvivorEnemy {
@@ -283,7 +286,7 @@ export function resetSurvivor(stage: SurvivorStage) {
   state.level = 1;
   state.xp = 0;
   state.pendingLevels = 0;
-  state.magnetMult = 1;
+  state.magnetMult = 1 + (state.base?.magnetBonus ?? 0);
   for (const g of state.gems) g.active = false;
   state.timeLeft = surviveSeconds(stage.level);
   state.elapsed = 0;
@@ -451,7 +454,7 @@ function updateGems(sim: SurvivorSim, dt: number) {
 }
 
 function addXp(amount: number) {
-  state.xp += amount;
+  state.xp += amount * (state.live?.xpMult ?? 1);
   while (state.xp >= xpToNext(state.level)) {
     state.xp -= xpToNext(state.level);
     state.level++;

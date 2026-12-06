@@ -1,0 +1,424 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 2 for batch 46. It switches the power-ups on: the armory opens on a new Power-ups tab with the grid, bought levels raise the hero's stats from the next stage on, Coin Purse raises gold pickups and Old Tome raises XP. It also stops the hero's stats from being rebuilt on every gold pickup, which was quietly dropping the level-up cards taken earlier in the stage.
+
+**1. `Game.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+} from './types';
+import {isBodyAlive, toVec3} from './utils';
+import {gameAudio, type GameState} from './utils/helper';
+import {playShotSound, shotStyle} from './weaponShots';
+```
+
+and replace it with:
+
+```
+} from './types';
+import {isBodyAlive, toVec3} from './utils';
+import {applyShopStats} from './shopUpgrades';
+import {gameAudio, type GameState} from './utils/helper';
+import {playShotSound, shotStyle} from './weaponShots';
+```
+
+2) Find this exact block:
+
+```
+  const hasSquireUpgrade = loadout.ownedUpgrades.includes('squire_upgrade');
+
+  return {
+    cls,
+    maxHp,
+```
+
+and replace it with:
+
+```
+  const hasSquireUpgrade = loadout.ownedUpgrades.includes('squire_upgrade');
+
+  return applyShopStats({
+    cls,
+    maxHp,
+```
+
+3) Find this exact block:
+
+```
+      (loadout.classId === 'wizard' ? 0.25 : 0) +
+      (loadout.ownedArmor.includes('tinfoil_crown') ? 0.2 : 0),
+  };
+}
+
+```
+
+and replace it with:
+
+```
+      (loadout.classId === 'wizard' ? 0.25 : 0) +
+      (loadout.ownedArmor.includes('tinfoil_crown') ? 0.2 : 0),
+    magnetBonus: 0,
+    xpMult: 1,
+  }, loadout.shopLevels);
+}
+
+```
+
+4) Find this exact block:
+
+```
+  );
+  const stageDef = ARENA_STAGES[stageIdx];
+  const heroStats = useMemo(() => withSurvivorStats(computeHeroStats(loadout)), [loadout]);
+
+  // Player RigidBody + Visual Group Refs
+```
+
+and replace it with:
+
+```
+  );
+  const stageDef = ARENA_STAGES[stageIdx];
+  // Gold changes on every pickup, so the stats key leaves it out: rebuilding them mid-stage would drop the level-up cards.
+  const gearKey = JSON.stringify({...loadout, gold: 0});
+  const heroStats = useMemo(() => withSurvivorStats(computeHeroStats(loadout)), [gearKey]);
+
+  // Player RigidBody + Visual Group Refs
+```
+
+**2. `survivor.ts`** (3 edits):
+
+1) Find this exact block:
+
+```
+  specialCooldown: number;
+  extraBeeChance: number;
+}
+
+```
+
+and replace it with:
+
+```
+  specialCooldown: number;
+  extraBeeChance: number;
+  /** Armory power-ups (shopUpgrades.ts): extra crystal pickup radius and an XP multiplier. */
+  magnetBonus?: number;
+  xpMult?: number;
+}
+
+```
+
+2) Find this exact block:
+
+```
+  state.xp = 0;
+  state.pendingLevels = 0;
+  state.magnetMult = 1;
+  for (const g of state.gems) g.active = false;
+  state.timeLeft = surviveSeconds(stage.level);
+```
+
+and replace it with:
+
+```
+  state.xp = 0;
+  state.pendingLevels = 0;
+  state.magnetMult = 1 + (state.base?.magnetBonus ?? 0);
+  for (const g of state.gems) g.active = false;
+  state.timeLeft = surviveSeconds(stage.level);
+```
+
+3) Find this exact block:
+
+```
+
+function addXp(amount: number) {
+  state.xp += amount;
+  while (state.xp >= xpToNext(state.level)) {
+    state.xp -= xpToNext(state.level);
+```
+
+and replace it with:
+
+```
+
+function addXp(amount: number) {
+  state.xp += amount * (state.live?.xpMult ?? 1);
+  while (state.xp >= xpToNext(state.level)) {
+    state.xp -= xpToNext(state.level);
+```
+
+**3. `App.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+} from './constants';
+import { Game } from './Game';
+import { useIntroUi } from './intro';
+import { useBossIntroRunning } from './bossIntro';
+```
+
+and replace it with:
+
+```
+} from './constants';
+import { Game } from './Game';
+import { shopGoldMult } from './shopUpgrades';
+import { useIntroUi } from './intro';
+import { useBossIntroRunning } from './bossIntro';
+```
+
+2) Find this exact block:
+
+```
+        createDefaultLoadout('wizard'),
+    );
+    const [shopTab, setShopTab] = useState<ShopTab>('armor');
+    const [hud, setHud] = useState<LiveHudSnapshot>(INITIAL_HUD);
+    const [showDesktopHint, setShowDesktopHint] = useState(false);
+```
+
+and replace it with:
+
+```
+        createDefaultLoadout('wizard'),
+    );
+    const [shopTab, setShopTab] = useState<ShopTab>('stats');
+    const [hud, setHud] = useState<LiveHudSnapshot>(INITIAL_HUD);
+    const [showDesktopHint, setShowDesktopHint] = useState(false);
+```
+
+3) Find this exact block:
+
+```
+    }, [startRun]);
+
+    const handleAddGold = useCallback((amount: number) => {
+        if (amount <= 0) return;
+        setLoadout((prev) => ({ ...prev, gold: prev.gold + amount }));
+    }, []);
+
+```
+
+and replace it with:
+
+```
+    }, [startRun]);
+
+    // Coin Purse power-ups raise every pickup; the fraction carries over to the next one.
+    const goldCarryRef = useRef(0);
+    const loadoutRef = useRef(loadout);
+    loadoutRef.current = loadout;
+    const handleAddGold = useCallback((amount: number) => {
+        if (amount <= 0) return;
+        const raw = amount * shopGoldMult(loadoutRef.current.shopLevels) + goldCarryRef.current;
+        const gain = Math.floor(raw);
+        goldCarryRef.current = raw - gain;
+        if (gain > 0) setLoadout((prev) => ({ ...prev, gold: prev.gold + gain }));
+    }, []);
+
+```
+
+**4. `components/ShopScreen.tsx`** (8 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * Between-stage armory shop (LEVEL_COMPLETE): next-stage button and the
+ * Silly Armor / Dual Hands / Moves tabs with their purchases.
+ */
+
+import { Check, Coins, Play, Shirt, Sparkles, Star, Swords } from 'lucide-react';
+import React from 'react';
+import {
+```
+
+and replace it with:
+
+```
+/**
+ * Between-stage armory shop (LEVEL_COMPLETE): next-stage button and the
+ * Power-ups / Silly Armor / Dual Hands / Moves tabs with their purchases.
+ * Power-ups (repeatable stat boosts) are in ShopStatsGrid.tsx.
+ */
+
+import { Check, ChevronsUp, Coins, Play, Shirt, Sparkles, Star, Swords } from 'lucide-react';
+import React from 'react';
+import {
+```
+
+2) Find this exact block:
+
+```
+import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
+import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
+
+export type ShopTab = 'armor' | 'weapons' | 'moves';
+
+export interface ShopScreenProps {
+```
+
+and replace it with:
+
+```
+import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
+import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
+import { ShopStatsGrid } from './ShopStatsGrid';
+
+export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
+
+export interface ShopScreenProps {
+```
+
+3) Find this exact block:
+
+```
+    setShopTab,
+}: ShopScreenProps) {
+    // Shop Purchases & Dual-Hand Equipping
+    const buyArmor = (armorId: ArmorId, cost: number) => {
+```
+
+and replace it with:
+
+```
+    setShopTab,
+}: ShopScreenProps) {
+    // The featured power-up deal can be taken once per visit.
+    const [dealUsed, setDealUsed] = React.useState(false);
+
+    // Shop Purchases & Dual-Hand Equipping
+    const buyArmor = (armorId: ArmorId, cost: number) => {
+```
+
+4) Find this exact block:
+
+```
+    return (
+        <MenuOverlay tone="victory" zIndex={40}>
+            <FantasyPanel tone="victory" className="ew-rise">
+                <div className="w-full flex flex-col items-center gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                    <BannerHeader tone="victory" className="!text-base sm:!text-xl">
+```
+
+and replace it with:
+
+```
+    return (
+        <MenuOverlay tone="victory" zIndex={40}>
+            <FantasyPanel tone="victory" className="ew-rise !max-w-none !w-[calc(100vw-2rem)] sm:!w-[min(42rem,calc(100vw-2rem))] lg:!w-[min(64rem,calc(100vw-2rem))]">
+                <div className="w-full flex flex-col items-center gap-2.5 [@media(max-height:450px)]:gap-1.5">
+                    <BannerHeader tone="victory" className="!text-base sm:!text-xl">
+```
+
+5) Find this exact block:
+
+```
+                        onClick={startNextStage}
+                        autoFocus
+                        className="w-full !text-sm sm:!text-base">
+                        <Play size={18} />
+                        NEXT: {ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)].name}
+```
+
+and replace it with:
+
+```
+                        onClick={startNextStage}
+                        autoFocus
+                        className="w-full sm:w-auto sm:min-w-[24rem] !text-sm sm:!text-base">
+                        <Play size={18} />
+                        NEXT: {ARENA_STAGES[Math.min(TOTAL_LEVELS - 1, currentStage.level)].name}
+```
+
+6) Find this exact block:
+
+```
+
+                    {/* Armory Tabs */}
+                    <div className="w-full grid grid-cols-3 gap-1.5" role="tablist">
+                        {(
+                            [
+                                ['armor', 'Silly Armor', Shirt],
+                                ['weapons', 'Dual Hands', Swords],
+                                ['moves', 'Moves', Sparkles],
+                            ] as const
+                        ).map(([tabId, label, TabIcon]) => (
+                            <button
+                                key={tabId}
+```
+
+and replace it with:
+
+```
+
+                    {/* Armory Tabs */}
+                    <div className="w-full grid grid-cols-4 gap-1.5" role="tablist">
+                        {(
+                            [
+                                ['stats', '', 'Power-ups', ChevronsUp],
+                                ['armor', 'Silly ', 'Armor', Shirt],
+                                ['weapons', 'Dual ', 'Hands', Swords],
+                                ['moves', '', 'Moves', Sparkles],
+                            ] as const
+                        ).map(([tabId, wide, label, TabIcon]) => (
+                            <button
+                                key={tabId}
+```
+
+7) Find this exact block:
+
+```
+                                className={`ew-tab px-1 max-sm:!text-[11px] max-sm:!tracking-normal ${shopTab === tabId ? 'ew-tab--active' : ''}`}>
+                                <TabIcon size={14} className="shrink-0 max-sm:hidden" />
+                                {label}
+                            </button>
+```
+
+and replace it with:
+
+```
+                                className={`ew-tab px-1 max-sm:!text-[11px] max-sm:!tracking-normal ${shopTab === tabId ? 'ew-tab--active' : ''}`}>
+                                <TabIcon size={14} className="shrink-0 max-sm:hidden" />
+                                <span className="max-sm:hidden">{wide}</span>
+                                {label}
+                            </button>
+```
+
+8) Find this exact block:
+
+```
+                    </div>
+
+                    {/* Shop Items List */}
+                    <div className="w-full flex flex-col gap-2">
+                        {shopTab === 'armor' &&
+                            ARMOR_LIST.map((a) => {
+```
+
+and replace it with:
+
+```
+                    </div>
+
+                    {shopTab === 'stats' && (
+                        <ShopStatsGrid
+                            loadout={loadout}
+                            setLoadout={setLoadout}
+                            stageLevel={currentStage.level}
+                            dealUsed={dealUsed}
+                            onDealUsed={() => setDealUsed(true)}
+                        />
+                    )}
+
+                    {/* Shop Items List */}
+                    <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-2">
+                        {shopTab === 'armor' &&
+                            ARMOR_LIST.map((a) => {
+```
+
+That's the full change.
