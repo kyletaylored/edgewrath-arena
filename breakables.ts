@@ -1,7 +1,7 @@
 /**
  * Breakable arena props: crates, barrels and pots that pop open for gold, XP or
- * a snack, gold veins and crystal clusters that take longer but pay out more,
- * and stone pillars that work as cover until they crumble.
+ * a snack, rare treasure chests that burst with gold, gold veins and crystal
+ * clusters that take longer but pay out more, and stone pillars that work as cover until they crumble.
  *
  * Game.tsx owns the simulation and calls in at a few points:
  * - `resetBreakables(arenaR, stageLevel)` lays out a fresh set when a stage starts.
@@ -18,7 +18,7 @@
 
 import {TUNNEL_RADIUS, tunnelSpots} from './tunnels';
 
-export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'goldVein' | 'crystal' | 'pillar';
+export type BreakableKind = 'crate' | 'barrel' | 'pot' | 'chest' | 'goldVein' | 'crystal' | 'pillar';
 
 export interface BreakableDef {
   hp: number;
@@ -37,6 +37,8 @@ export const BREAKABLES: Record<BreakableKind, BreakableDef> = {
   crate: {hp: 30, radius: 0.75, gold: 3, xp: 1, heal: 0, debris: ['#a16207', '#713f12'], autoTarget: true},
   barrel: {hp: 40, radius: 0.65, gold: 2, xp: 3, heal: 0, debris: ['#92400e', '#57534e'], autoTarget: true},
   pot: {hp: 14, radius: 0.55, gold: 4, xp: 0, heal: 12, debris: ['#c2410c', '#fdba74'], autoTarget: true},
+  // Rarer and richer than a crate; chestFx.ts adds the coin fountain and the bonus heal or crystal burst.
+  chest: {hp: 60, radius: 0.8, gold: 22, xp: 3, heal: 0, debris: ['#8b5a2b', '#fbbf24'], autoTarget: true},
   goldVein: {hp: 150, radius: 1.15, gold: 16, xp: 2, heal: 0, debris: ['#fbbf24', '#78716c'], autoTarget: true},
   crystal: {hp: 120, radius: 1.05, gold: 2, xp: 12, heal: 0, debris: ['#a78bfa', '#60a5fa'], autoTarget: true},
   pillar: {hp: 260, radius: 1.0, gold: 2, xp: 0, heal: 0, debris: ['#b89b78', '#e7d3b1'], autoTarget: false},
@@ -163,6 +165,10 @@ export function resetBreakables(arenaR: number, stageLevel: number) {
       }
     }
   }
+
+  // One to three treasure chests, out in the open band away from the middle.
+  const chests = 1 + Math.floor(rng() * 3);
+  for (let i = 0; i < chests; i++) place('chest', 0.35, 0.9);
 }
 
 /** Damages one prop; queues it for its rewards if this breaks it. */

@@ -79,8 +79,8 @@ import {resetArenaLife, updateArenaLife} from './crowdGifts';
 import {CrowdGifts} from './crowdGiftsView';
 import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
 import {SpecialFxView} from './specialFxView';
-import {PackedModel} from './packedModel';
-import {TREASURE_CHEST} from './modelTreasureChest';
+import {ChestFx, clearChestFx, openChest} from './chestFx';
+import {clearEnemyArrows, EnemyArrows, spawnEnemyArrow, stepEnemyArrows} from './enemyArrows';
 import {IgnisRexModel} from './ignisRex';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
@@ -966,6 +966,8 @@ function Scene({
     sim.rings.forEach((r) => {
       r.active = false;
     });
+    clearEnemyArrows();
+    clearChestFx();
 
     // Reset Ally
     allyRef.current.active = allyEnabled;
@@ -1578,6 +1580,13 @@ function Scene({
         _introGame.look,
       );
       const pose = updateIntro(dt, _introGame, _introCam);
+      // The shot, bee and spark meshes only update in the fight, so shots fired just before the intro hung frozen beside the hero.
+      for (const p of sim.projectiles) p.active = false;
+      for (const b of sim.bees) b.active = false;
+      for (const p of sim.particles) p.active = false;
+      if (projMeshRef.current) projMeshRef.current.visible = false;
+      if (beeMeshRef.current) beeMeshRef.current.visible = false;
+      if (partMeshRef.current) partMeshRef.current.visible = false;
       _camFocus.set(sim.playerPos.x, 0, sim.playerPos.z);
       if (heroHpRef.current) heroHpRef.current.style.opacity = '0';
       camera.position.copy(_introCam.pos);
@@ -1891,8 +1900,7 @@ function Scene({
           if (o.alive && o !== src && Math.hypot(o.x - x, o.z - z) <= r + o.radius) damageEnemy(o, dmg, o.x - x, o.z - z, 6, false);
         }
       },
-      arrow: (x, z, vx, vz, dmg) =>
-        spawnProjectile({fromPlayer: false, x, y: 1.25, z, vx, vz, radius: 0.3, damage: dmg, knockback: 2, life: 1.3, color: '#f5e6c8', scale: 0.2, beeChance: 0, pierce: false, explosive: false}),
+      arrow: spawnEnemyArrow,
       ring: spawnRing,
       puff: spawnParticles,
       burstSound: () => gameAudio.playChiptuneExplosion(),
@@ -2208,6 +2216,7 @@ function Scene({
     // 5. Update Projectiles + Bee-Morphing Magic!
     // -----------------------------------------------------------------------
     const projMesh = projMeshRef.current;
+    if (projMesh) projMesh.visible = true;
     for (let i = 0; i < MAX_PROJ; i++) {
       const p = sim.projectiles[i];
       if (!p.active) {
@@ -2310,6 +2319,10 @@ function Scene({
       projMesh.instanceMatrix.needsUpdate = true;
       if (projMesh.instanceColor) projMesh.instanceColor.needsUpdate = true;
     }
+    stepEnemyArrows(dt, arenaR, sim.playerPos, ally, damagePlayer, (dmg) => {
+      ally.hp = Math.max(0, ally.hp - dmg * 0.7);
+      if (ally.hp <= 0) ally.respawnTimer = 6.0;
+    }, spawnParticles);
 
     // Pay out props that broke this frame and puff out their debris.
     updateBreakables(dt);
@@ -2324,6 +2337,7 @@ function Scene({
         gameAudio.playCoinPickup();
       }
       if (def.xp > 0) dropSurvivorXp(b.x, b.z, def.xp);
+      if (b.kind === 'chest') openChest(b.x, b.z, sim, spawnParticles, spawnRing);
       if (def.heal > 0 && sim.hp > 0) {
         sim.hp = Math.min(sim.maxHp, sim.hp + def.heal);
         spawnParticles(sim.playerPos.x, 1.4, sim.playerPos.z, '#4ade80', 8, 3, 0.16);
@@ -2344,6 +2358,7 @@ function Scene({
     // 6. Update Buzzing Homing 3D Bees!
     // -----------------------------------------------------------------------
     const beeMesh = beeMeshRef.current;
+    if (beeMesh) beeMesh.visible = true;
     const elapsed = clock.getElapsedTime();
     for (let i = 0; i < MAX_BEES; i++) {
       const b = sim.bees[i];
@@ -2416,6 +2431,7 @@ function Scene({
     // 7. Update Particles & Telegraph / Shockwave Rings
     // -----------------------------------------------------------------------
     const partMesh = partMeshRef.current;
+    if (partMesh) partMesh.visible = true;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = sim.particles[i];
       if (!p.active) {
@@ -2607,8 +2623,8 @@ function Scene({
       <TunnelMouths arenaR={arenaR} />
       <CrowdGifts />
       <SpecialFxView />
-      {/* Test: a treasure chest converted from a .glb into code (see packedModel.tsx), beside the hero's start spot. */}
-      <PackedModel model={TREASURE_CHEST} position={[2.8, 0, 5.4]} rotation={[0, -0.7, 0]} height={1.1} />
+      <EnemyArrows />
+      <ChestFx />
       <IntroFx />
 
 

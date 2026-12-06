@@ -17,12 +17,14 @@ import {type CodeModelData, decodeCodeModel} from './packedModel';
 import {PROP_BARREL} from './modelPropBarrel';
 import {PROP_CRATE} from './modelPropCrate';
 import {PROP_POT} from './modelPropPot';
+import {TREASURE_CHEST} from './modelTreasureChest';
 
 /** Which props have a model, and how tall each stands (metres). */
 const MODELS: {kind: BreakableKind; model: CodeModelData; height: number}[] = [
   {kind: 'crate', model: PROP_CRATE, height: 1.1},
   {kind: 'barrel', model: PROP_BARREL, height: 1.2},
   {kind: 'pot', model: PROP_POT, height: 1.1},
+  {kind: 'chest', model: TREASURE_CHEST, height: 1.05},
 ];
 
 export type BreakableGeos = ReadonlyMap<BreakableKind, Geometry>;
