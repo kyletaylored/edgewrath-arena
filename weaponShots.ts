@@ -24,6 +24,7 @@ export interface ShotStyle {
   shake: number;
 }
 
+
 const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   // Auto-fire weapons don't shake the camera, and the pistol pops instead of booming, since it fires constantly.
   flintlock: {scale: 0.24, sound: 'pop', shake: 0},

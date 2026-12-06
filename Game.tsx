@@ -931,6 +931,8 @@ function Scene({
       bossHpRef.current = 1;
 
 
+
+
       const champion = wave.rival?.name ?? wave.boss?.name;
       if (waveIdx > 0) {
         simRef.current.bannerText = champion ? `${champion.toUpperCase()} ENTERS THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;

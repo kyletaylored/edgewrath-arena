@@ -453,6 +453,7 @@ function updateGems(sim: SurvivorSim, dt: number) {
   }
 }
 
+
 function addXp(amount: number) {
   state.xp += amount * (state.live?.xpMult ?? 1);
   while (state.xp >= xpToNext(state.level)) {

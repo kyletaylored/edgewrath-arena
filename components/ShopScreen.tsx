@@ -138,6 +138,7 @@ export function ShopScreen({
                         </span>
                     </FantasyButton>
 
+                    
                     {/* Armory Tabs */}
                     <div className="w-full grid grid-cols-4 gap-1.5" role="tablist">
                         {(
