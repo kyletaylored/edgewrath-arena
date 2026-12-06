@@ -1,0 +1,200 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 1 of 5 for batch 37 (arena life: spectators, a Crowd Hype meter and crowd gifts). It only adds two new files that nothing uses yet, so the game doesn't change yet.
+
+**1. Create a new file `crowdHype.ts`** with exactly this code:
+
+```ts
+/**
+ * Crowd Hype: how excited the colosseum crowd is, from 0 to 100.
+ *
+ * Knockouts, combos, broken props, special moves and hits on a champion raise
+ * it, and it settles back down over time. Each time it climbs past a
+ * threshold the crowd throws a gift (crowdGifts.ts); at 100 the crowd goes
+ * wild and throws a handful. A crowd left bored for a while throws a tomato
+ * instead, just for laughs.
+ *
+ * Nothing here touches React: the spectators (spectators.tsx) and the HUD
+ * meter (components/HypeMeter.tsx) read `crowdHype` every frame.
+ */
+
+export const HYPE_MAX = 100;
+/** Hype levels that make the crowd throw a gift on the way up. */
+export const HYPE_TIERS = [35, 65] as const;
+/** After the crowd goes wild, hype drops back to this. */
+const WILD_DROP_TO = 62;
+/** A tier can throw again once hype has fallen this far below it. */
+const TIER_REARM = 14;
+/** Seconds within which knockouts count as one combo. */
+const COMBO_WINDOW = 2;
+/** Seconds without any excitement before the crowd starts to cool off faster. */
+const IDLE_AFTER = 2;
+/** Seconds of low hype in a fight before someone throws a tomato. */
+const BORED_AFTER = 13;
+const BORED_BELOW = 8;
+
+export type HypeEvent = 'gift' | 'bigGift' | 'wild' | 'tomato';
+
+export const crowdHype = {
+  value: 0,
+  /** Short 0..1 pulse that makes the stands jump on big moments. */
+  cheer: 0,
+  /** Seconds left of the crowd going wild (stadium wave, constant cheering). */
+  wild: 0,
+  combo: 0,
+  comboTimer: 0,
+  idle: 0,
+  bored: 0,
+  armed: HYPE_TIERS.map(() => true),
+  /** Things the crowd wants to throw, taken by crowdGifts.ts each frame. */
+  events: [] as HypeEvent[],
+};
+
+export function resetCrowdHype() {
+  const h = crowdHype;
+  h.value = 0;
+  h.cheer = 0;
+  h.wild = 0;
+  h.combo = 0;
+  h.comboTimer = 0;
+  h.idle = 0;
+  h.bored = 0;
+  h.armed = HYPE_TIERS.map(() => true);
+  h.events.length = 0;
+}
+
+/** Raises hype by `amount`, with an optional cheer pulse for the stands. */
+export function addHype(amount: number, cheer = 0) {
+  const h = crowdHype;
+  const before = h.value;
+  h.value = Math.min(HYPE_MAX, h.value + amount);
+  h.idle = 0;
+  h.cheer = Math.max(h.cheer, cheer);
+  HYPE_TIERS.forEach((tier, i) => {
+    if (h.armed[i] && before < tier && h.value >= tier) {
+      h.armed[i] = false;
+      h.events.push(i === 0 ? 'gift' : 'bigGift');
+      h.cheer = 1;
+    }
+  });
+  if (h.value >= HYPE_MAX) {
+    h.events.push('wild');
+    h.value = WILD_DROP_TO;
+    h.wild = 6;
+    h.cheer = 1;
+  }
+}
+
+/** One knockout; `kind` is the enemy kind. Combos make each one worth more. */
+export function hypeOnKnockout(kind: string) {
+  const h = crowdHype;
+  h.combo = h.comboTimer > 0 ? h.combo + 1 : 1;
+  h.comboTimer = COMBO_WINDOW;
+  const comboBonus = Math.min(h.combo, 30) * 0.05;
+  if (kind === 'rival' || kind === 'dragon') addHype(45, 1);
+  else if (kind === 'brute') addHype(3 + comboBonus, 0.5);
+  else addHype(0.9 + comboBonus, h.combo >= 10 ? 0.35 : 0.12);
+}
+
+export function hypeOnProp(big: boolean) {
+  addHype(big ? 5 : 2.5, big ? 0.6 : 0.3);
+}
+
+export function hypeOnSpecial() {
+  addHype(7, 0.7);
+}
+
+/** A hit on a champion that took `fraction` of its health. */
+export function hypeOnChampionHit(fraction: number) {
+  addHype(Math.min(10, 45 * fraction), 0.25);
+}
+
+/** Cools the crowd down; `fighting` is false while nothing is going on (no bored tomatoes then). */
+export function updateCrowdHype(dt: number, fighting: boolean) {
+  const h = crowdHype;
+  h.comboTimer = Math.max(0, h.comboTimer - dt);
+  if (h.comboTimer === 0) h.combo = 0;
+  h.idle += dt;
+  h.wild = Math.max(0, h.wild - dt);
+  h.cheer = Math.max(0, h.cheer - dt * 1.4);
+  const decay = 1.1 + h.value * 0.022 + (h.idle > IDLE_AFTER ? 2.5 : 0);
+  h.value = Math.max(0, h.value - decay * dt);
+  HYPE_TIERS.forEach((tier, i) => {
+    if (!h.armed[i] && h.value < tier - TIER_REARM) h.armed[i] = true;
+  });
+  if (fighting && h.value < BORED_BELOW) {
+    h.bored += dt;
+    if (h.bored >= BORED_AFTER) {
+      h.bored = 0;
+      h.events.push('tomato');
+    }
+  } else {
+    h.bored = 0;
+  }
+}
+```
+
+**2. Create a new file `components/HypeMeter.tsx`** with exactly this code:
+
+```tsx
+// tslint:disable
+/* eslint-disable */
+/**
+ * The Crowd Hype meter: a small chip under the foe counter in the top HUD.
+ * The ticks mark where the crowd throws a gift; at the end the crowd goes
+ * wild. It reads crowdHype.ts in its own animation loop, so the HUD doesn't
+ * re-render for it.
+ */
+
+import { Megaphone } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { crowdHype, HYPE_MAX, HYPE_TIERS } from '../crowdHype';
+
+export function HypeMeter() {
+    const chipRef = useRef<HTMLDivElement>(null);
+    const fillRef = useRef<HTMLSpanElement>(null);
+
+    useEffect(() => {
+        let raf = 0;
+        let shown = -1;
+        const tick = () => {
+            const v = crowdHype.value / HYPE_MAX;
+            const wild = crowdHype.wild > 0;
+            const level = wild ? 1 : Math.round(v * 100) / 100;
+            if (level !== shown && fillRef.current && chipRef.current) {
+                shown = level;
+                fillRef.current.style.width = `${level * 100}%`;
+                fillRef.current.style.background = wild
+                    ? 'linear-gradient(90deg,#f472b6,#fb923c,#fde047)'
+                    : v >= HYPE_TIERS[1] / HYPE_MAX
+                        ? 'linear-gradient(90deg,#fb923c,#f472b6)'
+                        : 'linear-gradient(90deg,#fbbf24,#fb923c)';
+                chipRef.current.style.boxShadow = wild ? '0 0 10px rgba(251,146,60,.9)' : 'none';
+                chipRef.current.dataset.hype = String(Math.round(crowdHype.value));
+            }
+            raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, []);
+
+    return (
+        <div
+            ref={chipRef}
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-xs sm:text-sm font-bold text-amber-50 whitespace-nowrap"
+            style={{ borderRight: '2px solid #fb923c' }}
+            aria-label="Crowd hype"
+            data-testid="hud-hype">
+            <Megaphone size={12} className="text-orange-300" />
+            <span className="relative inline-block w-12 sm:w-16 h-1.5 rounded-full bg-stone-800 overflow-hidden">
+                <span ref={fillRef} className="block h-full" style={{ width: '0%' }} />
+                {HYPE_TIERS.map((tier) => (
+                    <span key={tier} className="absolute inset-y-0 w-px bg-black/70" style={{ left: `${tier}%` }} />
+                ))}
+            </span>
+        </div>
+    );
+}
+```
+
+That's the full change.

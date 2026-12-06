@@ -75,6 +75,8 @@ import {bossIntroActive, bossIntroTargetId, startBossIntro, stopBossIntro, updat
 import {BossIntroOverlay} from './bossIntroView';
 import {pickTunnels, tunnelExit} from './tunnels';
 import {TunnelMouths} from './tunnelsView';
+import {resetArenaLife, updateArenaLife} from './crowdGifts';
+import {CrowdGifts} from './crowdGiftsView';
 import {PackedModel} from './packedModel';
 import {TREASURE_CHEST} from './modelTreasureChest';
 import {HeroModel} from './heroRig';
@@ -953,6 +955,7 @@ function Scene({
 
     
     resetSurvivor(stageDef);
+    resetArenaLife();
     resetBreakables(arenaR, stageDef.level);
     setBreakablesVersion(breakablesLayoutVersion());
     spawnWave(0);
@@ -2450,6 +2453,9 @@ function Scene({
       }
     }
 
+    // Crowd Hype and the gifts the stands throw down (crowdGifts.ts).
+    updateArenaLife(dt, sim, arenaR, onAddGold, spawnParticles, spawnRing);
+
     // -----------------------------------------------------------------------
     // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
     // -----------------------------------------------------------------------
@@ -2519,6 +2525,7 @@ function Scene({
       <ColosseumEnvironment />
       <BreakablesView version={breakablesVersion} />
       <TunnelMouths arenaR={arenaR} />
+      <CrowdGifts />
       {/* Test: a treasure chest converted from a .glb into code (see packedModel.tsx), beside the hero's start spot. */}
       <PackedModel model={TREASURE_CHEST} position={[2.8, 0, 5.4]} rotation={[0, -0.7, 0]} height={1.1} />
       <IntroFx />

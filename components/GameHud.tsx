@@ -18,6 +18,7 @@ import { stageMilestones, useSurvivorUi } from '../survivor';
 import type { HeroLoadout, LiveHudSnapshot, StageDef } from '../types';
 import { gameAudio, type GameState } from '../utils/helper';
 import { BAR_TEXT_SHADOW, clamp01, Counter, formatTime, Milestone } from './hudParts';
+import { HypeMeter } from './HypeMeter';
 
 /** HUD values before the first update from Game. */
 export const INITIAL_HUD: LiveHudSnapshot = {
@@ -171,6 +172,7 @@ export function GameHudTop({ hud, loadout, gameState, currentStage, setIsGameMen
                         <Skull size={12} className="text-red-300" />
                         <span data-testid="hud-foes">{hud.enemiesRemaining}</span>
                     </Counter>
+                    <HypeMeter />
                 </div>
             </div>
         </div>

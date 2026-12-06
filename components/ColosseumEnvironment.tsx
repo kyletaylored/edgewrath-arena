@@ -4,6 +4,7 @@ import React, {useMemo, useRef} from 'react';
 import * as THREE from 'three';
 import {getConfig} from '../constants';
 import {FlameGlow} from '../lookdev';
+import {Spectators} from '../spectators';
 import {createSeededRandom} from '../utils';
 
 
@@ -366,6 +367,9 @@ export const ColosseumEnvironment = React.memo(function ColosseumEnvironment() {
           )}
         </group>
       ))}
+
+      {/* Fans in the back and side stands */}
+      <Spectators segments={wallSegments} />
 
       {/* Drifting Sunlit Dust Motes */}
       <instancedMesh ref={dustRef} args={[undefined, undefined, dustSeeds.length]}>
