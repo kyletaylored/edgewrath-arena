@@ -1,6 +1,6 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
 
-This is part 3 of 5 for batch 42 (3D models for the arena props). It only adds the converted pot model, which nothing uses yet, so the game doesn't change. The chunks are encoded data: copy every one character for character, with no line breaks, spaces or edits inside the quotes.
+This is part 3 of 5 for batch 42 (3D models for the arena props). It only adds one new file, the pot's 3D model stored as code, which nothing uses yet, so the game doesn't change. The file is mostly data: copy every line of the chunks list exactly, character for character, because each chunk carries a checksum and a single changed character will be caught and reported.
 
 **1. Create a new file `modelPropPot.ts`** with exactly this code:
 
