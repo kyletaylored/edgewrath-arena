@@ -23,7 +23,8 @@ import {
   SkeletonMesh3D,
 } from './components/ArenaModels';
 import {SquireAllyModel} from './allyRig';
-import {ColosseumEnvironment} from './components/ColosseumEnvironment';
+import {ArenaEnvironment, ThemeTintGroup} from './components/ArenaEnvironment';
+import {setArenaTheme, themeForLevel, themeLighting} from './arenaThemes';
 import {
   approach,
   shapeStick,
@@ -2520,11 +2521,13 @@ function Scene({
 
   return (
     <group>
-      {/* Golden-Hour Colosseum Environment */}
-      <ColosseumEnvironment />
-      <BreakablesView version={breakablesVersion} />
+      {/* The stage's arena (arenaThemes.ts): the colosseum, the forest, the frost ring or the crypt */}
+      <ArenaEnvironment level={stageDef.level} />
+      <ThemeTintGroup>
+        <BreakablesView version={breakablesVersion} />
+        <TunnelMouths arenaR={arenaR} />
+      </ThemeTintGroup>
       <SteadyShaderVariants />
-      <TunnelMouths arenaR={arenaR} />
       <CrowdGifts />
       <SpecialFxView />
       <EnemyArrows />
@@ -2664,7 +2667,7 @@ function Scene({
 }
 
 /** Sun directional light with bounded shadow frustum following the camera. */
-function SunLight() {
+function SunLight({color, intensity}: {color: string; intensity: number}) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const {camera} = useThree();
   const {preset} = useQuality();
@@ -2692,8 +2695,8 @@ function SunLight() {
       // Remount when the shadow map size changes so Three.js allocates a new map.
       key={preset.shadowMapSize}
       ref={lightRef}
-      intensity={getConfig('sunIntensity')}
-      color={getConfig('sunColor')}
+      intensity={intensity}
+      color={color}
       castShadow={preset.shadows}
       shadow-mapSize={[preset.shadowMapSize, preset.shadowMapSize]}
       shadow-camera-near={0.5}
@@ -2811,8 +2814,12 @@ export const Game = React.memo(function Game({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useInput(containerRef, {enabled: true, externalInputRef});
   const [webGlAvailable, setWebGlAvailable] = useState(canCreateWebGLContext);
-  const bgColor = getConfig('backgroundColor');
   const {preset: quality} = useQuality();
+  // Each stage's arena sets the light, sky and fog; the horde and rivals pick up its tint from setArenaTheme.
+  const arenaTheme = themeForLevel(gameState.level);
+  const lighting = themeLighting(arenaTheme.id);
+  const bgColor = lighting.sky;
+  useEffect(() => setArenaTheme(arenaTheme.id), [arenaTheme.id]);
   const survivorUi = useSurvivorUi();
   const intro = useIntroUi();
   const bossIntroRunning = useBossIntroRunning();
@@ -2863,19 +2870,12 @@ export const Game = React.memo(function Game({
             gl={createGlRenderer}
             style={{width: '100%', height: '100%'}}>
             <color attach="background" args={[bgColor]} />
-            <fog attach="fog" args={[bgColor, 34, 88]} />
+            <fog attach="fog" args={[bgColor, lighting.fogNear, lighting.fogFar]} />
             <Suspense fallback={null}>
               {/* Physically Bright 3-Point Lighting Rig from constants.ts */}
-              <ambientLight
-                color={getConfig('ambientColor')}
-                intensity={getConfig('ambientIntensity')}
-              />
-              <SunLight />
-              <hemisphereLight
-                color={getConfig('hemiSkyColor')}
-                groundColor={getConfig('hemiGroundColor')}
-                intensity={getConfig('hemiIntensity')}
-              />
+              <ambientLight color={lighting.ambientColor} intensity={lighting.ambientIntensity} />
+              <SunLight color={lighting.sunColor} intensity={lighting.sunIntensity} />
+              <hemisphereLight color={lighting.hemiSky} groundColor={lighting.hemiGround} intensity={lighting.hemiIntensity} />
               <SceneEnvironment />
 
               <Physics
@@ -2917,7 +2917,7 @@ export const Game = React.memo(function Game({
       <FeelOverlay />
       <SurvivorOverlay visible={gameState.status === 'PLAYING' && !isPaused && !intro.running && !bossIntroRunning} />
       {gameState.status === 'PLAYING' && (
-        <IntroOverlay stageLevel={introStage.level} stageName={introStage.name} stageCount={ARENA_STAGES.length} />
+        <IntroOverlay stageLevel={introStage.level} stageName={introStage.name} stageCount={ARENA_STAGES.length} arenaName={arenaTheme.name} arenaAccent={arenaTheme.accent} />
       )}
       {gameState.status === 'PLAYING' && <BossIntroOverlay />}
     </div>

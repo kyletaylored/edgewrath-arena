@@ -33,6 +33,7 @@ import {rogueParts} from './heroRogue';
 import {addGear} from './heroGear';
 import {HeroWeapon, MOUNTS} from './heroWeapons';
 import {wizardParts} from './heroWizard';
+import {tintMaterial, useArenaTheme} from './arenaThemes';
 import {type ArmorId, type HeroClassId, type WeaponId} from './types';
 
 /** The part builder for each class. Any class without one falls back to HeroCharacter3D. */
@@ -114,6 +115,12 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
     [baked],
   );
   useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
+  // Rival champions wear the arena's colours too; the player's hero never does.
+  const foeTint = useArenaTheme().foeTint;
+  useEffect(() => {
+    tintMaterial(materials.body, rival ? foeTint : null);
+    tintMaterial(materials.metal, rival ? foeTint : null);
+  }, [materials, rival, foeTint]);
 
 
   const scaleRef = useRef<THREE.Group>(null);

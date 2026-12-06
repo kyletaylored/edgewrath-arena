@@ -67,6 +67,7 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `?ally=1` / `?ally=golden` for Sir Bumbles
   - `?solo=<enemy kind>` for crowd rigs, `?crowd=150` for a stress test
 - **Weapons sheet:** `dev/weapons.html` (`?hand=left` for the mirrored set).
+- **Arena themes preview:** `dev/themes.html?theme=frost` (`colosseum|forest|frost|dungeon`) shows a themed arena with a stage's props and tunnels in that theme's lighting, from where the game camera would be for a hero at `&hero=x,z` (or `&cam=` and `&look=`), with `&stage=` and `&tier=potato`.
 - **Code-model preview:** `dev/packed.html?files=modelPropCrate,modelPropBarrel&h=1.1,1.2` shows converted `model*.ts` files in the game's shading from the game camera (`&cam=close|front`, `&yaw=`, `&status=1`). Check every export there: "checksums ✓" doesn't mean the colours survived simplification.
 - **Arena preview:** `dev/arena.html?cam=0,7,-27&look=0,4.5,-41` draws the arena on its own (walls, decor, tunnels and a stage's props, `&stage=N`) in the game's lighting from any camera, for checking decor in place. The example looks at the gate. Give models 15 s to decode on a busy machine before a screenshot.
 - **Headless test scripts** in `dev/bench/`. They drive headless Chrome over the DevTools protocol with real mouse, keyboard and touch input, because synthetic `.click()` is ignored by the menus. Always launch Chrome with `--mute-audio`: the user hears the game while working on other things.
@@ -116,6 +117,7 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   - `components/HudBanner.tsx`: the arena announcement ribbon. It holds each `bannerText` for at least 3 s (3.5 s for champion news) and queues new ones, whatever the sim's timer says, and hides while the upgrade cards are open. Keep `bannerText` for meaningful status changes only.
   - `components/OneHandControls.tsx`: drag anywhere to move, double-tap for the special.
   - `components/TouchControls.tsx`: touch state and detection.
+- **Arena themes (batch 53):** `arenaThemes.ts` holds the stage-to-theme table (`STAGE_THEMES`: 1-2 and 9-10 colosseum, 3-4 forest, 5-6 frost, 7-8 dungeon), each theme's light, sky and fog (the colosseum's still come from the Game Editor settings), and the horde/prop tints. `components/ArenaEnvironment.tsx` picks the arena (the colosseum path is `ColosseumEnvironment.tsx`, untouched) and `ThemeTintGroup` tints the props and tunnels. The themed arenas are `arenaForest.tsx`, `arenaFrost.tsx` and `arenaDungeon.tsx`, built from `arenaShell.tsx` (the same wall colliders, segments and front cutaway as the colosseum, plus instanced baked wall kits, terrain, haze and fake light pools), `arenaDrift.tsx` (snow, leaves, fireflies, dust) and `arenaFire.tsx` (exactly four real point lights per arena, like the colosseum's braziers, so switching arenas doesn't recompile shaders). The horde (`crowd.tsx`) and rival champions (`heroRig.tsx`) tint their materials from `useArenaTheme()`; Ignis Rex isn't tinted.
 - **Arena life (batch 37):**
   - `crowdHype.ts`: Crowd Hype, 0 to 100. Rises with knockouts, combos, broken props, specials and champion hits, decays over time, and queues gifts at 35, 65 and 100 (the crowd goes wild) or a tomato when the crowd is bored.
   - `crowdGifts.ts` / `crowdGiftsView.tsx`: gifts thrown from the stands that land near the hero (gift box, drumstick, goblet) and the harmless tomato splat. `updateArenaLife` feeds hype by watching the sim (enemies going down, champion health, the special's cooldown, broken props), so the fight code has no extra calls.
@@ -186,6 +188,7 @@ Done:
 - signature starting weapons per class (40)
 - special-move effects for heroes and champions (41)
 - crate, barrel, pot and brazier as converted 3D models (42)
+- forest, frost and dungeon arenas for stages 3-8 (53)
 - gold vein, crystal, pillar, column, tunnel rim, banner, gate, statues and weapon racks as converted 3D models (51)
 
 Next:

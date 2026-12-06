@@ -22,6 +22,7 @@ import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
 import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
 import { ShopStatsGrid } from './ShopStatsGrid';
+import { themeForLevel } from '../arenaThemes';
 
 export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
 
@@ -134,6 +135,10 @@ export function ShopScreen({
                             <span className="whitespace-nowrap">NEXT: STAGE {nextStage.level}</span>
                             <span className="max-w-full truncate text-[11px] sm:text-xs tracking-normal opacity-80">
                                 {nextStage.name}
+                            </span>
+                            <span className="max-w-full truncate text-[10px] sm:text-[11px] tracking-normal font-semibold flex items-center gap-1">
+                                <span className="inline-block w-2 h-2 rounded-full border border-black/60 shrink-0" style={{background: themeForLevel(nextStage.level).accent}} />
+                                {themeForLevel(nextStage.level).name}
                             </span>
                         </span>
                     </FantasyButton>
