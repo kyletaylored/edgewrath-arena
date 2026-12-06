@@ -77,6 +77,8 @@ import {pickTunnels, tunnelExit} from './tunnels';
 import {TunnelMouths} from './tunnelsView';
 import {resetArenaLife, updateArenaLife} from './crowdGifts';
 import {CrowdGifts} from './crowdGiftsView';
+import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
+import {SpecialFxView} from './specialFxView';
 import {PackedModel} from './packedModel';
 import {TREASURE_CHEST} from './modelTreasureChest';
 import {IgnisRexModel} from './ignisRex';
@@ -965,6 +967,7 @@ function Scene({
     
     resetSurvivor(stageDef);
     resetArenaLife();
+    clearSpecialFx();
     resetBreakables(arenaR, stageDef.level);
     setBreakablesVersion(breakablesLayoutVersion());
     spawnWave(0);
@@ -1451,6 +1454,8 @@ function Scene({
         sim.bannerAccent = '#fb923c';
         sim.bannerTimer = 1.2;
       }
+      // The move's own look: a shockwave, sound rings, a pillar of light, a tornado... (specialFx.ts)
+      heroSpecialFx(cls, px, pz, sim.playerPos.x, sim.playerPos.z, sim.aimRotY);
     },
     [
       arenaR,
@@ -2515,6 +2520,8 @@ function Scene({
 
     // Crowd Hype and the gifts the stands throw down (crowdGifts.ts).
     updateArenaLife(dt, sim, arenaR, onAddGold, spawnParticles, spawnRing);
+    // Special-move effects, and the champions' telegraphs and strikes (specialFx.ts).
+    stepSpecialFx(dt, sim.enemies);
 
     // -----------------------------------------------------------------------
     // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
@@ -2586,6 +2593,7 @@ function Scene({
       <BreakablesView version={breakablesVersion} />
       <TunnelMouths arenaR={arenaR} />
       <CrowdGifts />
+      <SpecialFxView />
       {/* Test: a treasure chest converted from a .glb into code (see packedModel.tsx), beside the hero's start spot. */}
       <PackedModel model={TREASURE_CHEST} position={[2.8, 0, 5.4]} rotation={[0, -0.7, 0]} height={1.1} />
       <IntroFx />
