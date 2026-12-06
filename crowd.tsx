@@ -1,5 +1,5 @@
 /**
- * Crowd rendering for the horde enemies (skeletons, goblins, brutes).
+ * Crowd rendering for the horde enemies (skeletons, goblins, brutes, and the newer kinds in enemyKinds.ts).
  *
  * Each enemy kind is a small rig (defined in crowdRigs.ts): a root plus a few bones (legs, arms). Every
  * bone's parts are baked into one vertex-coloured geometry per material and
@@ -26,11 +26,15 @@ import {
   skeletonRig,
   type Vec3,
 } from './crowdRigs';
+import {archerRig, shieldBearerRig} from './crowdArchers';
+import {batImpRig, pumpkinBomberRig} from './crowdCritters';
+import {isNewKind, type NewKind} from './enemyKinds';
+import {ArcherAimLines} from './enemyKindsView';
 
-export type CrowdKind = 'skeleton' | 'goblin' | 'brute';
+export type CrowdKind = 'skeleton' | 'goblin' | 'brute' | NewKind;
 
 export function isCrowdKind(kind: string): kind is CrowdKind {
-  return kind === 'skeleton' || kind === 'goblin' || kind === 'brute';
+  return kind === 'skeleton' || kind === 'goblin' || kind === 'brute' || isNewKind(kind);
 }
 
 /** The subset of Game.tsx's EnemyRuntime the crowd needs. */
@@ -85,6 +89,14 @@ const ATTACKS: Record<CrowdKind, AttackMotion> = {
   goblin: {windupArm: 2.2, strikeArm: -0.25, offArm: 0.5, lunge: 0.16, lean: -0.22, windupSec: 0.28, impact: 0.04},
   // Slow, obvious arm raise, then a big downward swing with a squash at the end.
   brute: {windupArm: 2.5, strikeArm: -0.45, offArm: 0.6, lunge: 0.1, lean: -0.3, windupSec: 0.55, impact: 0.1},
+  // Bow arm up and the string hand drawn to the chest over the whole draw, then the release.
+  archer: {windupArm: 1.25, strikeArm: 0.4, offArm: 0.95, lunge: 0, lean: 0.08, windupSec: 0.8, impact: 0},
+  // A quick dive at the target.
+  bat: {windupArm: 0.3, strikeArm: -0.3, offArm: 0.3, lunge: 0.4, lean: -0.45, windupSec: 0.2, impact: 0},
+  // Both arms thrown up while the fuse burns.
+  bomber: {windupArm: 2.6, strikeArm: 2.6, offArm: 2.6, lunge: 0, lean: 0.12, windupSec: 0.9, impact: 0.12},
+  // A shove forward with the barrel.
+  shield: {windupArm: 0.5, strikeArm: -0.2, offArm: 0.5, lunge: 0.3, lean: -0.22, windupSec: 0.35, impact: 0.06},
 };
 
 // ============================================================================
@@ -290,6 +302,10 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
       skeleton: buildRig(skeletonRig(), materials, group),
       goblin: buildRig(goblinRig(false), materials, group),
       brute: buildRig(goblinRig(true), materials, group),
+      archer: buildRig(archerRig(), materials, group),
+      bat: buildRig(batImpRig(), materials, group),
+      bomber: buildRig(pumpkinBomberRig(), materials, group),
+      shield: buildRig(shieldBearerRig(), materials, group),
     };
     return {group, materials, rigs, states: new WeakMap<CrowdEnemy, AnimState>()};
   }, []);
@@ -306,7 +322,7 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
     handleRef,
     () => ({
       sync(enemies, dt) {
-        const counts: Record<CrowdKind, number> = {skeleton: 0, goblin: 0, brute: 0};
+        const counts: Record<CrowdKind, number> = {skeleton: 0, goblin: 0, brute: 0, archer: 0, bat: 0, bomber: 0, shield: 0};
         const safeDt = Math.max(dt, 1e-4);
         for (const e of enemies) {
           if (!isCrowdKind(e.kind)) continue;
@@ -397,7 +413,11 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
           const fz = -Math.cos(e.rotY) * fwd;
           const squash = 0.12 * hit + am.impact * landed;
           _root.compose(
-            _v.set(e.x + fx, Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35, e.z + fz),
+            _v.set(
+              e.x + fx,
+              Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35 + (rig.hover ?? 0) * (1 - d) * (1 + 0.08 * Math.sin(st.phase * 0.25)),
+              e.z + fz,
+            ),
             _q.setFromEuler(
               _e.set(
                 -d * 1.1 - 0.07 * walk + am.lean * blow + 0.12 * windup * (1 - strike) + 0.32 * stag,
@@ -427,6 +447,8 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
                 rx = lerp(posed, base, recover) - 0.6 * armStag;
                 rz = 0.45 * armStag;
               }
+              // Flyers beat their wings (the arm bones) up and down in the body's plane.
+              if (rig.flap && (b.name === 'leftArm' || b.name === 'rightArm')) rz += (b.name === 'leftArm' ? -1 : 1) * Math.sin(st.phase) * rig.flap;
               _local.compose(b.pivot, _q.setFromEuler(_e.set(rx, 0, rz)), _one);
               m = _world.multiplyMatrices(_root, _local);
             }
@@ -453,7 +475,12 @@ export function CrowdRenderer({handleRef}: {handleRef: React.Ref<CrowdHandle>}) 
     [built],
   );
 
-  return <primitive object={built.group} />;
+  return (
+    <>
+      <primitive object={built.group} />
+      <ArcherAimLines />
+    </>
+  );
 }
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;

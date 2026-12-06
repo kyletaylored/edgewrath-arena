@@ -40,6 +40,7 @@ import {
 } from './constants';
 import {type InputSnapshot, useInput} from './input';
 import {CrowdRenderer, type CrowdHandle, isCrowdKind, SpatialGrid} from './crowd';
+import {type KindFx, type NewKind, SHIELD_CHIP, shieldBlocks, soundCueDue, updateEnemyKind} from './enemyKinds';
 import {PostEffects, SceneEnvironment} from './lookdev';
 import {
   dropSurvivorXp,
@@ -165,7 +166,7 @@ const MAX_RINGS = 10;
 // ============================================================================
 // Internal Runtime Interfaces
 // ============================================================================
-type EnemyKind = 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon';
+type EnemyKind = 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon' | NewKind;
 
 interface EnemyDescriptor {
   id: string;
@@ -975,6 +976,13 @@ function Scene({
       isFromPlayer: boolean,
     ) => {
       if (!e.alive) return;
+      // A Shield Bearer's barrel soaks up most of a hit from the front, and isn't pushed back by it.
+      if (isFromPlayer && shieldBlocks(e, knockX, knockZ)) {
+        spawnParticles(e.x - Math.sin(e.rotY) * 0.55, 1.1, e.z - Math.cos(e.rotY) * 0.55, '#e5e7eb', 4, 4, 0.1);
+        if (soundCueDue()) gameAudio.playShieldBlock();
+        rawDamage *= SHIELD_CHIP;
+        knockStrength = 0;
+      }
       const sim = simRef.current;
       let dmg = rawDamage;
       let isCrit = false;
@@ -1833,6 +1841,33 @@ function Scene({
     const assistTelegraphMult = assistOnRef.current ? 1.22 : 1.0;
     let aliveCount = 0;
     _enemyGrid.rebuild(sim.enemies);
+    // Damage and effects for the newer horde kinds' moves (enemyKinds.ts).
+    const hurtAlly = (dmg: number) => {
+      ally.hp = Math.max(0, ally.hp - dmg * ALLY_DAMAGE_TAKEN);
+      ally.calm = 0;
+      if (ally.hp <= 0) ally.respawnTimer = 6.0;
+    };
+    const kindFx: KindFx = {
+      telegraph: assistTelegraphMult,
+      speed: assistSpeedMult,
+      scale: survivorDamageScale,
+      hitTarget: (dmg, toAlly) => (toAlly && ally.hp > 0 ? hurtAlly(dmg) : damagePlayer(dmg)),
+      blast: (x, z, r, dmg) => {
+        if (Math.hypot(sim.playerPos.x - x, sim.playerPos.z - z) <= r + 0.45) damagePlayer(dmg);
+        if (ally.active && ally.hp > 0 && Math.hypot(ally.x - x, ally.z - z) <= r + 0.45) hurtAlly(dmg);
+      },
+      hurtFoes: (src, x, z, r, dmg) => {
+        for (const o of sim.enemies) {
+          if (o.alive && o !== src && Math.hypot(o.x - x, o.z - z) <= r + o.radius) damageEnemy(o, dmg, o.x - x, o.z - z, 6, false);
+        }
+      },
+      arrow: (x, z, vx, vz, dmg) =>
+        spawnProjectile({fromPlayer: false, x, y: 1.25, z, vx, vz, radius: 0.3, damage: dmg, knockback: 2, life: 1.3, color: '#f5e6c8', scale: 0.2, beeChance: 0, pierce: false, explosive: false}),
+      ring: spawnRing,
+      puff: spawnParticles,
+      burstSound: () => gameAudio.playChiptuneExplosion(),
+      shootSound: () => gameAudio.playCrispClick(),
+    };
     // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
     let allyAttackers = 0;
     ally.calm += dt;
@@ -2014,6 +2049,9 @@ function Scene({
           }
         }
 
+        // The newer horde kinds (archers, bats, bombers, shield bearers) move and attack in enemyKinds.ts.
+        const kindDone = updateEnemyKind(e, dx, dz, dist, sepX, sepZ, targetingAlly, kindFx, dt);
+
         const rivalHasRanged =
           e.kind === 'rival' &&
           (e.rightWeapon === 'flintlock' ||
@@ -2026,7 +2064,9 @@ function Scene({
             : e.radius + 0.95;
 
         
-        if (dist > desiredDist) {
+        if (kindDone) {
+          // Already moved.
+        } else if (dist > desiredDist) {
           // Cap the step at the enemy's own speed, so a crowd pushing from behind can't
           // carry the front runners faster than the hero can run.
           const top = e.speed * assistSpeedMult;
@@ -2045,7 +2085,7 @@ function Scene({
         }
 
         // Trigger Attacks
-        if (e.attackCd <= 0) {
+        if (!kindDone && e.attackCd <= 0) {
           if (e.kind === 'dragon') {
             if (dist < 6.2) {
               // Telegraphed Dragon Stomp Slam!

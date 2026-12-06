@@ -35,6 +35,9 @@ export interface Rig {
   legSwing: number;
   armSwing: number;
   bob: number;
+  /** Flyers only: height the body floats at, and how far the arm bones (wings) flap up and down. */
+  hover?: number;
+  flap?: number;
   bones: Partial<Record<BoneName, Bone>>;
 }
 

@@ -1,0 +1,545 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 4 of 4 for batch 36, the switch-on. It registers the four new models with the crowd renderer, spawns the new enemies from stage 3 onward (archers from stage 3, bats from 4, bombers from 5, shield bearers from 6), and hooks their moves into the enemy loop and the Shield Bearer's frontal block into damageEnemy.
+
+**1. `crowd.tsx`** (8 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * Crowd rendering for the horde enemies (skeletons, goblins, brutes).
+ *
+ * Each enemy kind is a small rig (defined in crowdRigs.ts): a root plus a few bones (legs, arms). Every
+```
+
+and replace it with:
+
+```
+/**
+ * Crowd rendering for the horde enemies (skeletons, goblins, brutes, and the newer kinds in enemyKinds.ts).
+ *
+ * Each enemy kind is a small rig (defined in crowdRigs.ts): a root plus a few bones (legs, arms). Every
+```
+
+2) Find this exact block:
+
+```
+  type Vec3,
+} from './crowdRigs';
+
+export type CrowdKind = 'skeleton' | 'goblin' | 'brute';
+
+export function isCrowdKind(kind: string): kind is CrowdKind {
+  return kind === 'skeleton' || kind === 'goblin' || kind === 'brute';
+}
+
+```
+
+and replace it with:
+
+```
+  type Vec3,
+} from './crowdRigs';
+import {archerRig, shieldBearerRig} from './crowdArchers';
+import {batImpRig, pumpkinBomberRig} from './crowdCritters';
+import {isNewKind, type NewKind} from './enemyKinds';
+import {ArcherAimLines} from './enemyKindsView';
+
+export type CrowdKind = 'skeleton' | 'goblin' | 'brute' | NewKind;
+
+export function isCrowdKind(kind: string): kind is CrowdKind {
+  return kind === 'skeleton' || kind === 'goblin' || kind === 'brute' || isNewKind(kind);
+}
+
+```
+
+3) Find this exact block:
+
+```
+  // Slow, obvious arm raise, then a big downward swing with a squash at the end.
+  brute: {windupArm: 2.5, strikeArm: -0.45, offArm: 0.6, lunge: 0.1, lean: -0.3, windupSec: 0.55, impact: 0.1},
+};
+
+```
+
+and replace it with:
+
+```
+  // Slow, obvious arm raise, then a big downward swing with a squash at the end.
+  brute: {windupArm: 2.5, strikeArm: -0.45, offArm: 0.6, lunge: 0.1, lean: -0.3, windupSec: 0.55, impact: 0.1},
+  // Bow arm up and the string hand drawn to the chest over the whole draw, then the release.
+  archer: {windupArm: 1.25, strikeArm: 0.4, offArm: 0.95, lunge: 0, lean: 0.08, windupSec: 0.8, impact: 0},
+  // A quick dive at the target.
+  bat: {windupArm: 0.3, strikeArm: -0.3, offArm: 0.3, lunge: 0.4, lean: -0.45, windupSec: 0.2, impact: 0},
+  // Both arms thrown up while the fuse burns.
+  bomber: {windupArm: 2.6, strikeArm: 2.6, offArm: 2.6, lunge: 0, lean: 0.12, windupSec: 0.9, impact: 0.12},
+  // A shove forward with the barrel.
+  shield: {windupArm: 0.5, strikeArm: -0.2, offArm: 0.5, lunge: 0.3, lean: -0.22, windupSec: 0.35, impact: 0.06},
+};
+
+```
+
+4) Find this exact block:
+
+```
+      goblin: buildRig(goblinRig(false), materials, group),
+      brute: buildRig(goblinRig(true), materials, group),
+    };
+    return {group, materials, rigs, states: new WeakMap<CrowdEnemy, AnimState>()};
+```
+
+and replace it with:
+
+```
+      goblin: buildRig(goblinRig(false), materials, group),
+      brute: buildRig(goblinRig(true), materials, group),
+      archer: buildRig(archerRig(), materials, group),
+      bat: buildRig(batImpRig(), materials, group),
+      bomber: buildRig(pumpkinBomberRig(), materials, group),
+      shield: buildRig(shieldBearerRig(), materials, group),
+    };
+    return {group, materials, rigs, states: new WeakMap<CrowdEnemy, AnimState>()};
+```
+
+5) Find this exact block:
+
+```
+    () => ({
+      sync(enemies, dt) {
+        const counts: Record<CrowdKind, number> = {skeleton: 0, goblin: 0, brute: 0};
+        const safeDt = Math.max(dt, 1e-4);
+        for (const e of enemies) {
+```
+
+and replace it with:
+
+```
+    () => ({
+      sync(enemies, dt) {
+        const counts: Record<CrowdKind, number> = {skeleton: 0, goblin: 0, brute: 0, archer: 0, bat: 0, bomber: 0, shield: 0};
+        const safeDt = Math.max(dt, 1e-4);
+        for (const e of enemies) {
+```
+
+6) Find this exact block:
+
+```
+          const squash = 0.12 * hit + am.impact * landed;
+          _root.compose(
+            _v.set(e.x + fx, Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35, e.z + fz),
+            _q.setFromEuler(
+              _e.set(
+```
+
+and replace it with:
+
+```
+          const squash = 0.12 * hit + am.impact * landed;
+          _root.compose(
+            _v.set(
+              e.x + fx,
+              Math.abs(swing) * rig.bob * walk + 0.14 * hit + Math.sin(d * Math.PI) * 0.35 + (rig.hover ?? 0) * (1 - d) * (1 + 0.08 * Math.sin(st.phase * 0.25)),
+              e.z + fz,
+            ),
+            _q.setFromEuler(
+              _e.set(
+```
+
+7) Find this exact block:
+
+```
+                rz = 0.45 * armStag;
+              }
+              _local.compose(b.pivot, _q.setFromEuler(_e.set(rx, 0, rz)), _one);
+              m = _world.multiplyMatrices(_root, _local);
+```
+
+and replace it with:
+
+```
+                rz = 0.45 * armStag;
+              }
+              // Flyers beat their wings (the arm bones) up and down in the body's plane.
+              if (rig.flap && (b.name === 'leftArm' || b.name === 'rightArm')) rz += (b.name === 'leftArm' ? -1 : 1) * Math.sin(st.phase) * rig.flap;
+              _local.compose(b.pivot, _q.setFromEuler(_e.set(rx, 0, rz)), _one);
+              m = _world.multiplyMatrices(_root, _local);
+```
+
+8) Find this exact block:
+
+```
+  );
+
+  return <primitive object={built.group} />;
+}
+
+```
+
+and replace it with:
+
+```
+  );
+
+  return (
+    <>
+      <primitive object={built.group} />
+      <ArcherAimLines />
+    </>
+  );
+}
+
+```
+
+**2. `survivor.ts`** (7 edits):
+
+1) Find this exact block:
+
+```
+import {useSyncExternalStore} from 'react';
+import {nearestBreakable} from './breakables';
+import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
+import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
+```
+
+and replace it with:
+
+```
+import {useSyncExternalStore} from 'react';
+import {nearestBreakable} from './breakables';
+import {BAT_SWARM, isNewKind, NEW_KIND_STATS, type NewKind} from './enemyKinds';
+import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
+import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
+```
+
+2) Find this exact block:
+
+```
+export interface SurvivorEnemy {
+  id: string;
+  kind: 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon';
+  name: string;
+  x: number;
+```
+
+and replace it with:
+
+```
+export interface SurvivorEnemy {
+  id: string;
+  kind: 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon' | NewKind;
+  name: string;
+  x: number;
+```
+
+3) Find this exact block:
+
+```
+export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
+  state.kills++;
+  dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? 0);
+}
+
+```
+
+and replace it with:
+
+```
+export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
+  state.kills++;
+  dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? (isNewKind(e.kind) ? NEW_KIND_STATS[e.kind].xp : 0));
+}
+
+```
+
+4) Find this exact block:
+
+```
+
+
+function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' {
+  let skeletons = 0;
+  let goblins = 0;
+```
+
+and replace it with:
+
+```
+
+
+/** Bats still to come out of the tunnels behind the first of a swarm. */
+let batsToFollow = 0;
+
+function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' | NewKind {
+  // The newer kinds join from their first stage on (NEW_KIND_STATS in enemyKinds.ts); a bat brings its swarm.
+  if (stage.level < NEW_KIND_STATS.bat.fromLevel) batsToFollow = 0;
+  if (batsToFollow > 0) {
+    batsToFollow--;
+    return 'bat';
+  }
+  let roll = Math.random();
+  for (const kind of Object.keys(NEW_KIND_STATS) as NewKind[]) {
+    const k = NEW_KIND_STATS[kind];
+    if (stage.level < k.fromLevel) continue;
+    if (roll < k.share) {
+      if (kind === 'bat') batsToFollow = BAT_SWARM.min + Math.floor(Math.random() * (BAT_SWARM.range + 1));
+      return kind;
+    }
+    roll -= k.share;
+  }
+  let skeletons = 0;
+  let goblins = 0;
+```
+
+5) Find this exact block:
+
+```
+  const L = 1 + (stage.level - 1) * 0.6;
+  const hpScale = HORDE_HP_MULT * (1 + HORDE_HP_RAMP * progress);
+  const hp = Math.round(
+    (kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
+  );
+  return {
+    id: `sv-${state.spawnCounter++}`,
+    kind,
+    name: kind === 'brute' ? 'Goblin Bruiser' : kind === 'goblin' ? 'Sneaky Goblin' : 'Rattlebone Skeleton',
+    x,
+    z,
+```
+
+and replace it with:
+
+```
+  const L = 1 + (stage.level - 1) * 0.6;
+  const hpScale = HORDE_HP_MULT * (1 + HORDE_HP_RAMP * progress);
+  const nk = isNewKind(kind) ? NEW_KIND_STATS[kind] : null;
+  const hp = Math.round(
+    (nk ? nk.hp + L * nk.hpPerLevel : kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
+  );
+  return {
+    id: `sv-${state.spawnCounter++}`,
+    kind,
+    name: nk?.name ?? (kind === 'brute' ? 'Goblin Bruiser' : kind === 'goblin' ? 'Sneaky Goblin' : 'Rattlebone Skeleton'),
+    x,
+    z,
+```
+
+6) Find this exact block:
+
+```
+    hp,
+    maxHp: hp,
+    radius: kind === 'brute' ? 1.15 : 0.78,
+    speed: kind === 'goblin' ? 4.4 : kind === 'brute' ? 2.9 : 3.3,
+    attackCd: 1.0 + Math.random() * 0.9,
+    telegraphTimer: 0,
+```
+
+and replace it with:
+
+```
+    hp,
+    maxHp: hp,
+    radius: nk?.radius ?? (kind === 'brute' ? 1.15 : 0.78),
+    speed: nk?.speed ?? (kind === 'goblin' ? 4.4 : kind === 'brute' ? 2.9 : 3.3),
+    attackCd: 1.0 + Math.random() * 0.9,
+    telegraphTimer: 0,
+```
+
+7) Find this exact block:
+
+```
+    hitFlash: 0,
+    stunTimer: 0,
+    goldValue: kind === 'brute' ? 3 : 1,
+    scoreValue: kind === 'brute' ? 120 : 40,
+    alive: true,
+  };
+```
+
+and replace it with:
+
+```
+    hitFlash: 0,
+    stunTimer: 0,
+    goldValue: nk?.gold ?? (kind === 'brute' ? 3 : 1),
+    scoreValue: nk?.score ?? (kind === 'brute' ? 120 : 40),
+    alive: true,
+  };
+```
+
+**3. `Game.tsx`** (7 edits):
+
+1) Find this exact block:
+
+```
+import {type InputSnapshot, useInput} from './input';
+import {CrowdRenderer, type CrowdHandle, isCrowdKind, SpatialGrid} from './crowd';
+import {PostEffects, SceneEnvironment} from './lookdev';
+import {
+```
+
+and replace it with:
+
+```
+import {type InputSnapshot, useInput} from './input';
+import {CrowdRenderer, type CrowdHandle, isCrowdKind, SpatialGrid} from './crowd';
+import {type KindFx, type NewKind, SHIELD_CHIP, shieldBlocks, soundCueDue, updateEnemyKind} from './enemyKinds';
+import {PostEffects, SceneEnvironment} from './lookdev';
+import {
+```
+
+2) Find this exact block:
+
+```
+// Internal Runtime Interfaces
+// ============================================================================
+type EnemyKind = 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon';
+
+interface EnemyDescriptor {
+```
+
+and replace it with:
+
+```
+// Internal Runtime Interfaces
+// ============================================================================
+type EnemyKind = 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon' | NewKind;
+
+interface EnemyDescriptor {
+```
+
+3) Find this exact block:
+
+```
+    ) => {
+      if (!e.alive) return;
+      const sim = simRef.current;
+      let dmg = rawDamage;
+```
+
+and replace it with:
+
+```
+    ) => {
+      if (!e.alive) return;
+      // A Shield Bearer's barrel soaks up most of a hit from the front, and isn't pushed back by it.
+      if (isFromPlayer && shieldBlocks(e, knockX, knockZ)) {
+        spawnParticles(e.x - Math.sin(e.rotY) * 0.55, 1.1, e.z - Math.cos(e.rotY) * 0.55, '#e5e7eb', 4, 4, 0.1);
+        if (soundCueDue()) gameAudio.playShieldBlock();
+        rawDamage *= SHIELD_CHIP;
+        knockStrength = 0;
+      }
+      const sim = simRef.current;
+      let dmg = rawDamage;
+```
+
+4) Find this exact block:
+
+```
+    let aliveCount = 0;
+    _enemyGrid.rebuild(sim.enemies);
+    // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
+    let allyAttackers = 0;
+```
+
+and replace it with:
+
+```
+    let aliveCount = 0;
+    _enemyGrid.rebuild(sim.enemies);
+    // Damage and effects for the newer horde kinds' moves (enemyKinds.ts).
+    const hurtAlly = (dmg: number) => {
+      ally.hp = Math.max(0, ally.hp - dmg * ALLY_DAMAGE_TAKEN);
+      ally.calm = 0;
+      if (ally.hp <= 0) ally.respawnTimer = 6.0;
+    };
+    const kindFx: KindFx = {
+      telegraph: assistTelegraphMult,
+      speed: assistSpeedMult,
+      scale: survivorDamageScale,
+      hitTarget: (dmg, toAlly) => (toAlly && ally.hp > 0 ? hurtAlly(dmg) : damagePlayer(dmg)),
+      blast: (x, z, r, dmg) => {
+        if (Math.hypot(sim.playerPos.x - x, sim.playerPos.z - z) <= r + 0.45) damagePlayer(dmg);
+        if (ally.active && ally.hp > 0 && Math.hypot(ally.x - x, ally.z - z) <= r + 0.45) hurtAlly(dmg);
+      },
+      hurtFoes: (src, x, z, r, dmg) => {
+        for (const o of sim.enemies) {
+          if (o.alive && o !== src && Math.hypot(o.x - x, o.z - z) <= r + o.radius) damageEnemy(o, dmg, o.x - x, o.z - z, 6, false);
+        }
+      },
+      arrow: (x, z, vx, vz, dmg) =>
+        spawnProjectile({fromPlayer: false, x, y: 1.25, z, vx, vz, radius: 0.3, damage: dmg, knockback: 2, life: 1.3, color: '#f5e6c8', scale: 0.2, beeChance: 0, pierce: false, explosive: false}),
+      ring: spawnRing,
+      puff: spawnParticles,
+      burstSound: () => gameAudio.playChiptuneExplosion(),
+      shootSound: () => gameAudio.playCrispClick(),
+    };
+    // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
+    let allyAttackers = 0;
+```
+
+5) Find this exact block:
+
+```
+        }
+
+        const rivalHasRanged =
+          e.kind === 'rival' &&
+```
+
+and replace it with:
+
+```
+        }
+
+        // The newer horde kinds (archers, bats, bombers, shield bearers) move and attack in enemyKinds.ts.
+        const kindDone = updateEnemyKind(e, dx, dz, dist, sepX, sepZ, targetingAlly, kindFx, dt);
+
+        const rivalHasRanged =
+          e.kind === 'rival' &&
+```
+
+6) Find this exact block:
+
+```
+
+        
+        if (dist > desiredDist) {
+          // Cap the step at the enemy's own speed, so a crowd pushing from behind can't
+          // carry the front runners faster than the hero can run.
+```
+
+and replace it with:
+
+```
+
+        
+        if (kindDone) {
+          // Already moved.
+        } else if (dist > desiredDist) {
+          // Cap the step at the enemy's own speed, so a crowd pushing from behind can't
+          // carry the front runners faster than the hero can run.
+```
+
+7) Find this exact block:
+
+```
+
+        // Trigger Attacks
+        if (e.attackCd <= 0) {
+          if (e.kind === 'dragon') {
+            if (dist < 6.2) {
+```
+
+and replace it with:
+
+```
+
+        // Trigger Attacks
+        if (!kindDone && e.attackCd <= 0) {
+          if (e.kind === 'dragon') {
+            if (dist < 6.2) {
+```
+
+That's the full change.

@@ -33,6 +33,7 @@
 
 import {useSyncExternalStore} from 'react';
 import {nearestBreakable} from './breakables';
+import {BAT_SWARM, isNewKind, NEW_KIND_STATS, type NewKind} from './enemyKinds';
 import {makeOffer, RARITY, UPGRADES, type UpgradeOffer} from './survivorUpgrades';
 import {nearestTunnel, pickTunnels, tunnelExit} from './tunnels';
 import {gameAudio} from './utils/helper';
@@ -99,7 +100,7 @@ export interface SurvivorStats {
 
 export interface SurvivorEnemy {
   id: string;
-  kind: 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon';
+  kind: 'skeleton' | 'goblin' | 'brute' | 'rival' | 'dragon' | NewKind;
   name: string;
   x: number;
   z: number;
@@ -318,7 +319,7 @@ export function survivorDamageScale(e: {id: string}) {
 
 export function onSurvivorKill(e: {kind: string; x: number; z: number}) {
   state.kills++;
-  dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? 0);
+  dropSurvivorXp(e.x, e.z, XP_BY_KIND[e.kind] ?? (isNewKind(e.kind) ? NEW_KIND_STATS[e.kind].xp : 0));
 }
 
 /** Drops `xp` worth of crystals at (x, z); bigger amounts scatter as a few crystals. */
@@ -592,7 +593,26 @@ function clampToArena(x: number, z: number, arenaR: number) {
 
 
 
-function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' {
+/** Bats still to come out of the tunnels behind the first of a swarm. */
+let batsToFollow = 0;
+
+function pickKind(stage: SurvivorStage, progress: number): 'skeleton' | 'goblin' | 'brute' | NewKind {
+  // The newer kinds join from their first stage on (NEW_KIND_STATS in enemyKinds.ts); a bat brings its swarm.
+  if (stage.level < NEW_KIND_STATS.bat.fromLevel) batsToFollow = 0;
+  if (batsToFollow > 0) {
+    batsToFollow--;
+    return 'bat';
+  }
+  let roll = Math.random();
+  for (const kind of Object.keys(NEW_KIND_STATS) as NewKind[]) {
+    const k = NEW_KIND_STATS[kind];
+    if (stage.level < k.fromLevel) continue;
+    if (roll < k.share) {
+      if (kind === 'bat') batsToFollow = BAT_SWARM.min + Math.floor(Math.random() * (BAT_SWARM.range + 1));
+      return kind;
+    }
+    roll -= k.share;
+  }
   let skeletons = 0;
   let goblins = 0;
   let brutes = 0;
@@ -616,13 +636,14 @@ function createEnemy(stage: SurvivorStage, progress: number, x: number, z: numbe
   // Horde toughness climbs slower across stages than hand-placed enemies', so late hordes stay killable.
   const L = 1 + (stage.level - 1) * 0.6;
   const hpScale = HORDE_HP_MULT * (1 + HORDE_HP_RAMP * progress);
+  const nk = isNewKind(kind) ? NEW_KIND_STATS[kind] : null;
   const hp = Math.round(
-    (kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
+    (nk ? nk.hp + L * nk.hpPerLevel : kind === 'brute' ? 165 + L * 26 : kind === 'goblin' ? 58 + L * 12 : 78 + L * 15) * hpScale,
   );
   return {
     id: `sv-${state.spawnCounter++}`,
     kind,
-    name: kind === 'brute' ? 'Goblin Bruiser' : kind === 'goblin' ? 'Sneaky Goblin' : 'Rattlebone Skeleton',
+    name: nk?.name ?? (kind === 'brute' ? 'Goblin Bruiser' : kind === 'goblin' ? 'Sneaky Goblin' : 'Rattlebone Skeleton'),
     x,
     z,
     vx: 0,
@@ -630,8 +651,8 @@ function createEnemy(stage: SurvivorStage, progress: number, x: number, z: numbe
     rotY: 0,
     hp,
     maxHp: hp,
-    radius: kind === 'brute' ? 1.15 : 0.78,
-    speed: kind === 'goblin' ? 4.4 : kind === 'brute' ? 2.9 : 3.3,
+    radius: nk?.radius ?? (kind === 'brute' ? 1.15 : 0.78),
+    speed: nk?.speed ?? (kind === 'goblin' ? 4.4 : kind === 'brute' ? 2.9 : 3.3),
     attackCd: 1.0 + Math.random() * 0.9,
     telegraphTimer: 0,
     telegraphMax: 0.78,
@@ -641,8 +662,8 @@ function createEnemy(stage: SurvivorStage, progress: number, x: number, z: numbe
     telegraphKind: 'slam',
     hitFlash: 0,
     stunTimer: 0,
-    goldValue: kind === 'brute' ? 3 : 1,
-    scoreValue: kind === 'brute' ? 120 : 40,
+    goldValue: nk?.gold ?? (kind === 'brute' ? 3 : 1),
+    scoreValue: nk?.score ?? (kind === 'brute' ? 120 : 40),
     alive: true,
   };
 }

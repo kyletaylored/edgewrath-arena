@@ -19,12 +19,12 @@ These only change `crowdRigs.ts`, so each is a small, low-risk batch.
 | A1 | Skeleton (Bone Guard) | Built (batch 07) | Riveted kettle helm, big sockets, toothy jaw, planked shield |
 | A2 | Goblin | Next | Huge ears, heavy brows, ragged tunic with "G" buckle belt, wooden club |
 | A3 | Goblin Brute | With A2 | Shares the goblin rig; tusks, shoulder plate, studded club, much wider build |
-| A4 | Skeleton Archer | Needs gameplay | New enemy kind: needs ranged AI (keep distance, telegraphed arrows) in the same batch |
-| A5 | Bat Imp | Needs gameplay | New kind: flying swarmer AI, small radius, one-hit kills |
-| A6 | Pumpkin Bomber | Needs gameplay | New kind: rush and burst AI; the burst must be confetti and sparks |
-| A7 | Shield Bearer | Needs gameplay | New kind: frontal block. The sheet shows a barrel, not a tower shield; regenerate or keep as is |
+| A4 | Skeleton Archer | Built (batch 36) | `crowdArchers.ts`. Hooded skull, quiver, bow in the left hand. Keeps about 8.5 m away and shows a red aim line on the ground for 0.8 s before each arrow (`enemyKinds.ts`, `enemyKindsView.tsx`). From stage 3 |
+| A5 | Bat Imp | Built (batch 36) | `crowdCritters.ts`. Flies (`hover`) and flaps its wing bones (`flap`). Arrives in swarms of 4 to 7, weaves in, bites and darts back. One or two hits. From stage 4 |
+| A6 | Pumpkin Bomber | Built (batch 36) | `crowdCritters.ts`. Sprints the last 7 m, lights its fuse at 2 m (a danger ring, arms up, shivering), then bursts into confetti, sparks and pumpkin bits that also hit nearby foes. From stage 5 |
+| A7 | Shield Bearer | Built (batch 36) | `crowdArchers.ts`. Kept the barrel: staves wrap the front, the back is open. Turns slowly; hits from the front do 20% and don't push it back, so circling it pays. From stage 6 |
 
-A2 and A3 go together as one batch. A4 to A7 each pair the model with its enemy behaviour, so they belong with the gameplay batches that add new enemy types.
+A2 and A3 go together as one batch. A4 to A7 shipped together in batch 36, each model paired with its behaviour.
 
 ## Phase B: Heroes, rivals, ally, armor and weapons (shared hero rig)
 

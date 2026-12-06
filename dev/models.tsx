@@ -1,7 +1,7 @@
 // Local model viewer: old React-mesh enemies (back row) vs new crowd rigs (front row).
 // Open http://localhost:5199/models.html. Not part of the Playground upload.
 //   ?cam=game     the in-game camera angle (default)
-//   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton
+//   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton (also goblin, brute, archer, bat, bomber, shield)
 //   ?cam=front    with solo, a close three-quarter view for comparing against concept art
 //   ?hero=<class>&armor=<id,id>  the hero rig alone, e.g. ?hero=barbarian&armor=dad_jeans&cam=front
 //   ?ally=1 | ?ally=golden  Sir Bumbles alone (standard or Golden Squire); attack=1 swings every 1.15 s, walk=1 walks him forward on a loop
