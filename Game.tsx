@@ -992,6 +992,7 @@ function Scene({
 
     
     
+    
     resetSurvivor(stageDef);
     statStageStart(stageDef.level, loadout.classId, loadout.gold, loadout.shopLevels, sim);
     resetArenaLife();

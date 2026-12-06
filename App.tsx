@@ -132,6 +132,7 @@ export default function App() {
         }
     }, [gameState.level]);
 
+    
     useEffect(() => {
         if (gameState.status === 'START' && runClassRef.current !== null) runEndedRef.current = true;
     }, [gameState.status]);

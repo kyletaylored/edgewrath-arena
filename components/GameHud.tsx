@@ -112,6 +112,7 @@ export function GameHudTop({ hud, loadout, gameState, currentStage, setIsGameMen
                     )}
                 </div>
 
+
                 {/* Pause */}
                 <button
                     type="button"

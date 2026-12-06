@@ -5,6 +5,7 @@
  * boots. Joints and bones are the same as every other hero (see heroParts.ts).
  */
 
+
 import * as THREE from 'three';
 import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus, type Vec3} from './crowdShapes';
 import {DENIM, DENIM_LIGHT} from './heroGearLegs';

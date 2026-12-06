@@ -34,6 +34,7 @@ export function paladinParts(a: Armor): HeroParts {
     );
   }
 
+  
   const torso: Part[] = [
     {geo: capsule(0.31, 0.32), color: plate, pos: [0, 1.12, 0], scale: [1.08, 1, 0.95]},
     {geo: torus(0.31, 0.04), color: plateDark, pos: [0, 0.93, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.95, 1]},

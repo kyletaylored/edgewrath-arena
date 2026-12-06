@@ -10,6 +10,8 @@
  */
 
 
+
+
 import {box, capsule, cyl, dome, HALF_PI, type Part, ring, sphere, torus, type Vec3} from './crowdShapes';
 
 export type HeroBone =
@@ -133,6 +135,7 @@ export function barbarianParts(a: Armor): HeroParts {
     );
   }
 
+  
   // The buckle rides the torso so the hips need no metal mesh (one less draw call); it sits at the waist pivot anyway.
   // The Dad Jeans bring their own championship buckle.
   if (!a.jeans) root.push({geo: box(0.16, 0.11, 0.05), color: '#8a8f98', mat: 'metal', pos: [0, 0.85, -0.285]});
