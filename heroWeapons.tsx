@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import {bake, createMaterials} from './crowd';
 import {type Geometry, type MaterialKey, type Part, type Vec3} from './crowdShapes';
 import {chiKnuckles, cleaver, greatsword, mace, shiv, type WeaponParts} from './heroWeaponParts';
+import {chiRing, handCrossbow, sunShield, tambourine, tomahawk} from './heroWeaponPartsClass';
 import {beeStaff, dragonCannon, lute, pistol, swarmScepter} from './heroWeaponPartsRanged';
 import {type WeaponId} from './types';
 
@@ -32,6 +33,11 @@ export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> =
   sun_mace: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
   chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
   greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
+  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, 0, 0]},
+  tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
+  sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
+  hand_crossbow: {pos: [0, -0.58, -0.22]},
+  chi_ring: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
 };
 
 /** The part builder for each weapon; `m` is 1 in the right hand and -1 in the left. */
@@ -46,12 +52,18 @@ const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
   sun_mace: mace,
   chi_glove: chiKnuckles,
   greatsword,
+  throwing_axe: tomahawk,
+  tambourine,
+  sun_shield: sunShield,
+  hand_crossbow: handCrossbow,
+  chi_ring: chiRing,
 };
 
 /** Point the bees circle, in the weapon's own frame, and their speed in radians per second. */
 const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
   magic_staff: {center: [0, 0.86, 0], speed: 1.6},
   duck_wand: {center: [0, 0.68, 0], speed: 2.4},
+  chi_ring: {center: [0, 0.42, 0], speed: 3.2},
 };
 
 interface BakedMesh {

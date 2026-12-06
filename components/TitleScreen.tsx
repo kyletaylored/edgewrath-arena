@@ -102,7 +102,7 @@ export function TitleScreen({
                     </div>
                     <p className="text-xs text-amber-100/85 text-center leading-snug line-clamp-2 [@media(max-height:450px)]:hidden">
                         Conquer 10 escalating rounds with 6 hero classes, dual-wield
-                        staves &amp; pistols, earn gold for silly gear, and climb the
+                        signature weapons, earn gold for silly gear, and climb the
                         leaderboard!
                     </p>
 

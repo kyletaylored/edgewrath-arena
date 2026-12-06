@@ -61,7 +61,8 @@ const RANGED: AttackStyle = {
 
 export function attackStyle(weaponId: WeaponId): AttackStyle {
   const w = WEAPONS[weaponId];
-  return w && w.projectileSpeed > 0 ? RANGED : MELEE;
+  // The tomahawk is thrown overarm, so it uses the close-range swing.
+  return w && w.projectileSpeed > 0 && weaponId !== 'throwing_axe' ? RANGED : MELEE;
 }
 
 export function sampleAttack(style: AttackStyle, time: number, base: Pose, side: number): Pose {
