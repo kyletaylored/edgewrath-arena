@@ -56,7 +56,8 @@ packed = zlib.compress(raw, 9)
 b64 = base64.b64encode(packed).decode()
 chunks = [b64[i:i + a.chunk] for i in range(0, len(b64), a.chunk)]
 lines = ',\n'.join(f"    '{zlib.crc32(c.encode()) & 0xFFFFFFFF:08x}:{c}'" for c in chunks)
-src_name = a.src.split('/')[-1]
+# Only the file name goes in the header (a full path would leak local folder names into the game).
+src_name = a.src.replace('\\', '/').split('/')[-1]
 ts = f"""/**
  * {a.name}: converted from {src_name} by dev/models-packed/glb-to-ts.py
  * ({len(F2)} triangles, simplified from {src_tris}; textures baked into vertex colours).
@@ -71,5 +72,5 @@ export const {a.name} = {{
   ],
 }};
 """
-open(a.dst, 'w').write(ts)
+open(a.dst, 'w', newline='\n').write(ts)
 print(f'{src_tris} -> {len(F2)} triangles, {len(V2)} vertices; raw {len(raw)} B, deflated {len(packed)} B, base64 {len(b64)} chars in {len(chunks)} chunks; file {len(ts)} chars')

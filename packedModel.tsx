@@ -99,12 +99,18 @@ export function PackedModel({
   showStatus = false,
   position,
   rotation,
+  children,
+  fallback,
 }: {
   model: CodeModelData;
   height?: number;
   showStatus?: boolean;
   position?: [number, number, number];
   rotation?: [number, number, number];
+  /** Extra parts (eyes, glows) placed in the source model's own coordinates, so they scale and move with it. */
+  children?: React.ReactNode;
+  /** Shown instead if the model fails its checks, at `position` but not turned by `rotation`. */
+  fallback?: React.ReactNode;
 }) {
   const debug = useDebugMode();
   const [state, setState] = useState<{geo?: Geometry; note: string; ok: boolean; failed?: boolean}>({note: 'Loading model…', ok: false});
@@ -141,10 +147,15 @@ export function PackedModel({
   }, [state.geo, height]);
 
   return (
+    <>
+    {state.failed && fallback && <group position={position}>{fallback}</group>}
     <group position={position} rotation={rotation}>
       {state.geo && fit && (
         <group scale={fit.k}>
-          <mesh geometry={state.geo} material={material} position={[fit.x, fit.y, fit.z]} castShadow receiveShadow />
+          <group position={[fit.x, fit.y, fit.z]}>
+            <mesh geometry={state.geo} material={material} castShadow receiveShadow />
+            {children}
+          </group>
         </group>
       )}
       {(showStatus || debug) && (
@@ -157,5 +168,6 @@ export function PackedModel({
         </Html>
       )}
     </group>
+    </>
   );
 }

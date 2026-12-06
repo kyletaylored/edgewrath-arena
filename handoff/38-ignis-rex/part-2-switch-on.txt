@@ -1,0 +1,295 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 2 for batch 38 (the new Ignis Rex model), the last one. It switches the new dragon on: Ignis Rex, the stage 10 champion, now uses the 3D model from part 1 with eyes and brows drawn in code and a slow breathing sway. If the model data ever fails its checksums, the old dragon shape stands in automatically. It needs modelIgnisRex.ts from part 1 to be in place first.
+
+**1. Create a new file `ignisEyes.tsx`** with exactly this code:
+
+```tsx
+/**
+ * Eyes for the code-converted Ignis Rex. At the triangle count that fits one
+ * message the model's small amber eyes blur into the red, so they are drawn
+ * here instead: an amber eye with a dark pupil, a catchlight, and a heavy brow
+ * for a determined (but still friendly) look.
+ *
+ * Render it as a child of <PackedModel model={IGNIS_REX}> (modelIgnisRex.ts): the points
+ * below are in the source model's own coordinates (it faces +X, with the head
+ * turned a little toward +Z).
+ */
+
+import React, {useMemo} from 'react';
+import * as THREE from 'three';
+
+/** Pupil centres measured on the full-detail model, and the point between the nostrils. */
+const EYES: [number, number, number][] = [
+  [0.273, 0.333, 0.072],
+  [0.24, 0.33, 0.124],
+];
+const SNOUT: [number, number, number] = [0.313, 0.294, 0.149];
+const R = 0.026;
+
+function eyeFrame(eye: THREE.Vector3, other: THREE.Vector3, snout: THREE.Vector3) {
+  const mid = eye.clone().add(other).multiplyScalar(0.5);
+  const forward = snout.clone().sub(mid).setY(0).normalize();
+  const side = eye.clone().sub(mid).setY(0).normalize();
+  // Look mostly ahead, a little outward, so each eye sits on its own side of the face.
+  const z = forward.clone().addScaledVector(side, 0.55).normalize();
+  const x = new THREE.Vector3(0, 1, 0).cross(z).normalize();
+  const y = z.clone().cross(x);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  // Which way along local x the other eye is, so the brow's inner end can dip.
+  const inner = Math.sign(other.clone().sub(eye).dot(x)) || 1;
+  return {q, inner};
+}
+
+export function IgnisEyes({glow = 0.55}: {glow?: number}) {
+  const mats = useMemo(
+    () => ({
+      iris: new THREE.MeshStandardMaterial({color: '#ffb22e', emissive: '#ff8a00', emissiveIntensity: glow, roughness: 0.35}),
+      pupil: new THREE.MeshStandardMaterial({color: '#1c0e08', roughness: 0.3}),
+      shine: new THREE.MeshBasicMaterial({color: '#fffbe8'}),
+      brow: new THREE.MeshStandardMaterial({color: '#b3301d', roughness: 0.7, flatShading: true}),
+    }),
+    [glow],
+  );
+  const frames = useMemo(() => {
+    const [a, b] = EYES.map((p) => new THREE.Vector3(...p));
+    const s = new THREE.Vector3(...SNOUT);
+    return [
+      {pos: a, ...eyeFrame(a, b, s)},
+      {pos: b, ...eyeFrame(b, a, s)},
+    ];
+  }, []);
+
+  return (
+    <>
+      {frames.map(({pos, q, inner}, i) => (
+        <group key={i} position={pos} quaternion={q}>
+          <mesh material={mats.iris} scale={[1, 1.1, 0.85]}>
+            <sphereGeometry args={[R, 16, 12]} />
+          </mesh>
+          <mesh material={mats.pupil} position={[0, -R * 0.05, R * 0.72]} scale={[0.42, 0.7, 0.32]}>
+            <sphereGeometry args={[R, 12, 10]} />
+          </mesh>
+          <mesh material={mats.shine} position={[-inner * R * 0.22, R * 0.3, R * 0.86]}>
+            <sphereGeometry args={[R * 0.16, 8, 6]} />
+          </mesh>
+          <mesh material={mats.brow} position={[0, R * 0.95, R * 0.2]} rotation={[0.25, 0, -inner * 0.38]}>
+            <boxGeometry args={[R * 2.7, R * 0.75, R * 1.5]} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+```
+
+**2. Create a new file `ignisRex.tsx`** with exactly this code:
+
+```tsx
+/**
+ * Ignis Rex, the stage 10 dragon: the 3D model converted into code
+ * (modelIgnisRex.ts), its eyes and brows drawn in code (ignisEyes.tsx), and a
+ * slow, heavy idle motion. Faces -Z with its feet at y = 0, like the other
+ * characters. If the model data ever fails its checksums, the older
+ * shape-built dragon stands in, so the final champion is never invisible.
+ */
+
+import {useFrame} from '@react-three/fiber';
+import React, {useRef} from 'react';
+import * as THREE from 'three';
+import {DragonBossMesh3D} from './components/ArenaModels';
+import {IgnisEyes} from './ignisEyes';
+import {IGNIS_REX} from './modelIgnisRex';
+import {PackedModel} from './packedModel';
+
+/** The model faces +X with its head turned toward +Z; this turn points its head down -Z, the game's forward. */
+const FACE_GAME_FORWARD = 2.2;
+export const IGNIS_REX_HEIGHT = 4.2;
+
+export function IgnisRexModel() {
+  const body = useRef<THREE.Group>(null);
+  useFrame(({clock}) => {
+    const g = body.current;
+    if (!g) return;
+    const t = clock.getElapsedTime();
+    // Breathing (a slight stretch from the feet up) and a slow side-to-side sway.
+    const breath = Math.sin(t * 2.2);
+    g.scale.set(1 - breath * 0.012, 1 + breath * 0.025, 1 - breath * 0.012);
+    g.rotation.z = Math.sin(t * 1.1) * 0.035;
+    g.rotation.x = Math.sin(t * 2.2 + 0.6) * 0.02;
+  });
+  return (
+    <group ref={body}>
+      <PackedModel model={IGNIS_REX} height={IGNIS_REX_HEIGHT} rotation={[0, FACE_GAME_FORWARD, 0]} fallback={<DragonBossMesh3D />}>
+        <IgnisEyes />
+      </PackedModel>
+    </group>
+  );
+}
+```
+
+**3. `packedModel.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+  position,
+  rotation,
+}: {
+  model: CodeModelData;
+```
+
+and replace it with:
+
+```
+  position,
+  rotation,
+  children,
+  fallback,
+}: {
+  model: CodeModelData;
+```
+
+2) Find this exact block:
+
+```
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+}) {
+  const debug = useDebugMode();
+```
+
+and replace it with:
+
+```
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+  /** Extra parts (eyes, glows) placed in the source model's own coordinates, so they scale and move with it. */
+  children?: React.ReactNode;
+  /** Shown instead if the model fails its checks, at `position` but not turned by `rotation`. */
+  fallback?: React.ReactNode;
+}) {
+  const debug = useDebugMode();
+```
+
+3) Find this exact block:
+
+```
+
+  return (
+    <group position={position} rotation={rotation}>
+      {state.geo && fit && (
+        <group scale={fit.k}>
+          <mesh geometry={state.geo} material={material} position={[fit.x, fit.y, fit.z]} castShadow receiveShadow />
+        </group>
+      )}
+```
+
+and replace it with:
+
+```
+
+  return (
+    <>
+    {state.failed && fallback && <group position={position}>{fallback}</group>}
+    <group position={position} rotation={rotation}>
+      {state.geo && fit && (
+        <group scale={fit.k}>
+          <group position={[fit.x, fit.y, fit.z]}>
+            <mesh geometry={state.geo} material={material} castShadow receiveShadow />
+            {children}
+          </group>
+        </group>
+      )}
+```
+
+4) Find this exact block:
+
+```
+      )}
+    </group>
+  );
+}
+```
+
+and replace it with:
+
+```
+      )}
+    </group>
+    </>
+  );
+}
+```
+
+**4. `Game.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+import * as THREE from 'three';
+import {
+  DragonBossMesh3D,
+  GoblinMesh3D,
+  HeroCharacter3D,
+```
+
+and replace it with:
+
+```
+import * as THREE from 'three';
+import {
+  GoblinMesh3D,
+  HeroCharacter3D,
+```
+
+2) Find this exact block:
+
+```
+import {PackedModel} from './packedModel';
+import {TREASURE_CHEST} from './modelTreasureChest';
+import {HeroModel} from './heroRig';
+import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
+```
+
+and replace it with:
+
+```
+import {PackedModel} from './packedModel';
+import {TREASURE_CHEST} from './modelTreasureChest';
+import {IgnisRexModel} from './ignisRex';
+import {HeroModel} from './heroRig';
+import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
+```
+
+3) Find this exact block:
+
+```
+        </group>
+      )}
+      {desc.kind === 'dragon' && <DragonBossMesh3D />}
+
+      {/* World-Space HP Bar strictly for Rivals & Dragon Boss, gated cleanly with zIndexRange */}
+      {showLabel && (desc.kind === 'rival' || desc.kind === 'dragon') && (
+        <Html
+          position={[0, desc.kind === 'dragon' ? 4.4 : 2.85, 0]}
+          center
+          zIndexRange={[10, 0]}>
+```
+
+and replace it with:
+
+```
+        </group>
+      )}
+      {desc.kind === 'dragon' && <IgnisRexModel />}
+
+      {/* World-Space HP Bar strictly for Rivals & Dragon Boss, gated cleanly with zIndexRange */}
+      {showLabel && (desc.kind === 'rival' || desc.kind === 'dragon') && (
+        <Html
+          position={[0, desc.kind === 'dragon' ? 4.8 : 2.85, 0]}
+          center
+          zIndexRange={[10, 0]}>
+```
+
+That's the full change.
