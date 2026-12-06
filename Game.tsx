@@ -2330,8 +2330,12 @@ function Scene({
       }
       if (big) {
         gameAudio.playChiptuneExplosion();
-        sim.shakeTime = Math.max(sim.shakeTime, 0.2);
-        sim.shakeAmp = Math.max(sim.shakeAmp, 0.25);
+        // Only shakes when it's close: a pillar crumbling across the arena shouldn't rattle the camera.
+        const near = Math.max(0, 1 - Math.hypot(b.x - sim.playerPos.x, b.z - sim.playerPos.z) / 12);
+        if (near > 0) {
+          sim.shakeTime = Math.max(sim.shakeTime, 0.2);
+          sim.shakeAmp = Math.max(sim.shakeAmp, 0.25 * near);
+        }
       }
     }
 
@@ -2536,8 +2540,12 @@ function Scene({
     let shakeY = 0;
     if (sim.shakeTime > 0) {
       sim.shakeTime -= dt;
-      shakeX = (Math.random() - 0.5) * sim.shakeAmp;
-      shakeY = (Math.random() - 0.5) * sim.shakeAmp;
+      // Tapers off over the last quarter second, and the strength resets once it's over,
+      // so one big shake doesn't make every later small one big too.
+      const fade = Math.min(1, Math.max(0, sim.shakeTime) / 0.25);
+      shakeX = (Math.random() - 0.5) * sim.shakeAmp * fade;
+      shakeY = (Math.random() - 0.5) * sim.shakeAmp * fade;
+      if (sim.shakeTime <= 0) sim.shakeAmp = 0;
     }
     // Track a smoothed focus point (hero plus a short lead toward where they're heading) and
     // place the camera and its look point at fixed offsets from it, so nothing swings or drifts.

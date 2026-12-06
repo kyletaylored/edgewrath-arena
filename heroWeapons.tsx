@@ -23,7 +23,8 @@ import {type WeaponId} from './types';
  * tilt from heroMotion.ts; the knuckles are the fist, so they don't tilt.
  */
 export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> = {
-  battle_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, 0, 0]},
+  // A quarter turn about the handle, so the blade's edge leads (it's modelled flat across the body).
+  battle_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
   magic_staff: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
   duck_wand: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
   flintlock: {pos: [0, -0.58, -0.22]},
