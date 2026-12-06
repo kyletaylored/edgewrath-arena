@@ -1,0 +1,258 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 1 of 4 for batch 50 (fresh start for every new run, and per-class looks for the four gear pieces). It makes a new run start fresh: after a win, a quit to the menu, a change of hero, or any run from stage 1, the hero no longer keeps the previous run's gear, moves, power-ups or gold. It also renames the shop's Silly Armor tab to Gear. The game changes right away.
+
+**1. `App.tsx`** (8 edits):
+
+1) Find this exact block:
+
+```
+    ARENA_STAGES,
+    HERO_CLASSES,
+    THEME,
+    TOTAL_LEVELS,
+```
+
+and replace it with:
+
+```
+    ARENA_STAGES,
+    HERO_CLASSES,
+    STARTER_WEAPON_IDS,
+    THEME,
+    TOTAL_LEVELS,
+```
+
+2) Find this exact block:
+
+```
+    const prevLevelRef = useRef(startLevel);
+    const runWonRef = useRef(false);
+
+    const [gameState, setGameState] = useState<GameState>({
+```
+
+and replace it with:
+
+```
+    const prevLevelRef = useRef(startLevel);
+    const runWonRef = useRef(false);
+    // The class the current run was started with (null before the first run), and whether
+    // the player has left that run for the title screen. Either one makes the next Start a fresh run.
+    const runClassRef = useRef<string | null>(null);
+    const runEndedRef = useRef(false);
+
+    const [gameState, setGameState] = useState<GameState>({
+```
+
+3) Find this exact block:
+
+```
+
+    useEffect(() => {
+        if (gameState.status === 'VICTORY') {
+            runWonRef.current = true;
+```
+
+and replace it with:
+
+```
+
+    useEffect(() => {
+        if (gameState.status === 'START' && runClassRef.current !== null) runEndedRef.current = true;
+    }, [gameState.status]);
+
+    useEffect(() => {
+        if (gameState.status === 'VICTORY') {
+            runWonRef.current = true;
+```
+
+4) Find this exact block:
+
+```
+    }, [gameState.status, isGameMenuOpen]);
+
+    // --- Game Init / Run Control ---
+    const startRun = useCallback(
+```
+
+and replace it with:
+
+```
+    }, [gameState.status, isGameMenuOpen]);
+
+    // Coin Purse power-ups raise every pickup; the fraction carries over to the next one.
+    const goldCarryRef = useRef(0);
+    const loadoutRef = useRef(loadout);
+    loadoutRef.current = loadout;
+
+    // --- Game Init / Run Control ---
+    const startRun = useCallback(
+```
+
+5) Find this exact block:
+
+```
+            prevLevelRef.current = clampedLevel;
+            runWonRef.current = false;
+            setIsGameMenuOpen(false);
+            setIsHowToPlayOpen(false);
+```
+
+and replace it with:
+
+```
+            prevLevelRef.current = clampedLevel;
+            runWonRef.current = false;
+            runEndedRef.current = false;
+            runClassRef.current = loadoutRef.current.classId;
+            if (clampedLevel === 1) {
+                // A run from stage 1 starts fresh: no gear, moves, power-ups or gold from an
+                // earlier run. Only the class and the starting hands picked on the title screen stay.
+                goldCarryRef.current = 0;
+                setShopTab('stats');
+                setLoadout((prev) => {
+                    const fresh = createDefaultLoadout(prev.classId);
+                    const keep = (w: typeof prev.leftWeapon, def: typeof prev.leftWeapon) =>
+                        STARTER_WEAPON_IDS.includes(w) || w === def ? w : def;
+                    return {
+                        ...fresh,
+                        leftWeapon: keep(prev.leftWeapon, fresh.leftWeapon),
+                        rightWeapon: keep(prev.rightWeapon, fresh.rightWeapon),
+                    };
+                });
+            }
+            setIsGameMenuOpen(false);
+            setIsHowToPlayOpen(false);
+```
+
+6) Find this exact block:
+
+```
+        gameAudio.resume();
+        gameAudio.playConfirmSelect();
+        if (persistenceEnabled && !runWonRef.current) {
+            startRun(gameStateRef.current.level, levelStartScoreRef.current);
+        } else {
+```
+
+and replace it with:
+
+```
+        gameAudio.resume();
+        gameAudio.playConfirmSelect();
+        const sameRun =
+            !runWonRef.current &&
+            !runEndedRef.current &&
+            (runClassRef.current === null || runClassRef.current === loadoutRef.current.classId);
+        if (persistenceEnabled && sameRun) {
+            startRun(gameStateRef.current.level, levelStartScoreRef.current);
+        } else {
+```
+
+7) Find this exact block:
+
+```
+        gameAudio.resume();
+        gameAudio.playConfirmSelect();
+        setLoadout((prev) => createDefaultLoadout(prev.classId));
+        startRun(1, 0);
+    }, [startRun]);
+```
+
+and replace it with:
+
+```
+        gameAudio.resume();
+        gameAudio.playConfirmSelect();
+        startRun(1, 0);
+    }, [startRun]);
+```
+
+8) Find this exact block:
+
+```
+    }, [startRun]);
+
+    // Coin Purse power-ups raise every pickup; the fraction carries over to the next one.
+    const goldCarryRef = useRef(0);
+    const loadoutRef = useRef(loadout);
+    loadoutRef.current = loadout;
+    const handleAddGold = useCallback((amount: number) => {
+        if (amount <= 0) return;
+```
+
+and replace it with:
+
+```
+    }, [startRun]);
+
+    const handleAddGold = useCallback((amount: number) => {
+        if (amount <= 0) return;
+```
+
+**2. `components/ShopScreen.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * Between-stage armory shop (LEVEL_COMPLETE): next-stage button and the
+ * Power-ups / Silly Armor / Dual Hands / Moves tabs with their purchases.
+ * Power-ups (repeatable stat boosts) are in ShopStatsGrid.tsx.
+ */
+```
+
+and replace it with:
+
+```
+/**
+ * Between-stage armory shop (LEVEL_COMPLETE): next-stage button and the
+ * Power-ups / Gear / Dual Hands / Moves tabs with their purchases.
+ * Power-ups (repeatable stat boosts) are in ShopStatsGrid.tsx.
+ */
+```
+
+2) Find this exact block:
+
+```
+                            [
+                                ['stats', '', 'Power-ups', ChevronsUp],
+                                ['armor', 'Silly ', 'Armor', Shirt],
+                                ['weapons', 'Dual ', 'Hands', Swords],
+                                ['moves', '', 'Moves', Sparkles],
+```
+
+and replace it with:
+
+```
+                            [
+                                ['stats', '', 'Power-ups', ChevronsUp],
+                                ['armor', '', 'Gear', Shirt],
+                                ['weapons', 'Dual ', 'Hands', Swords],
+                                ['moves', '', 'Moves', Sparkles],
+```
+
+**3. `constants.ts`** (1 edit):
+
+1) Find this exact block:
+
+```
+
+// ============================================================================
+// Silly Armor (Visibly Rendered on Your 3D Hero!)
+// ============================================================================
+
+```
+
+and replace it with:
+
+```
+
+// ============================================================================
+// Gear (drawn on the hero, with its own look for each class: heroGear*.ts)
+// ============================================================================
+
+```
+
+That's the full change.

@@ -7,35 +7,36 @@
 
 import {box, capsule, cone, cyl, dome, HALF_PI, type Part, ring, sphere, torus} from './crowdShapes';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
-import {crownParts, headParts, ROBE, robeParts, simpleFace} from './heroShared';
+import {DENIM, DENIM_LIGHT} from './heroGearLegs';
 
 export function paladinParts(a: Armor): HeroParts {
-  const skin = '#e5b893';
   const plate = '#2557d6';
   const plateDark = '#1e45b0';
-  const chest = a.robe ? ROBE : plate;
   const under = a.jeans ? '#3b6ea5' : '#1e293b';
   const gold = '#facc15';
+  // The Dad Jeans make the tabard denim with light stitching (heroGearLegs.ts adds brass rivets).
+  const tabard = a.jeans ? DENIM : plate;
+  const tabardEdge = a.jeans ? DENIM_LIGHT : gold;
 
   const root: Part[] = [
     {geo: cyl(0.27, 0.27, 0.16, 16), color: under, pos: [0, 0.76, 0]},
     {geo: cyl(0.31, 0.33, 0.1, 18), color: plateDark, pos: [0, 0.85, 0]},
   ];
-  // Tabard (gold edging behind a blue panel, both with a pointed bottom) and side plates, hidden under the bathrobe.
+  // Tabard (gold edging behind a blue panel, both with a pointed bottom) and side plates; the bathrobe brings its own pink tabard.
   if (!a.robe) {
     root.push(
-      {geo: box(0.3, 0.3, 0.025), color: gold, pos: [0, 0.66, -0.3]},
-      {geo: box(0.212, 0.212, 0.025), color: gold, pos: [0, 0.51, -0.3], rot: [0, 0, Math.PI / 4]},
-      {geo: box(0.25, 0.28, 0.03), color: plate, pos: [0, 0.67, -0.31]},
-      {geo: box(0.177, 0.177, 0.03), color: plate, pos: [0, 0.53, -0.31], rot: [0, 0, Math.PI / 4]},
+      {geo: box(0.3, 0.3, 0.025), color: tabardEdge, pos: [0, 0.66, -0.3]},
+      {geo: box(0.212, 0.212, 0.025), color: tabardEdge, pos: [0, 0.51, -0.3], rot: [0, 0, Math.PI / 4]},
+      {geo: box(0.25, 0.28, 0.03), color: tabard, pos: [0, 0.67, -0.31]},
+      {geo: box(0.177, 0.177, 0.03), color: tabard, pos: [0, 0.53, -0.31], rot: [0, 0, Math.PI / 4]},
       {geo: box(0.15, 0.18, 0.04), color: plate, pos: [-0.25, 0.72, -0.15], rot: [0.1, -0.7, 0]},
       {geo: box(0.15, 0.18, 0.04), color: plate, pos: [0.25, 0.72, -0.15], rot: [0.1, 0.7, 0]},
     );
   }
 
   const torso: Part[] = [
-    {geo: capsule(0.31, 0.32), color: chest, pos: [0, 1.12, 0], scale: [1.08, 1, 0.95]},
-    {geo: torus(0.31, 0.04), color: a.robe ? '#fbd5e3' : plateDark, pos: [0, 0.93, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.95, 1]},
+    {geo: capsule(0.31, 0.32), color: plate, pos: [0, 1.12, 0], scale: [1.08, 1, 0.95]},
+    {geo: torus(0.31, 0.04), color: plateDark, pos: [0, 0.93, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.95, 1]},
     {geo: cyl(0.17, 0.21, 0.1, 16), color: plate, pos: [0, 1.47, 0]},
     // Sun emblem: a disc and eight rays.
     {geo: cyl(0.06, 0.06, 0.02, 16), color: gold, mat: 'metal', pos: [0, 1.22, -0.298], rot: [HALF_PI, 0, 0]},
@@ -49,16 +50,8 @@ export function paladinParts(a: Armor): HeroParts {
     })),
   ];
 
-  if (a.crown) {
-    // The crown takes the helm's place, so the earnest face shows.
-    torso.push(
-      ...headParts(skin, '#d29c76'),
-      ...simpleFace('#6b4a2a', -0.15, 1.77),
-      {geo: sphere(0.045, 10, 8), color: '#d29c76', pos: [0, 1.7, -0.272]},
-      {geo: box(0.1, 0.018, 0.02), color: '#7a3b2a', pos: [0, 1.62, -0.258]},
-      ...crownParts(1.88),
-    );
-  } else {
+  // The helm stays on with the Tin Foil Crown, which floats behind it as a foil halo (heroGearHead.ts).
+  {
     // Great helm: a rounded barrel with a T-shaped opening, a ridge, a top knob and a golden plume.
     const shade = '#b98d6b';
     torso.push(
@@ -77,11 +70,6 @@ export function paladinParts(a: Armor): HeroParts {
       {geo: capsule(0.05, 0.2), color: '#eab308', pos: [-0.18, 2.32, 0.08], rot: [0.4, 0, 1.0], scale: [1, 1, 0.4]},
       {geo: capsule(0.05, 0.2), color: '#eab308', pos: [0.18, 2.32, 0.08], rot: [0.4, 0, -1.0], scale: [1, 1, 0.4]},
     );
-  }
-  if (a.robe) {
-    const robe = robeParts();
-    root.push(...robe.hips);
-    torso.push(...robe.torso);
   }
 
   const [leftArm, leftForearm] = paladinArm(-1, plate, plateDark, under);

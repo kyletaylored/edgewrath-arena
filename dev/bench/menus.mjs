@@ -64,7 +64,7 @@ await setAppState(['status', 'level', 'score'], {status: 'LEVEL_COMPLETE', score
 await sleep(800); await click('/Dismiss Leaderboard/i'); await shot('08-shop-stats');
 // The power-up grid scrolls inside the panel on phones.
 await ev(`document.querySelector('.ew-panel .overflow-y-auto')?.scrollTo(0, 1e5)`); await sleep(300); await shot('08b-shop-stats-end');
-await click('/Silly Armor/i'); await shot('08c-shop-armor');
+await click('/^\\s*Gear\\s*$/i'); await shot('08c-shop-armor');
 await click('/Dual Hands/i'); await shot('09-shop-weapons');
 await click('/^\\s*Moves\\s*$/i'); await shot('10-shop-moves');
 await setAppState(['status', 'level', 'score'], {status: 'GAME_OVER', level: 3, score: 2650});

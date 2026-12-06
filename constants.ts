@@ -796,7 +796,7 @@ export const SHOP_WEAPON_IDS: readonly WeaponId[] = [
 ];
 
 // ============================================================================
-// Silly Armor (Visibly Rendered on Your 3D Hero!)
+// Gear (drawn on the hero, with its own look for each class: heroGear*.ts)
 // ============================================================================
 
 export const ARMORS: Record<ArmorId, ArmorDef> = {
