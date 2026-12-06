@@ -76,7 +76,7 @@ These came up repeatedly, and are cheap to get right the first time:
 
 ## Part 2: Template prompt
 
-Fill in the brackets and delete the block for the game type you're not making (3D or 2D). It runs to about 9,000 characters with typical fill-ins. Attach any concept sheets or reference screenshots to the same message.
+Fill in the brackets and delete the block for the game type you're not making (3D or 2D). It's about 7,000 characters before you fill it in, so there's room for a detailed concept within the 12,000 limit. Attach any concept sheets or reference screenshots to the same message.
 
 ```
 Build [GAME NAME]: [one-paragraph pitch: genre, core loop, setting, tone]. Target desktop and phones (portrait 375px wide, landscape ~800x360). Family-friendly, IARC "fantasy violence, no gore": hits show sparks, dust, stars or confetti, never blood; no realistic modern weapons; no real brands or people.
