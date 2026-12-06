@@ -79,6 +79,7 @@ import {TunnelMouths} from './tunnelsView';
 import {resetArenaLife, updateArenaLife} from './crowdGifts';
 import {CrowdGifts} from './crowdGiftsView';
 import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
+import {type ChampCtx, championHud, championOpenMult, championShortName, driveChampion, entranceGroup, poseChampion} from './championMoves';
 import {SpecialFxView} from './specialFxView';
 import {ChestFx, clearChestFx, openChest} from './chestFx';
 import {clearEnemyArrows, EnemyArrows, spawnEnemyArrow, stepEnemyArrows} from './enemyArrows';
@@ -883,6 +884,14 @@ function Scene({
           rightWeapon: wave.rival.rightWeapon,
         });
       }
+      if (wave.partner) {
+        // The pair lands side by side, a few steps apart.
+        addEnemy('rival', wave.partner.name, championHp(wave.partner.hp), bossAngle + 0.22, 15, {
+          classId: wave.partner.classId,
+          leftWeapon: wave.partner.leftWeapon,
+          rightWeapon: wave.partner.rightWeapon,
+        });
+      }
 
       
       
@@ -906,8 +915,8 @@ function Scene({
       if (champ && waveIdx > 0) {
         startBossIntro({
           id: champ.id,
-          name: champ.name,
-          title: champ.kind === 'dragon' ? 'The Final Boss' : 'Rival Champion',
+          name: wave.partner ? `${championShortName(champ.name)} & ${championShortName(wave.partner.name)}` : champ.name,
+          title: champ.kind === 'dragon' ? 'The Final Boss' : wave.partner ? 'Rival Champions' : 'Rival Champion',
           accent: champ.kind === 'dragon' ? '#f97316' : '#ef4444',
           x: champ.x,
           z: champ.z,
@@ -918,7 +927,7 @@ function Scene({
         // The crowd parts round the landing spot (during the opening cut) so nothing blocks the shot.
         const clear = champ.kind === 'dragon' ? 14 : 9.5;
         for (const e of sim.enemies) {
-          if (!e.alive || e === champ) continue;
+          if (!e.alive || e.kind === 'rival' || e.kind === 'dragon') continue;
           const dx = e.x - champ.x;
           const dz = e.z - champ.z;
           const d = Math.hypot(dx, dz) || 0.01;
@@ -934,9 +943,9 @@ function Scene({
 
 
 
-      const champion = wave.rival?.name ?? wave.boss?.name;
+      const champion = wave.rival && wave.partner ? `${championShortName(wave.rival.name)} & ${championShortName(wave.partner.name)}` : wave.rival?.name ?? wave.boss?.name;
       if (waveIdx > 0) {
-        simRef.current.bannerText = champion ? `${champion.toUpperCase()} ENTERS THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;
+        simRef.current.bannerText = champion ? `${champion.toUpperCase()} ${wave.partner ? 'ENTER' : 'ENTERS'} THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;
         simRef.current.bannerAccent = '#fb923c';
         simRef.current.bannerTimer = 2.0;
         gameAudio.playPowerupChime();
@@ -1071,6 +1080,7 @@ function Scene({
         }
       }
 
+      dmg *= championOpenMult(e);
       e.hp -= Math.round(dmg);
       e.hitFlash = 0.14;
       statHit(Math.round(dmg), isCrit, e.hp + Math.round(dmg));
@@ -1656,9 +1666,12 @@ function Scene({
       const shot = updateBossIntro(dt, _introGame, _introCam);
       camera.position.copy(_introCam.pos);
       camera.lookAt(_introCam.look);
-      const champ = sim.enemies.find((e) => e.id === bossIntroTargetId());
-      const champGroup = enemyGroupsRef.current.get(bossIntroTargetId());
-      if (champ && champGroup) {
+      // A pair makes its entrance together.
+      const entrance = entranceGroup(sim.enemies, bossIntroTargetId());
+      const champ = entrance[0];
+      for (const champ of entrance) {
+        const champGroup = enemyGroupsRef.current.get(champ.id);
+        if (!champGroup) continue;
         const squash = shot?.squash ?? 1;
         // Faces the camera for its entrance (the shot is from the far side, so facing the hero showed its back),
         // spinning down and leaning into the landing, then turns to the hero as the camera swings back.
@@ -1666,7 +1679,7 @@ function Scene({
         const faceHero = Math.atan2(sim.playerPos.x - champ.x, sim.playerPos.z - champ.z) + Math.PI;
         const turn = ((((faceHero - faceCam) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         champ.rotY = faceCam + turn * (shot?.faceHero ?? 1);
-        champGroup.position.set(champ.x, shot?.bossY ?? 0, champ.z);
+        champGroup.position.set(champ.x + (shot?.dx ?? 0), shot?.bossY ?? 0, champ.z + (shot?.dz ?? 0));
         champGroup.rotation.order = 'YXZ';
         champGroup.rotation.set(shot?.lean ?? 0, champ.rotY + (shot?.spin ?? 0), 0);
         champGroup.scale.set(1 + (1 - squash) * 0.6, squash, 1 + (1 - squash) * 0.6);
@@ -1674,7 +1687,7 @@ function Scene({
       // Everyone stops to look at the champion.
       if (champ) {
         for (const e of sim.enemies) {
-          if (e.alive && e !== champ) e.rotY = Math.atan2(champ.x - e.x, champ.z - e.z) + Math.PI;
+          if (e.alive && !entrance.includes(e)) e.rotY = Math.atan2(champ.x - e.x, champ.z - e.z) + Math.PI;
         }
       }
       crowdRef.current?.sync(sim.enemies, dt);
@@ -1918,6 +1931,34 @@ function Scene({
       burstSound: () => gameAudio.playChiptuneExplosion(),
       shootSound: () => gameAudio.playCrispClick(),
     };
+    // The champions' moves (championMoves.ts). They hit softer on early stages and harder towards the dragon.
+    const champHit = 0.75 + 0.05 * stageDef.level;
+    const champCtx: ChampCtx = {
+      dt,
+      px: sim.playerPos.x,
+      pz: sim.playerPos.z,
+      pvx: sim.velX,
+      pvz: sim.velZ,
+      arenaR,
+      level: stageDef.level,
+      telegraph: assistTelegraphMult,
+      speed: assistSpeedMult,
+      enemies: sim.enemies,
+      blast: (x, z, r, dmg) => kindFx.blast(x, z, r, dmg * champHit),
+      shot: (x, z, vx, vz, dmg, color, size, life) =>
+        spawnProjectile({fromPlayer: false, x, y: 1.2, z, vx, vz, radius: size, damage: dmg * champHit, knockback: 3, life, color, scale: size, beeChance: 0, pierce: false, explosive: false}),
+      ring: spawnRing,
+      puff: spawnParticles,
+      shake: (sec, amp) => {
+        sim.shakeTime = Math.max(sim.shakeTime, sec);
+        sim.shakeAmp = Math.max(sim.shakeAmp, amp);
+      },
+      banner: (text, accent) => {
+        sim.bannerText = text;
+        sim.bannerAccent = accent;
+        sim.bannerTimer = 2.2;
+      },
+    };
     // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
     let allyAttackers = 0;
     ally.calm += dt;
@@ -1959,107 +2000,11 @@ function Scene({
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.attackCd = Math.max(0, e.attackCd - dt);
 
-      if (e.stunTimer > 0) {
+      const champ = e.kind === 'rival' || e.kind === 'dragon';
+      if (champ) {
+        driveChampion(e, champCtx);
+      } else if (e.stunTimer > 0) {
         e.stunTimer -= dt;
-      } else if (e.telegraphTimer > 0) {
-        // Executing a telegraphed heavy attack!
-        e.telegraphTimer -= dt;
-        if (e.telegraphTimer <= 0) {
-          if (e.telegraphKind === 'slam') {
-            gameAudio.playChiptuneExplosion();
-            sim.shakeTime = 0.25;
-            sim.shakeAmp = e.kind === 'dragon' ? 0.5 : 0.28;
-            spawnRing(
-              e.telegraphX,
-              e.telegraphZ,
-              e.telegraphRadius,
-              '#f97316',
-              0.4,
-              false,
-            );
-            spawnParticles(
-              e.telegraphX,
-              0.6,
-              e.telegraphZ,
-              '#f97316',
-              16,
-              7,
-              0.24,
-            );
-            const pDist = Math.hypot(
-              sim.playerPos.x - e.telegraphX,
-              sim.playerPos.z - e.telegraphZ,
-            );
-            if (pDist <= e.telegraphRadius + 0.45) {
-              damagePlayer(e.kind === 'dragon' ? 34 : 25);
-            }
-            if (ally.active && ally.hp > 0) {
-              const aDist = Math.hypot(
-                ally.x - e.telegraphX,
-                ally.z - e.telegraphZ,
-              );
-              if (aDist <= e.telegraphRadius + 0.45) {
-                ally.hp = Math.max(0, ally.hp - 18 * survivorDamageScale(e) * ALLY_DAMAGE_TAKEN);
-                ally.calm = 0;
-                if (ally.hp <= 0) ally.respawnTimer = 6.0;
-              }
-            }
-          } else if (e.telegraphKind === 'breath') {
-            // Dragon fire-breath fan!
-            gameAudio.playChiptuneExplosion();
-            sim.shakeTime = 0.22;
-            sim.shakeAmp = 0.35;
-            for (let k = -2; k <= 2; k++) {
-              const ang = e.rotY + k * 0.22;
-              const bx = -Math.sin(ang);
-              const bz = -Math.cos(ang);
-              spawnProjectile({
-                fromPlayer: false,
-                x: e.x + bx * 2.5,
-                y: 1.5,
-                z: e.z + bz * 2.5,
-                vx: bx * 12.5,
-                vz: bz * 12.5,
-                radius: 0.65,
-                damage: 24,
-                knockback: 5,
-                life: 1.45,
-                color: '#f97316',
-                scale: 0.52,
-                beeChance: 0,
-                pierce: false,
-                explosive: false,
-              });
-            }
-          } else {
-            // Rival Gun-Mage ranged burst!
-            gameAudio.playGunshotBlast();
-            const dx = sim.playerPos.x - e.x;
-            const dz = sim.playerPos.z - e.z;
-            const dist = Math.hypot(dx, dz) || 1;
-            for (let k = -1; k <= 1; k++) {
-              const baseAng = Math.atan2(dx, dz);
-              const ang = baseAng + k * 0.16;
-              spawnProjectile({
-                fromPlayer: false,
-                x: e.x + Math.sin(ang) * 0.9,
-                y: 1.2,
-                z: e.z + Math.cos(ang) * 0.9,
-                vx: Math.sin(ang) * 14,
-                vz: Math.cos(ang) * 14,
-                radius: 0.44,
-                damage: 18,
-                knockback: 3,
-                life: 1.55,
-                color: k === 0 ? '#fbbf24' : '#a855f7',
-                scale: 0.36,
-                beeChance: 0,
-                pierce: false,
-                explosive: false,
-              });
-            }
-          }
-        }
       } else {
         // Choose target (Player or AI Ally if closer)
         let targetX = sim.playerPos.x;
@@ -2102,20 +2047,8 @@ function Scene({
         // The newer horde kinds (archers, bats, bombers, shield bearers) move and attack in enemyKinds.ts.
         const kindDone = updateEnemyKind(e, dx, dz, dist, sepX, sepZ, targetingAlly, kindFx, dt);
 
-        const rivalHasRanged =
-          e.kind === 'rival' &&
-          (e.rightWeapon === 'flintlock' ||
-            e.rightWeapon === 'magic_staff' ||
-            e.leftWeapon === 'battle_lute');
-        const desiredDist = rivalHasRanged
-          ? 6.2
-          : e.kind === 'dragon'
-            ? 4.6
-            : e.radius + 0.95;
+        const desiredDist = e.radius + 0.95;
 
-        
-        
-        
         if (kindDone) {
           // Already moved.
         } else if (dist > desiredDist) {
@@ -2139,60 +2072,7 @@ function Scene({
         
         // Trigger Attacks
         if (!kindDone && e.attackCd <= 0) {
-          if (e.kind === 'dragon') {
-            if (dist < 6.2) {
-              // Telegraphed Dragon Stomp Slam!
-              e.telegraphKind = 'slam';
-              e.telegraphMax = 0.95 * assistTelegraphMult;
-              e.telegraphTimer = e.telegraphMax;
-              e.telegraphX = e.x;
-              e.telegraphZ = e.z;
-              e.telegraphRadius = 5.4;
-              e.attackCd = 3.2;
-              spawnRing(e.x, e.z, 5.4, '#ef4444', e.telegraphMax, true);
-            } else {
-              // Telegraphed Dragon Fire Breath!
-              e.telegraphKind = 'breath';
-              e.telegraphMax = 0.85 * assistTelegraphMult;
-              e.telegraphTimer = e.telegraphMax;
-              e.telegraphX = e.x - Math.sin(e.rotY) * 4.5;
-              e.telegraphZ = e.z - Math.cos(e.rotY) * 4.5;
-              e.telegraphRadius = 3.2;
-              e.attackCd = 2.9;
-              spawnRing(
-                e.telegraphX,
-                e.telegraphZ,
-                3.2,
-                '#f97316',
-                e.telegraphMax,
-                true,
-              );
-            }
-          } else if (e.kind === 'rival') {
-            if (rivalHasRanged && dist > 4.0) {
-              e.telegraphKind = 'ranged';
-              e.telegraphMax = 0.72 * assistTelegraphMult;
-              e.telegraphTimer = e.telegraphMax;
-              e.attackCd = 2.1;
-              spawnRing(e.x, e.z, 1.9, '#a855f7', e.telegraphMax, true);
-            } else if (dist < 4.5) {
-              e.telegraphKind = 'slam';
-              e.telegraphMax = 0.78 * assistTelegraphMult;
-              e.telegraphTimer = e.telegraphMax;
-              e.telegraphX = targetX;
-              e.telegraphZ = targetZ;
-              e.telegraphRadius = 3.2;
-              e.attackCd = 2.3;
-              spawnRing(
-                targetX,
-                targetZ,
-                3.2,
-                '#ef4444',
-                e.telegraphMax,
-                true,
-              );
-            }
-          } else if (dist <= e.radius + 1.55) {
+          if (dist <= e.radius + 1.55) {
             e.attackCd = e.kind === 'goblin' ? 1.15 : 1.45;
             const dmg = e.kind === 'brute' ? 23 : e.kind === 'skeleton' ? 15 : 12;
             if (targetingAlly && ally.hp > 0) {
@@ -2219,6 +2099,7 @@ function Scene({
       if (g) {
         g.position.set(e.x, e.hitFlash > 0 ? 0.14 : 0, e.z);
         g.rotation.y = e.rotY;
+        if (champ) poseChampion(e, g);
       }
     }
 
@@ -2607,12 +2488,11 @@ function Scene({
       if (heroHpFillRef.current) {
         heroHpFillRef.current.style.width = `${Math.max(0, Math.min(100, (sim.hp / Math.max(1, sim.maxHp)) * 100))}%`;
       }
-      const bossOrRival = sim.enemies.find(
-        (e) => e.alive && (e.kind === 'dragon' || e.kind === 'rival'),
-      );
-      // The champion's name-tag bar, updated only when it moves by a percent (it re-renders the scene).
-      if (bossOrRival && Math.abs(bossOrRival.hp / bossOrRival.maxHp - bossHpRef.current) >= 0.01) {
-        bossHpRef.current = Math.max(0, bossOrRival.hp / bossOrRival.maxHp);
+      const bossOrRival = championHud(sim.enemies);
+      // The champions' name-tag bar (a pair shares one pool), updated only when it moves by a percent (it re-renders the scene).
+      const bossRatio = bossOrRival ? Math.max(0, bossOrRival.hp / Math.max(1, bossOrRival.maxHp)) : 0;
+      if (bossOrRival && Math.abs(bossRatio - bossHpRef.current) >= 0.01) {
+        bossHpRef.current = bossRatio;
         setBossHpRatio(bossHpRef.current);
       }
       onHudUpdate({
@@ -2623,7 +2503,7 @@ function Scene({
           1 - Math.min(1, sim.specialCd / Math.max(0.1, heroStats.specialCooldown)),
         enemiesRemaining: aliveCount,
         bossName: bossOrRival ? bossOrRival.name : null,
-        bossHp: bossOrRival ? Math.max(0, Math.ceil(bossOrRival.hp)) : 0,
+        bossHp: bossOrRival ? bossOrRival.hp : 0,
         bossMaxHp: bossOrRival ? bossOrRival.maxHp : 0,
         allyHp: ally.active ? Math.max(0, Math.ceil(ally.hp)) : 0,
         allyMaxHp: ally.active ? ally.maxHp : 0,

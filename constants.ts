@@ -1041,7 +1041,7 @@ export const ARENA_STAGES: readonly StageDef[] = [
   {
     level: 9,
     name: "Champion's Gauntlet",
-    subtitle: 'Survive Goblin Bruisers & Rival Shadow Rogue!',
+    subtitle: 'Survive the horde, then Zane and Sir Grog together!',
     mode: 'horde',
     hasAlly: true,
     rewardGold: 66,
@@ -1056,7 +1056,15 @@ export const ARENA_STAGES: readonly StageDef[] = [
           classId: 'rogue',
           leftWeapon: 'twin_dagger',
           rightWeapon: 'flintlock',
-          hp: 1450,
+          hp: 900,
+        },
+        // Sir Grog is back for a rematch: he charges and leaps while Zane fires.
+        partner: {
+          name: 'Sir Grog the Grumpy',
+          classId: 'barbarian',
+          leftWeapon: 'battle_axe',
+          rightWeapon: 'sun_mace',
+          hp: 800,
         },
       },
     ],
@@ -1076,7 +1084,8 @@ export const ARENA_STAGES: readonly StageDef[] = [
         brutes: 1,
         boss: {
           name: 'Ignis Rex, Giant Dragon',
-          hp: 3000,
+          // The final boss: the longest fight, with new moves at two thirds and a third of its health.
+          hp: 3800,
         },
       },
     ],

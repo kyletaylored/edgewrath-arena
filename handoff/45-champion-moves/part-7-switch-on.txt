@@ -1,0 +1,412 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 7 of 8 for batch 45, the switch-on. Game.tsx hands every rival and the dragon to championMoves.ts, shows a pair's shared health bar, lets a pair make its entrance together (and lets an entrance slide or fly the champion in), and adds the extra damage on a dazed champion. constants.ts turns the Champion's Gauntlet (stage 9) into a fight against Viper-Step Zane and Sir Grog together and gives Ignis Rex more health. The champions' old attack code stays in place for now; part 8 removes it.
+
+**1. `Game.tsx`** (14 edits):
+
+1) Find this exact block:
+
+```
+import {CrowdGifts} from './crowdGiftsView';
+import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
+import {SpecialFxView} from './specialFxView';
+import {ChestFx, clearChestFx, openChest} from './chestFx';
+```
+
+and replace it with:
+
+```
+import {CrowdGifts} from './crowdGiftsView';
+import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
+import {type ChampCtx, championHud, championOpenMult, championShortName, driveChampion, entranceGroup, poseChampion} from './championMoves';
+import {SpecialFxView} from './specialFxView';
+import {ChestFx, clearChestFx, openChest} from './chestFx';
+```
+
+2) Find this exact block:
+
+```
+        });
+      }
+
+      
+```
+
+and replace it with:
+
+```
+        });
+      }
+      if (wave.partner) {
+        // The pair lands side by side, a few steps apart.
+        addEnemy('rival', wave.partner.name, championHp(wave.partner.hp), bossAngle + 0.22, 15, {
+          classId: wave.partner.classId,
+          leftWeapon: wave.partner.leftWeapon,
+          rightWeapon: wave.partner.rightWeapon,
+        });
+      }
+
+      
+```
+
+3) Find this exact block:
+
+```
+        startBossIntro({
+          id: champ.id,
+          name: champ.name,
+          title: champ.kind === 'dragon' ? 'The Final Boss' : 'Rival Champion',
+          accent: champ.kind === 'dragon' ? '#f97316' : '#ef4444',
+          x: champ.x,
+```
+
+and replace it with:
+
+```
+        startBossIntro({
+          id: champ.id,
+          name: wave.partner ? `${championShortName(champ.name)} & ${championShortName(wave.partner.name)}` : champ.name,
+          title: champ.kind === 'dragon' ? 'The Final Boss' : wave.partner ? 'Rival Champions' : 'Rival Champion',
+          accent: champ.kind === 'dragon' ? '#f97316' : '#ef4444',
+          x: champ.x,
+```
+
+4) Find this exact block:
+
+```
+        const clear = champ.kind === 'dragon' ? 14 : 9.5;
+        for (const e of sim.enemies) {
+          if (!e.alive || e === champ) continue;
+          const dx = e.x - champ.x;
+          const dz = e.z - champ.z;
+```
+
+and replace it with:
+
+```
+        const clear = champ.kind === 'dragon' ? 14 : 9.5;
+        for (const e of sim.enemies) {
+          if (!e.alive || e.kind === 'rival' || e.kind === 'dragon') continue;
+          const dx = e.x - champ.x;
+          const dz = e.z - champ.z;
+```
+
+5) Find this exact block:
+
+```
+
+
+      const champion = wave.rival?.name ?? wave.boss?.name;
+      if (waveIdx > 0) {
+        simRef.current.bannerText = champion ? `${champion.toUpperCase()} ENTERS THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;
+        simRef.current.bannerAccent = '#fb923c';
+        simRef.current.bannerTimer = 2.0;
+```
+
+and replace it with:
+
+```
+
+
+      const champion = wave.rival && wave.partner ? `${championShortName(wave.rival.name)} & ${championShortName(wave.partner.name)}` : wave.rival?.name ?? wave.boss?.name;
+      if (waveIdx > 0) {
+        simRef.current.bannerText = champion ? `${champion.toUpperCase()} ${wave.partner ? 'ENTER' : 'ENTERS'} THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;
+        simRef.current.bannerAccent = '#fb923c';
+        simRef.current.bannerTimer = 2.0;
+```
+
+6) Find this exact block:
+
+```
+      }
+
+      e.hp -= Math.round(dmg);
+      e.hitFlash = 0.14;
+```
+
+and replace it with:
+
+```
+      }
+
+      dmg *= championOpenMult(e);
+      e.hp -= Math.round(dmg);
+      e.hitFlash = 0.14;
+```
+
+7) Find this exact block:
+
+```
+      camera.position.copy(_introCam.pos);
+      camera.lookAt(_introCam.look);
+      const champ = sim.enemies.find((e) => e.id === bossIntroTargetId());
+      const champGroup = enemyGroupsRef.current.get(bossIntroTargetId());
+      if (champ && champGroup) {
+        const squash = shot?.squash ?? 1;
+        // Faces the camera for its entrance (the shot is from the far side, so facing the hero showed its back),
+```
+
+and replace it with:
+
+```
+      camera.position.copy(_introCam.pos);
+      camera.lookAt(_introCam.look);
+      // A pair makes its entrance together.
+      const entrance = entranceGroup(sim.enemies, bossIntroTargetId());
+      const champ = entrance[0];
+      for (const champ of entrance) {
+        const champGroup = enemyGroupsRef.current.get(champ.id);
+        if (!champGroup) continue;
+        const squash = shot?.squash ?? 1;
+        // Faces the camera for its entrance (the shot is from the far side, so facing the hero showed its back),
+```
+
+8) Find this exact block:
+
+```
+        const turn = ((((faceHero - faceCam) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        champ.rotY = faceCam + turn * (shot?.faceHero ?? 1);
+        champGroup.position.set(champ.x, shot?.bossY ?? 0, champ.z);
+        champGroup.rotation.order = 'YXZ';
+        champGroup.rotation.set(shot?.lean ?? 0, champ.rotY + (shot?.spin ?? 0), 0);
+```
+
+and replace it with:
+
+```
+        const turn = ((((faceHero - faceCam) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        champ.rotY = faceCam + turn * (shot?.faceHero ?? 1);
+        champGroup.position.set(champ.x + (shot?.dx ?? 0), shot?.bossY ?? 0, champ.z + (shot?.dz ?? 0));
+        champGroup.rotation.order = 'YXZ';
+        champGroup.rotation.set(shot?.lean ?? 0, champ.rotY + (shot?.spin ?? 0), 0);
+```
+
+9) Find this exact block:
+
+```
+      if (champ) {
+        for (const e of sim.enemies) {
+          if (e.alive && e !== champ) e.rotY = Math.atan2(champ.x - e.x, champ.z - e.z) + Math.PI;
+        }
+      }
+```
+
+and replace it with:
+
+```
+      if (champ) {
+        for (const e of sim.enemies) {
+          if (e.alive && !entrance.includes(e)) e.rotY = Math.atan2(champ.x - e.x, champ.z - e.z) + Math.PI;
+        }
+      }
+```
+
+10) Find this exact block:
+
+```
+      shootSound: () => gameAudio.playCrispClick(),
+    };
+    // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
+    let allyAttackers = 0;
+```
+
+and replace it with:
+
+```
+      shootSound: () => gameAudio.playCrispClick(),
+    };
+    // The champions' moves (championMoves.ts). They hit softer on early stages and harder towards the dragon.
+    const champHit = 0.75 + 0.05 * stageDef.level;
+    const champCtx: ChampCtx = {
+      dt,
+      px: sim.playerPos.x,
+      pz: sim.playerPos.z,
+      pvx: sim.velX,
+      pvz: sim.velZ,
+      arenaR,
+      level: stageDef.level,
+      telegraph: assistTelegraphMult,
+      speed: assistSpeedMult,
+      enemies: sim.enemies,
+      blast: (x, z, r, dmg) => kindFx.blast(x, z, r, dmg * champHit),
+      shot: (x, z, vx, vz, dmg, color, size, life) =>
+        spawnProjectile({fromPlayer: false, x, y: 1.2, z, vx, vz, radius: size, damage: dmg * champHit, knockback: 3, life, color, scale: size, beeChance: 0, pierce: false, explosive: false}),
+      ring: spawnRing,
+      puff: spawnParticles,
+      shake: (sec, amp) => {
+        sim.shakeTime = Math.max(sim.shakeTime, sec);
+        sim.shakeAmp = Math.max(sim.shakeAmp, amp);
+      },
+      banner: (text, accent) => {
+        sim.bannerText = text;
+        sim.bannerAccent = accent;
+        sim.bannerTimer = 2.2;
+      },
+    };
+    // Sir Bumbles only draws a few foes at a time, and recovers between scrapes.
+    let allyAttackers = 0;
+```
+
+11) Find this exact block:
+
+```
+      e.attackCd = Math.max(0, e.attackCd - dt);
+
+      if (e.stunTimer > 0) {
+        e.stunTimer -= dt;
+      } else if (e.telegraphTimer > 0) {
+```
+
+and replace it with:
+
+```
+      e.attackCd = Math.max(0, e.attackCd - dt);
+
+      const champ = e.kind === 'rival' || e.kind === 'dragon';
+      if (champ) {
+        driveChampion(e, champCtx);
+      } else if (e.stunTimer > 0) {
+        e.stunTimer -= dt;
+      } else if (e.telegraphTimer > 0) {
+```
+
+12) Find this exact block:
+
+```
+        g.position.set(e.x, e.hitFlash > 0 ? 0.14 : 0, e.z);
+        g.rotation.y = e.rotY;
+      }
+    }
+```
+
+and replace it with:
+
+```
+        g.position.set(e.x, e.hitFlash > 0 ? 0.14 : 0, e.z);
+        g.rotation.y = e.rotY;
+        if (champ) poseChampion(e, g);
+      }
+    }
+```
+
+13) Find this exact block:
+
+```
+        heroHpFillRef.current.style.width = `${Math.max(0, Math.min(100, (sim.hp / Math.max(1, sim.maxHp)) * 100))}%`;
+      }
+      const bossOrRival = sim.enemies.find(
+        (e) => e.alive && (e.kind === 'dragon' || e.kind === 'rival'),
+      );
+      // The champion's name-tag bar, updated only when it moves by a percent (it re-renders the scene).
+      if (bossOrRival && Math.abs(bossOrRival.hp / bossOrRival.maxHp - bossHpRef.current) >= 0.01) {
+        bossHpRef.current = Math.max(0, bossOrRival.hp / bossOrRival.maxHp);
+        setBossHpRatio(bossHpRef.current);
+      }
+```
+
+and replace it with:
+
+```
+        heroHpFillRef.current.style.width = `${Math.max(0, Math.min(100, (sim.hp / Math.max(1, sim.maxHp)) * 100))}%`;
+      }
+      const bossOrRival = championHud(sim.enemies);
+      // The champions' name-tag bar (a pair shares one pool), updated only when it moves by a percent (it re-renders the scene).
+      const bossRatio = bossOrRival ? Math.max(0, bossOrRival.hp / Math.max(1, bossOrRival.maxHp)) : 0;
+      if (bossOrRival && Math.abs(bossRatio - bossHpRef.current) >= 0.01) {
+        bossHpRef.current = bossRatio;
+        setBossHpRatio(bossHpRef.current);
+      }
+```
+
+14) Find this exact block:
+
+```
+        enemiesRemaining: aliveCount,
+        bossName: bossOrRival ? bossOrRival.name : null,
+        bossHp: bossOrRival ? Math.max(0, Math.ceil(bossOrRival.hp)) : 0,
+        bossMaxHp: bossOrRival ? bossOrRival.maxHp : 0,
+        allyHp: ally.active ? Math.max(0, Math.ceil(ally.hp)) : 0,
+```
+
+and replace it with:
+
+```
+        enemiesRemaining: aliveCount,
+        bossName: bossOrRival ? bossOrRival.name : null,
+        bossHp: bossOrRival ? bossOrRival.hp : 0,
+        bossMaxHp: bossOrRival ? bossOrRival.maxHp : 0,
+        allyHp: ally.active ? Math.max(0, Math.ceil(ally.hp)) : 0,
+```
+
+**2. `constants.ts`** (3 edits):
+
+1) Find this exact block:
+
+```
+    level: 9,
+    name: "Champion's Gauntlet",
+    subtitle: 'Survive Goblin Bruisers & Rival Shadow Rogue!',
+    mode: 'horde',
+    hasAlly: true,
+```
+
+and replace it with:
+
+```
+    level: 9,
+    name: "Champion's Gauntlet",
+    subtitle: 'Survive the horde, then Zane and Sir Grog together!',
+    mode: 'horde',
+    hasAlly: true,
+```
+
+2) Find this exact block:
+
+```
+          leftWeapon: 'twin_dagger',
+          rightWeapon: 'flintlock',
+          hp: 1450,
+        },
+      },
+```
+
+and replace it with:
+
+```
+          leftWeapon: 'twin_dagger',
+          rightWeapon: 'flintlock',
+          hp: 900,
+        },
+        // Sir Grog is back for a rematch: he charges and leaps while Zane fires.
+        partner: {
+          name: 'Sir Grog the Grumpy',
+          classId: 'barbarian',
+          leftWeapon: 'battle_axe',
+          rightWeapon: 'sun_mace',
+          hp: 800,
+        },
+      },
+```
+
+3) Find this exact block:
+
+```
+        boss: {
+          name: 'Ignis Rex, Giant Dragon',
+          hp: 3000,
+        },
+      },
+```
+
+and replace it with:
+
+```
+        boss: {
+          name: 'Ignis Rex, Giant Dragon',
+          // The final boss: the longest fight, with new moves at two thirds and a third of its health.
+          hp: 3800,
+        },
+      },
+```
+
+That's the full change.
