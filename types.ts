@@ -56,7 +56,12 @@ export type WeaponId =
   | 'chi_glove'
   | 'duck_wand'
   | 'dragon_handcannon'
-  | 'greatsword';
+  | 'greatsword'
+  | 'throwing_axe'
+  | 'tambourine'
+  | 'sun_shield'
+  | 'hand_crossbow'
+  | 'chi_ring';
 
 export type ArmorId =
   | 'dad_jeans'

@@ -93,6 +93,7 @@ import {
 } from './types';
 import {isBodyAlive, toVec3} from './utils';
 import {gameAudio, type GameState} from './utils/helper';
+import {playShotSound, shotStyle} from './weaponShots';
 
 // ============================================================================
 // Module-scope allocation-free scratch variables for useFrame
@@ -1146,20 +1147,12 @@ function Scene({
         sim.rightCd = w.cooldown / heroStats.attackSpeedMult;
       }
 
-      // Play authentic weapon SFX
-      if (weaponId === 'flintlock' || weaponId === 'dragon_handcannon') {
-        gameAudio.playGunshotBlast();
+      // Each weapon's own sound, shake and shot shape (weaponShots.ts)
+      const shot = shotStyle(weaponId);
+      playShotSound(shot.sound);
+      if (shot.shake > 0) {
         sim.shakeTime = Math.max(sim.shakeTime, 0.1);
-        sim.shakeAmp = Math.max(
-          sim.shakeAmp,
-          weaponId === 'dragon_handcannon' ? 0.35 : 0.14,
-        );
-      } else if (w.kind === 'magic') {
-        gameAudio.playArcadeLaser();
-      } else if (weaponId === 'sun_mace' || weaponId === 'chi_glove') {
-        gameAudio.playMeleePunch();
-      } else {
-        gameAudio.playSwordClash();
+        sim.shakeAmp = Math.max(sim.shakeAmp, shot.shake);
       }
 
       const handOffset = hand === 'left' ? -0.45 : 0.45;
@@ -1222,35 +1215,29 @@ function Scene({
           beeChance = Math.max(beeChance, 0.5);
         }
 
-        spawnProjectile({
-          fromPlayer: true,
-          x: originX,
-          y: 1.18,
-          z: originZ,
-          vx: aim.dirX * w.projectileSpeed,
-          vz: aim.dirZ * w.projectileSpeed,
-          radius:
-            weaponId === 'battle_lute'
-              ? 0.72
-              : weaponId === 'dragon_handcannon'
-                ? 0.62
-                : 0.42,
-          damage: w.damage,
-          knockback: w.knockback,
-          life: w.range / Math.max(1, w.projectileSpeed),
-          color: w.accentColor,
-          scale:
-            weaponId === 'dragon_handcannon'
-              ? 0.48
-              : weaponId === 'battle_lute'
-                ? 0.52
-                : weaponId === 'flintlock'
-                  ? 0.24
-                  : 0.38,
-          beeChance,
-          pierce: weaponId === 'battle_lute',
-          explosive: weaponId === 'dragon_handcannon',
-        });
+        // Fan the weapon's shots out around the aim (most weapons fire one).
+        for (let k = 0; k < shot.count; k++) {
+          const a = (k - (shot.count - 1) / 2) * shot.spread;
+          const dirX = aim.dirX * Math.cos(a) - aim.dirZ * Math.sin(a);
+          const dirZ = aim.dirX * Math.sin(a) + aim.dirZ * Math.cos(a);
+          spawnProjectile({
+            fromPlayer: true,
+            x: originX,
+            y: 1.18,
+            z: originZ,
+            vx: dirX * w.projectileSpeed,
+            vz: dirZ * w.projectileSpeed,
+            radius: shot.radius,
+            damage: w.damage,
+            knockback: w.knockback,
+            life: w.range / Math.max(1, w.projectileSpeed),
+            color: w.accentColor,
+            scale: shot.scale,
+            beeChance: beeChance / shot.count,
+            pierce: shot.pierce,
+            explosive: shot.explosive,
+          });
+        }
 
         spawnParticles(originX, 1.15, originZ, w.accentColor, 5, 4, 0.14);
       }

@@ -7,10 +7,13 @@ import {
   Axe,
   Bath,
   Bird,
+  BowArrow,
   Bug,
+  CircleDot,
   Clover,
   Crosshair,
   Crown,
+  Drum,
   Flame,
   FlameKindling,
   Footprints,
@@ -57,6 +60,11 @@ export const WEAPON_ICONS: Record<string, LucideIcon> = {
   duck_wand: Bird,
   dragon_handcannon: Flame,
   greatsword: Sword,
+  throwing_axe: Axe,
+  tambourine: Drum,
+  sun_shield: Shield,
+  hand_crossbow: BowArrow,
+  chi_ring: CircleDot,
 };
 
 export const ARMOR_ICONS: Record<string, LucideIcon> = {
