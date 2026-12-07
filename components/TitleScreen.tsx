@@ -11,6 +11,7 @@ import { Repeat, ScrollText, Swords, Trophy, User } from 'lucide-react';
 import React from 'react';
 import { HERO_CLASSES, HERO_CLASS_LIST, STARTER_WEAPON_IDS, getConfig } from '../constants';
 import type { HeroClassDef, HeroClassId, HeroLoadout, WeaponDef } from '../types';
+import { tapTitleForDebug, useDebugMode } from '../debugMode';
 import { gameAudio, MenuOverlay } from '../utils/helper';
 import { ArenaCrest, FantasyButton, FantasyPanel, Medallion, OrnateDivider } from './FantasyUi';
 import { CLASS_ICONS, FallbackIcon, WEAPON_ICONS } from './fantasyIcons';
@@ -58,6 +59,7 @@ export function TitleScreen({
     rightWep,
 }: TitleScreenProps) {
     const wide = useWideLayout();
+    const debugOn = useDebugMode();
     // Select class on Start Screen
     const selectClass = (classId: HeroClassId) => {
         gameAudio.playCrispClick();
@@ -93,9 +95,16 @@ export function TitleScreen({
                         <span className="[@media(max-height:450px)]:hidden">
                             <ArenaCrest size={62} />
                         </span>
-                        <h1 className="ew-title text-[1.75rem] sm:text-4xl [@media(max-height:450px)]:text-2xl text-center">
+                        {/* Five quick taps on the title turn Debug mode on or off. */}
+                        <h1
+                            className="ew-title text-[1.75rem] sm:text-4xl [@media(max-height:450px)]:text-2xl text-center"
+                            data-testid="title-heading"
+                            onClick={() => {
+                                if (tapTitleForDebug()) gameAudio.playPowerupChime();
+                            }}>
                             {getConfig('title')}
                         </h1>
+                        {debugOn && <span className="text-[10px] font-semibold tracking-wider text-emerald-300 -mt-1">DEBUG ON · test tools in the pause menu</span>}
                     </div>
                     <div className="w-full [@media(max-height:450px)]:hidden">
                         <OrnateDivider label="Ten-Round Campaign" />

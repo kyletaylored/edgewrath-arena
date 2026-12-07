@@ -14,6 +14,7 @@ import {
     loadSavedUsername,
     sortLeaderboard,
 } from '../leaderboardStorage';
+import { isDebugRun } from '../debugMode';
 import { type HeroClassId, type LeaderboardEntry } from '../types';
 import { usePlayground } from '../utils/usePlayground';
 
@@ -48,7 +49,8 @@ export function useLeaderboard(sdk: Playground['sdk'], onGameEventRef: Playgroun
 
     const recordLeaderboardStanding = useCallback(
         (score: number, stage: number, classId: HeroClassId) => {
-            if (score <= 0) return;
+            // Debug runs (a stage jump or champion skip) stay off the boards.
+            if (score <= 0 || isDebugRun()) return;
             const cleanName = username.trim() || 'ArenaHero';
             setLeaderboard((prev) => {
                 const existingIdx = prev.findIndex((e) => e.isPlayer);

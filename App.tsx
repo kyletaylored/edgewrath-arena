@@ -34,6 +34,7 @@ import { useIntroUi } from './intro';
 import { useBossIntroRunning } from './bossIntro';
 import { createInitialInputSnapshot, type InputSnapshot } from './input';
 import { useQuality } from './quality';
+import { clearDebugRun, isDebugRun, useDebugRun } from './debugMode';
 import { type HeroLoadout, type LiveHudSnapshot } from './types';
 import BackgroundMusic from './utils/BackgroundMusic';
 import { gameAudio, type GameState } from './utils/helper';
@@ -205,6 +206,7 @@ export default function App() {
             runEndedRef.current = false;
             runClassRef.current = loadoutRef.current.classId;
             if (clampedLevel === 1) {
+                clearDebugRun();
                 // A run from stage 1 starts fresh: no gear, moves, power-ups or gold from an
                 // earlier run. Only the class and the starting hands picked on the title screen stay.
                 goldCarryRef.current = 0;
@@ -292,6 +294,10 @@ export default function App() {
     // Standings > Global Board: sync with the Playground leaderboard
     const submitToGlobalBoard = () => {
         gameAudio.playConfirmSelect();
+        if (isDebugRun()) {
+            setNetworkSyncNote('Debug run: score not submitted.');
+            return;
+        }
         if (sdk) {
             try {
                 sdk.scoreUpdated({
@@ -313,7 +319,9 @@ export default function App() {
     };
 
     // --- PLAYGROUND SDK SCORE & LIFECYCLE REPORTING ---
-    usePlaygroundGameLifecycle(gameState, sdk);
+    // A debug run (stage jump or champion skip) reports no score or progress to Playground.
+    const debugRun = useDebugRun();
+    usePlaygroundGameLifecycle(debugRun ? { ...gameState, score: 0, level: 1 } : gameState, sdk);
 
     // Auto-start when ?autoplay is in the URL
     const hasAutoplayed = useRef(false);
