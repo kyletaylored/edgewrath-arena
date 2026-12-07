@@ -3,18 +3,25 @@
 /**
  * In-game pause menu (status stays PLAYING): resume, retry, leaderboard,
  * how to play and quit, then a settings box of checkboxes (audio, damage
- * numbers, assist, debug) and the graphics tier.
+ * numbers, assist, debug) and the graphics tier. With Debug on it also shows
+ * test tools: jump to any stage (through the armory, with gold to spend) and
+ * skip the horde timer to the stage's champion.
  */
 
-import { Bug, Check, Hash, HeartHandshake, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Bug, Check, FastForward, Hash, HeartHandshake, LogOut, Play, RotateCw, ScrollText, Settings, Trophy, Volume2, VolumeX } from 'lucide-react';
 import React from 'react';
-import { TOTAL_LEVELS } from '../constants';
+import { ARENA_STAGES, TOTAL_LEVELS } from '../constants';
 import { type QualityPreference, setQualityPreference, useQuality } from '../quality';
-import { setDebugMode, useDebugMode } from '../debugMode';
+import { markDebugRun, setDebugMode, useDebugMode, useDebugRun } from '../debugMode';
+import { resetRunStats } from '../runStats';
+import { skipToFinale } from '../survivor';
 import { setHitNumbersOn, useHitNumbersOn } from '../hitNumbers';
-import type { StageDef } from '../types';
+import type { HeroLoadout, StageDef } from '../types';
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { BannerHeader, FantasyButton, FantasyPanel, OrnateDivider } from './FantasyUi';
+
+/** Gold a jump hands over per stage skipped, about what a player picks up and earns by then. */
+const JUMP_GOLD_PER_STAGE = 120;
 
 const GRAPHICS_CHOICES: [QualityPreference, string][] = [
     ['auto', 'Auto'],
@@ -72,6 +79,7 @@ export interface PauseMenuProps {
     setIsHowToPlayOpen: (open: boolean) => void;
     setIsLeaderboardOpen: (open: boolean) => void;
     setGameState: React.Dispatch<React.SetStateAction<GameState>>;
+    setLoadout: React.Dispatch<React.SetStateAction<HeroLoadout>>;
     startRun: (level: number, score: number) => void;
     gameStateRef: React.MutableRefObject<GameState>;
     levelStartScoreRef: React.MutableRefObject<number>;
@@ -88,11 +96,30 @@ export function PauseMenu({
     setIsHowToPlayOpen,
     setIsLeaderboardOpen,
     setGameState,
+    setLoadout,
     startRun,
     gameStateRef,
     levelStartScoreRef,
 }: PauseMenuProps) {
     const debugOn = useDebugMode();
+    const debugRun = useDebugRun();
+    const finale = currentStage.waves[currentStage.waves.length - 1];
+    const skipLabel = finale?.boss || finale?.rival ? 'Skip to champion' : 'Skip to finale';
+    // Stage 1 starts fresh; a later stage opens the armory after the one before it, with gold to spend, and NEXT goes in.
+    const jumpTo = (level: number) => {
+        gameAudio.playConfirmSelect();
+        setIsGameMenuOpen(false);
+        // The end screens then show only the stages played since the jump.
+        resetRunStats();
+        if (level <= 1) {
+            startRun(1, 0);
+            markDebugRun();
+            return;
+        }
+        markDebugRun();
+        setLoadout((prev) => ({ ...prev, gold: Math.max(prev.gold, (level - 1) * JUMP_GOLD_PER_STAGE) }));
+        setGameState((prev) => ({ ...prev, status: 'LEVEL_COMPLETE', level: level - 1 }));
+    };
     const hitNumbersOn = useHitNumbersOn();
     return (
         <MenuOverlay tone="neutral" zIndex={40}>
@@ -189,11 +216,45 @@ export function PauseMenu({
                         />
                         <SettingToggle
                             label="Debug"
-                            hint="Shows model load tags"
+                            hint="Model load tags and test tools"
                             on={debugOn}
                             icon={Bug}
                             onToggle={() => setDebugMode(!debugOn)}
                         />
+                        {debugOn && (
+                            <div className="[@media(max-height:450px)]:col-span-2 flex flex-col gap-1.5 py-1.5 border-t border-amber-700/30 mt-0.5">
+                                <span className="text-xs font-semibold text-amber-100">
+                                    Jump to stage
+                                    <span className="block text-[10px] font-normal text-stone-400 leading-tight">
+                                        {debugRun ? 'Debug run: scores are not submitted' : 'Test runs skip the leaderboard'}
+                                    </span>
+                                </span>
+                                <div className="grid grid-cols-10 gap-1" data-testid="debug-stages">
+                                    {ARENA_STAGES.map((s) => (
+                                        <button
+                                            key={s.level}
+                                            type="button"
+                                            title={s.name}
+                                            data-testid={`debug-stage-${s.level}`}
+                                            onClick={() => jumpTo(s.level)}
+                                            className={`ew-tab !rounded-md !min-h-[34px] !px-0 !text-[11px] !tracking-normal ${s.level === currentStage.level ? 'ew-tab--active' : ''}`}>
+                                            {s.level}
+                                        </button>
+                                    ))}
+                                </div>
+                                <FantasyButton
+                                    className="w-full text-xs sm:text-sm max-sm:!tracking-normal whitespace-nowrap"
+                                    data-testid="debug-skip"
+                                    onClick={() => {
+                                        gameAudio.playConfirmSelect();
+                                        if (skipToFinale()) markDebugRun();
+                                        setIsGameMenuOpen(false);
+                                    }}>
+                                    <FastForward size={15} className="text-amber-300 shrink-0" />
+                                    {skipLabel}
+                                </FantasyButton>
+                            </div>
+                        )}
                         <div className="[@media(max-height:450px)]:col-span-2 flex items-center gap-2 py-1.5 border-t border-amber-700/30 mt-0.5">
                             <Settings size={15} className="text-amber-300 shrink-0" />
                             <span className="text-xs font-semibold text-amber-100 whitespace-nowrap">

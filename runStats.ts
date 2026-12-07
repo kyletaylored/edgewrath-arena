@@ -6,6 +6,7 @@
  * frame. Local bests per hero class are kept in localStorage.
  */
 
+import {isDebugRun} from './debugMode';
 import {STAT_UPGRADES, type StatLevels} from './shopUpgrades';
 
 /** Running totals; each stage keeps a copy of them from when it began. */
@@ -240,8 +241,8 @@ export function finishRun(score: number, stage: number, won: boolean, shopLevels
     splits,
     newBests: [],
   };
-  // A run that never got going (quit on the first seconds) doesn't count.
-  if (score > 0 || t.foes > 0) {
+  // A run that never got going (quit on the first seconds) doesn't count, and nor does a debug run.
+  if ((score > 0 || t.foes > 0) && !isDebugRun()) {
     const all = loadClassBests();
     const prev = all[run.classId];
     const best: ClassBest = prev ? {...prev} : {runs: 0, score: 0, stage: 0, foes: 0, dealt: 0, highestHit: 0, fastest: 0};

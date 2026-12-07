@@ -310,6 +310,22 @@ export function resetSurvivor(stage: SurvivorStage) {
   publishProgress();
 }
 
+/**
+ * Debug tool (pause menu): runs the horde timer forward to the finale, so the
+ * remaining waves, and the stage's rival, pair or dragon, enter on the next
+ * frames. Returns false when there's no stage or the finale has already come.
+ */
+export function skipToFinale() {
+  const stage = state.stage;
+  if (!stage || state.bossSeen || state.routed) return false;
+  const at = surviveSeconds(stage.level) * FINALE_AT;
+  if (state.elapsed >= at) return false;
+  state.timeLeft = Math.max(1, state.timeLeft - (at - state.elapsed));
+  state.elapsed = at;
+  publishProgress();
+  return true;
+}
+
 /** Whether the stage must keep going even if nothing is alive right now. */
 export function survivorHoldsWaves() {
   return hordeActive() || (state.bossSeen && !state.routed);
