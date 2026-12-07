@@ -15,6 +15,8 @@ export interface ShotStyle {
   radius: number;
   scale: number;
   pierce: boolean;
+  /** How many foes a piercing shot passes through before it stops. */
+  pierceFoes: number;
   explosive: boolean;
   /** Shots fanned out per use, `spread` radians apart. */
   count: number;
@@ -35,7 +37,7 @@ const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   // Class signature weapons.
   throwing_axe: {radius: 0.52, scale: 0.36, sound: 'clash', shake: 0},
   tambourine: {radius: 0.4, scale: 0.26, count: 3, spread: 0.2},
-  sun_shield: {radius: 0.7, scale: 0.46, pierce: true, sound: 'shield'},
+  sun_shield: {radius: 0.7, scale: 0.46, pierce: true, pierceFoes: 3, sound: 'shield'},
   hand_crossbow: {radius: 0.36, scale: 0.2, pierce: true, sound: 'click'},
   chi_ring: {radius: 0.58, scale: 0.34, pierce: true},
 };
@@ -46,6 +48,7 @@ export function shotStyle(weaponId: WeaponId): ShotStyle {
     radius: 0.42,
     scale: 0.38,
     pierce: false,
+    pierceFoes: 2,
     explosive: false,
     count: 1,
     spread: 0,

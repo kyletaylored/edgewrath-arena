@@ -1,0 +1,511 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is batch 62 (one part): it rebalances the classes. Piercing shots (the Rogue's crossbow, the Monk's chi ring and chi wave, the Paladin's shield, the Bard's lute and the Rogue's and Monk's specials) used to hit the same foe again on every frame they overlapped it, which made the Rogue and Monk far stronger than everyone else. Now a piercing shot hits each foe once, passes through a set number of foes and loses a little power each time. The Rogue's crossbow and dagger and the Barbarian's tomahawk get small boosts to even things out, and the Rogue's Shadow Blink now teleports up to 10 units to the quietest spot nearby, away from the crowd, instead of dashing a short way toward it. The game changes as soon as this is applied.
+
+**1. `weaponShots.ts`** (3 edits):
+
+1) Find this exact block:
+
+```
+  scale: number;
+  pierce: boolean;
+  explosive: boolean;
+  /** Shots fanned out per use, `spread` radians apart. */
+```
+
+and replace it with:
+
+```
+  scale: number;
+  pierce: boolean;
+  /** How many foes a piercing shot passes through before it stops. */
+  pierceFoes: number;
+  explosive: boolean;
+  /** Shots fanned out per use, `spread` radians apart. */
+```
+
+2) Find this exact block:
+
+```
+  throwing_axe: {radius: 0.52, scale: 0.36, sound: 'clash', shake: 0},
+  tambourine: {radius: 0.4, scale: 0.26, count: 3, spread: 0.2},
+  sun_shield: {radius: 0.7, scale: 0.46, pierce: true, sound: 'shield'},
+  hand_crossbow: {radius: 0.36, scale: 0.2, pierce: true, sound: 'click'},
+  chi_ring: {radius: 0.58, scale: 0.34, pierce: true},
+```
+
+and replace it with:
+
+```
+  throwing_axe: {radius: 0.52, scale: 0.36, sound: 'clash', shake: 0},
+  tambourine: {radius: 0.4, scale: 0.26, count: 3, spread: 0.2},
+  sun_shield: {radius: 0.7, scale: 0.46, pierce: true, pierceFoes: 3, sound: 'shield'},
+  hand_crossbow: {radius: 0.36, scale: 0.2, pierce: true, sound: 'click'},
+  chi_ring: {radius: 0.58, scale: 0.34, pierce: true},
+```
+
+3) Find this exact block:
+
+```
+    scale: 0.38,
+    pierce: false,
+    explosive: false,
+    count: 1,
+```
+
+and replace it with:
+
+```
+    scale: 0.38,
+    pierce: false,
+    pierceFoes: 2,
+    explosive: false,
+    count: 1,
+```
+
+**2. `constants.ts`** (5 edits):
+
+1) Find this exact block:
+
+```
+    passiveDesc: '+22% move speed and 35% double-damage critical strikes.',
+    specialName: 'Shadow Blink',
+    specialDesc: 'Dashes forward & fans out 5 piercing throwing blades.',
+    baseHp: 130,
+    speedMult: 1.22,
+```
+
+and replace it with:
+
+```
+    passiveDesc: '+22% move speed and 35% double-damage critical strikes.',
+    specialName: 'Shadow Blink',
+    specialDesc: 'Teleports out of danger & fans 5 piercing blades back at foes.',
+    baseHp: 130,
+    speedMult: 1.22,
+```
+
+2) Find this exact block:
+
+```
+    shortName: 'Dagger',
+    kind: 'melee',
+    damage: 11,
+    cooldown: 0.42,
+    range: 2.5,
+```
+
+and replace it with:
+
+```
+    shortName: 'Dagger',
+    kind: 'melee',
+    damage: 12,
+    cooldown: 0.42,
+    range: 2.5,
+```
+
+3) Find this exact block:
+
+```
+    kind: 'ranged',
+    damage: 22,
+    cooldown: 0.9,
+    range: 14,
+    projectileSpeed: 17,
+```
+
+and replace it with:
+
+```
+    kind: 'ranged',
+    damage: 22,
+    cooldown: 0.8,
+    range: 14,
+    projectileSpeed: 17,
+```
+
+4) Find this exact block:
+
+```
+    shortName: 'Crossbow',
+    kind: 'ranged',
+    damage: 11,
+    cooldown: 0.6,
+    range: 19,
+```
+
+and replace it with:
+
+```
+    shortName: 'Crossbow',
+    kind: 'ranged',
+    damage: 13,
+    cooldown: 0.6,
+    range: 19,
+```
+
+5) Find this exact block:
+
+```
+    cost: 0,
+    starter: true,
+    desc: 'Rogue: quick silent bolts that pass through a whole line.',
+  },
+  chi_ring: {
+```
+
+and replace it with:
+
+```
+    cost: 0,
+    starter: true,
+    desc: 'Rogue: quick silent bolts that pass through two foes in a line.',
+  },
+  chi_ring: {
+```
+
+**3. `Game.tsx`** (12 edits):
+
+1) Find this exact block:
+
+```
+  pierce: boolean;
+  explosive: boolean;
+}
+
+interface BeeRuntime {
+```
+
+and replace it with:
+
+```
+  pierce: boolean;
+  explosive: boolean;
+  /** How many more foes a piercing shot can pass through. */
+  pierceLeft: number;
+  /** Foes this shot has already hit, so a piercing shot hits each one only once. */
+  hitIds: string[];
+}
+
+/** Foes a piercing shot passes through unless it says otherwise, and the power it keeps after each one. */
+const PIERCE_FOES = 2;
+const PIERCE_FALLOFF = 0.8;
+
+interface BeeRuntime {
+```
+
+2) Find this exact block:
+
+```
+    xpMult: 1,
+  }, loadout.shopLevels);
+}
+
+```
+
+and replace it with:
+
+```
+    xpMult: 1,
+  }, loadout.shopLevels);
+}
+
+/**
+ * Where Shadow Blink lands: of 32 spots up to 10 units away, the one with the least danger
+ * close by. Big foes count three times, and a spot against the wall a little extra, since it
+ * leaves nowhere to run.
+ */
+function safestBlinkSpot(enemies: EnemyRuntime[], px: number, pz: number, maxR: number) {
+  let bestX = px;
+  let bestZ = pz;
+  let best = Infinity;
+  for (const reach of [10, 7]) {
+    for (let i = 0; i < 16; i++) {
+      const a = ((i + (reach === 7 ? 0.5 : 0)) / 16) * Math.PI * 2;
+      let x = px + Math.sin(a) * reach;
+      let z = pz + Math.cos(a) * reach;
+      const d = Math.hypot(x, z);
+      let danger = 0;
+      if (d > maxR) {
+        x = (x / d) * maxR;
+        z = (z / d) * maxR;
+        danger += 0.04;
+      }
+      for (const e of enemies) {
+        if (!e.alive) continue;
+        const big = e.kind === 'rival' || e.kind === 'dragon' || e.kind === 'brute' ? 3 : 1;
+        danger += big / (1 + (e.x - x) ** 2 + (e.z - z) ** 2);
+      }
+      if (danger < best) {
+        best = danger;
+        bestX = x;
+        bestZ = z;
+      }
+    }
+  }
+  return {x: bestX, z: bestZ};
+}
+
+```
+
+3) Find this exact block:
+
+```
+      pierce: false,
+      explosive: false,
+    })),
+    bees: Array.from({length: MAX_BEES}, (): BeeRuntime => ({
+```
+
+and replace it with:
+
+```
+      pierce: false,
+      explosive: false,
+      pierceLeft: 0,
+      hitIds: [],
+    })),
+    bees: Array.from({length: MAX_BEES}, (): BeeRuntime => ({
+```
+
+4) Find this exact block:
+
+```
+  // Helper: spawn projectile
+  const spawnProjectile = useCallback(
+    (opts: Omit<ProjectileRuntime, 'active'>) => {
+      const pool = simRef.current.projectiles;
+      for (let i = 0; i < pool.length; i++) {
+        if (!pool[i].active) {
+          Object.assign(pool[i], opts, {active: true});
+          return;
+        }
+```
+
+and replace it with:
+
+```
+  // Helper: spawn projectile
+  const spawnProjectile = useCallback(
+    (opts: Omit<ProjectileRuntime, 'active' | 'pierceLeft' | 'hitIds'> & {pierceLeft?: number}) => {
+      const pool = simRef.current.projectiles;
+      for (let i = 0; i < pool.length; i++) {
+        if (!pool[i].active) {
+          const p = pool[i];
+          Object.assign(p, opts, {active: true});
+          p.pierceLeft = opts.pierce ? (opts.pierceLeft ?? PIERCE_FOES) : 0;
+          p.hitIds.length = 0;
+          return;
+        }
+```
+
+5) Find this exact block:
+
+```
+            vz: aim.dirZ * 16,
+            radius: 0.48,
+            damage: w.damage * 0.65,
+            knockback: 7,
+            life: 0.42,
+```
+
+and replace it with:
+
+```
+            vz: aim.dirZ * 16,
+            radius: 0.48,
+            damage: w.damage * 0.45,
+            knockback: 7,
+            life: 0.42,
+```
+
+6) Find this exact block:
+
+```
+            scale: 0.42,
+            beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
+            pierce: true,
+            explosive: false,
+          });
+        }
+```
+
+and replace it with:
+
+```
+            scale: 0.42,
+            beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
+            pierce: true,
+            pierceLeft: 1,
+            explosive: false,
+          });
+        }
+```
+
+7) Find this exact block:
+
+```
+            beeChance: beeChance / shot.count,
+            pierce: shot.pierce,
+            explosive: shot.explosive,
+          });
+```
+
+and replace it with:
+
+```
+            beeChance: beeChance / shot.count,
+            pierce: shot.pierce,
+            pierceLeft: shot.pierceFoes,
+            explosive: shot.explosive,
+          });
+```
+
+8) Find this exact block:
+
+```
+      } else if (cls === 'rogue') {
+        gameAudio.playSwordClash();
+        const aim = computeAimDirection(sim.rotY, 16, usingTouch);
+        sim.aimRotY = aim.rotY;
+        sim.aimHold = AIM_HOLD_SEC;
+        // Blink dash forward safely inside arena
+        const body = playerBodyRef.current;
+        if (body && isBodyAlive(body)) {
+          let nx = px + aim.dirX * 4.2;
+          let nz = pz + aim.dirZ * 4.2;
+          const d = Math.hypot(nx, nz);
+          if (d > arenaR - 1.6) {
+            nx = (nx / d) * (arenaR - 1.6);
+            nz = (nz / d) * (arenaR - 1.6);
+          }
+          body.setTranslation({x: nx, y: 0.1, z: nz}, true);
+          sim.playerPos.set(nx, 0.1, nz);
+        }
+        sim.invulnTimer = Math.max(sim.invulnTimer, 0.5);
+        spawnParticles(px, 1.1, pz, '#34d399', 14, 6, 0.2);
+        // Fan of 5 piercing throwing blades
+```
+
+and replace it with:
+
+```
+      } else if (cls === 'rogue') {
+        gameAudio.playSwordClash();
+        // Blink out of danger: jump to the quietest spot in reach, then throw the blades back at the crowd.
+        const body = playerBodyRef.current;
+        if (body && isBodyAlive(body)) {
+          const spot = safestBlinkSpot(sim.enemies, px, pz, arenaR - 1.6);
+          body.setTranslation({x: spot.x, y: 0.1, z: spot.z}, true);
+          sim.playerPos.set(spot.x, 0.1, spot.z);
+        }
+        const aim = computeAimDirection(sim.rotY, 20, usingTouch);
+        sim.aimRotY = aim.rotY;
+        sim.aimHold = AIM_HOLD_SEC;
+        sim.invulnTimer = Math.max(sim.invulnTimer, 0.9);
+        spawnParticles(px, 1.1, pz, '#34d399', 14, 6, 0.2);
+        // Fan of 5 piercing throwing blades
+```
+
+9) Find this exact block:
+
+```
+            damage: 21 * mult,
+            knockback: 3.5,
+            life: 0.68,
+            color: '#34d399',
+            scale: 0.34,
+            beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
+            pierce: true,
+            explosive: false,
+          });
+```
+
+and replace it with:
+
+```
+            damage: 21 * mult,
+            knockback: 3.5,
+            life: 0.8,
+            color: '#34d399',
+            scale: 0.34,
+            beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
+            pierce: true,
+            pierceLeft: 3,
+            explosive: false,
+          });
+```
+
+10) Find this exact block:
+
+```
+            scale: 0.62,
+            beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
+            pierce: true,
+            explosive: false,
+          });
+        }
+```
+
+and replace it with:
+
+```
+            scale: 0.62,
+            beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
+            pierce: true,
+            pierceLeft: 5,
+            explosive: false,
+          });
+        }
+```
+
+11) Find this exact block:
+
+```
+          const dist = Math.hypot(e.x - p.x, e.z - p.z);
+          if (dist <= e.radius + p.radius) {
+            damageEnemy(e, p.damage, p.vx, p.vz, p.knockback, true);
+            if (p.explosive) {
+```
+
+and replace it with:
+
+```
+          const dist = Math.hypot(e.x - p.x, e.z - p.z);
+          if (dist <= e.radius + p.radius) {
+            if (p.pierce && p.hitIds.includes(e.id)) continue;
+            damageEnemy(e, p.damage, p.vx, p.vz, p.knockback, true);
+            if (p.explosive) {
+```
+
+12) Find this exact block:
+
+```
+              spawnParticles(p.x, 1.2, p.z, '#facc15', 8, 5, 0.18);
+            }
+            if (!p.pierce) {
+              p.active = false;
+              break;
+            }
+          }
+        }
+```
+
+and replace it with:
+
+```
+              spawnParticles(p.x, 1.2, p.z, '#facc15', 8, 5, 0.18);
+            }
+            if (!p.pierce || p.pierceLeft <= 0) {
+              p.active = false;
+              break;
+            }
+            p.pierceLeft -= 1;
+            p.damage *= PIERCE_FALLOFF;
+            p.hitIds.push(e.id);
+          }
+        }
+```
+
+That's the full change.

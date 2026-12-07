@@ -1,5 +1,5 @@
 // Plays one stage start to finish with a simple bot and reports how it went, for balance checks.
-// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, CDP_PORT, SHOT_BOSS=1 to screenshot the champion's arrival)
+// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, CDP_PORT, EXTRA='<js expression>' added to the summary, SHOT_BOSS=1 to screenshot the champion's arrival)
 // The bot kites in wide loops (SEG seconds per direction), fires the special whenever it's ready, and takes the
 // first upgrade card. It starts each stage fresh: level 1, starting weapons, no gold or gear from earlier stages,
 // so it's weaker than a player who has been shopping, and much less clever about dodging.
@@ -94,6 +94,8 @@ for (let s = 0; s < CAP; s++) {
 }
 st.gold = ((await getAppState(['classId', 'gold'], 'gold')) ?? 0) - gold0;
 if (st.bossIn !== null && st.bossOut !== null) st.bossSeconds = st.bossOut - st.bossIn;
+// EXTRA='<js expression>' adds its value to the summary (for example a temporary window.__dbg hook).
+if (process.env.EXTRA) st.extra = await ev(process.env.EXTRA);
 // The jump to a stage finds App by its component name, so a minified build silently stays on stage 1.
 if (st.stageSeen !== stage) st.outcome = `wrong stage (saw ${st.stageSeen})`;
 writeFileSync(join(OUT, `stage-${stage}-${st.cls}${process.env.GEAR ? '-gear' : ''}.json`), JSON.stringify({summary: st, log, errs: [...new Set(errs)]}, null, 1));

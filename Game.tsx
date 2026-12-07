@@ -257,7 +257,15 @@ interface ProjectileRuntime {
   beeChance: number;
   pierce: boolean;
   explosive: boolean;
+  /** How many more foes a piercing shot can pass through. */
+  pierceLeft: number;
+  /** Foes this shot has already hit, so a piercing shot hits each one only once. */
+  hitIds: string[];
 }
+
+/** Foes a piercing shot passes through unless it says otherwise, and the power it keeps after each one. */
+const PIERCE_FOES = 2;
+const PIERCE_FALLOFF = 0.8;
 
 interface BeeRuntime {
   active: boolean;
@@ -360,6 +368,42 @@ function computeHeroStats(loadout: HeroLoadout) {
     magnetBonus: 0,
     xpMult: 1,
   }, loadout.shopLevels);
+}
+
+/**
+ * Where Shadow Blink lands: of 32 spots up to 10 units away, the one with the least danger
+ * close by. Big foes count three times, and a spot against the wall a little extra, since it
+ * leaves nowhere to run.
+ */
+function safestBlinkSpot(enemies: EnemyRuntime[], px: number, pz: number, maxR: number) {
+  let bestX = px;
+  let bestZ = pz;
+  let best = Infinity;
+  for (const reach of [10, 7]) {
+    for (let i = 0; i < 16; i++) {
+      const a = ((i + (reach === 7 ? 0.5 : 0)) / 16) * Math.PI * 2;
+      let x = px + Math.sin(a) * reach;
+      let z = pz + Math.cos(a) * reach;
+      const d = Math.hypot(x, z);
+      let danger = 0;
+      if (d > maxR) {
+        x = (x / d) * maxR;
+        z = (z / d) * maxR;
+        danger += 0.04;
+      }
+      for (const e of enemies) {
+        if (!e.alive) continue;
+        const big = e.kind === 'rival' || e.kind === 'dragon' || e.kind === 'brute' ? 3 : 1;
+        danger += big / (1 + (e.x - x) ** 2 + (e.z - z) ** 2);
+      }
+      if (danger < best) {
+        best = danger;
+        bestX = x;
+        bestZ = z;
+      }
+    }
+  }
+  return {x: bestX, z: bestZ};
 }
 
 /** Enemy visual wrapper whose transform is driven imperatively via ref map. */
@@ -615,6 +659,8 @@ function Scene({
       beeChance: 0,
       pierce: false,
       explosive: false,
+      pierceLeft: 0,
+      hitIds: [],
     })),
     bees: Array.from({length: MAX_BEES}, (): BeeRuntime => ({
       active: false,
@@ -755,11 +801,14 @@ function Scene({
 
   // Helper: spawn projectile
   const spawnProjectile = useCallback(
-    (opts: Omit<ProjectileRuntime, 'active'>) => {
+    (opts: Omit<ProjectileRuntime, 'active' | 'pierceLeft' | 'hitIds'> & {pierceLeft?: number}) => {
       const pool = simRef.current.projectiles;
       for (let i = 0; i < pool.length; i++) {
         if (!pool[i].active) {
-          Object.assign(pool[i], opts, {active: true});
+          const p = pool[i];
+          Object.assign(p, opts, {active: true});
+          p.pierceLeft = opts.pierce ? (opts.pierceLeft ?? PIERCE_FOES) : 0;
+          p.hitIds.length = 0;
           return;
         }
       }
@@ -1278,13 +1327,14 @@ function Scene({
             vx: aim.dirX * 16,
             vz: aim.dirZ * 16,
             radius: 0.48,
-            damage: w.damage * 0.65,
+            damage: w.damage * 0.45,
             knockback: 7,
             life: 0.42,
             color: '#fb923c',
             scale: 0.42,
             beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
             pierce: true,
+            pierceLeft: 1,
             explosive: false,
           });
         }
@@ -1317,6 +1367,7 @@ function Scene({
             scale: shot.scale,
             beeChance: beeChance / shot.count,
             pierce: shot.pierce,
+            pierceLeft: shot.pierceFoes,
             explosive: shot.explosive,
           });
         }
@@ -1432,23 +1483,17 @@ function Scene({
         }
       } else if (cls === 'rogue') {
         gameAudio.playSwordClash();
-        const aim = computeAimDirection(sim.rotY, 16, usingTouch);
-        sim.aimRotY = aim.rotY;
-        sim.aimHold = AIM_HOLD_SEC;
-        // Blink dash forward safely inside arena
+        // Blink out of danger: jump to the quietest spot in reach, then throw the blades back at the crowd.
         const body = playerBodyRef.current;
         if (body && isBodyAlive(body)) {
-          let nx = px + aim.dirX * 4.2;
-          let nz = pz + aim.dirZ * 4.2;
-          const d = Math.hypot(nx, nz);
-          if (d > arenaR - 1.6) {
-            nx = (nx / d) * (arenaR - 1.6);
-            nz = (nz / d) * (arenaR - 1.6);
-          }
-          body.setTranslation({x: nx, y: 0.1, z: nz}, true);
-          sim.playerPos.set(nx, 0.1, nz);
+          const spot = safestBlinkSpot(sim.enemies, px, pz, arenaR - 1.6);
+          body.setTranslation({x: spot.x, y: 0.1, z: spot.z}, true);
+          sim.playerPos.set(spot.x, 0.1, spot.z);
         }
-        sim.invulnTimer = Math.max(sim.invulnTimer, 0.5);
+        const aim = computeAimDirection(sim.rotY, 20, usingTouch);
+        sim.aimRotY = aim.rotY;
+        sim.aimHold = AIM_HOLD_SEC;
+        sim.invulnTimer = Math.max(sim.invulnTimer, 0.9);
         spawnParticles(px, 1.1, pz, '#34d399', 14, 6, 0.2);
         // Fan of 5 piercing throwing blades
         for (let i = -2; i <= 2; i++) {
@@ -1465,11 +1510,12 @@ function Scene({
             radius: 0.4,
             damage: 21 * mult,
             knockback: 3.5,
-            life: 0.68,
+            life: 0.8,
             color: '#34d399',
             scale: 0.34,
             beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
             pierce: true,
+            pierceLeft: 3,
             explosive: false,
           });
         }
@@ -1499,6 +1545,7 @@ function Scene({
             scale: 0.62,
             beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
             pierce: true,
+            pierceLeft: 5,
             explosive: false,
           });
         }
@@ -2184,6 +2231,7 @@ function Scene({
           if (!e.alive) continue;
           const dist = Math.hypot(e.x - p.x, e.z - p.z);
           if (dist <= e.radius + p.radius) {
+            if (p.pierce && p.hitIds.includes(e.id)) continue;
             damageEnemy(e, p.damage, p.vx, p.vz, p.knockback, true);
             if (p.explosive) {
               gameAudio.playChiptuneExplosion();
@@ -2206,10 +2254,13 @@ function Scene({
               spawnBees(p.x, p.z, 2, Math.max(5, p.damage * 0.34));
               spawnParticles(p.x, 1.2, p.z, '#facc15', 8, 5, 0.18);
             }
-            if (!p.pierce) {
+            if (!p.pierce || p.pierceLeft <= 0) {
               p.active = false;
               break;
             }
+            p.pierceLeft -= 1;
+            p.damage *= PIERCE_FALLOFF;
+            p.hitIds.push(e.id);
           }
         }
         // Shots that miss every enemy can still break a prop.
