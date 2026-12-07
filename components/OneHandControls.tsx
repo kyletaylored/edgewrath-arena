@@ -14,7 +14,8 @@ import type {TouchState} from './TouchControls';
  * target, so the only inputs are moving and the special move:
  * - Touch anywhere and drag: a joystick appears under the thumb and moves the hero.
  * - Double-tap anywhere: the class special. The joystick ring glows gold while it's charged.
- * Hidden while an upgrade card is up, so the cards get the taps.
+ * Hidden while an upgrade card is up, so the cards get the taps. Any new touch takes control,
+ * and every way a touch can end (or be lost) lets go of the stick, so the controls can't get stuck.
  */
 export function OneHandTouchControls({
   touch,
@@ -38,13 +39,46 @@ export function OneHandTouchControls({
     Object.assign(touch.current, {stickX: 0, stickY: 0, stickActive: false});
     if (knobRef.current) knobRef.current.style.transform = 'translate(0px, 0px)';
   };
-  useEffect(() => () => centre(), [touch]);
-
-  const release = (e: React.PointerEvent) => {
-    if (e.pointerId !== pointerId.current) return;
+  // Lets go of the current finger, if any, and puts the stick back to rest.
+  const drop = () => {
     pointerId.current = null;
     centre();
     if (baseRef.current) baseRef.current.style.display = 'none';
+  };
+  // The cards cover this layer, so a finger still down when they open never reports its end here.
+  useEffect(() => drop(), [offer]);
+  // A finger's end can also land on another element, or never arrive at all (focus lost,
+  // the phone rotated, full screen toggled), so those all let go of it too. The window
+  // listeners run after this layer's own handlers, so taps still count first.
+  useEffect(() => {
+    const onEnd = (e: PointerEvent) => {
+      if (e.pointerId === pointerId.current) drop();
+    };
+    const onHidden = () => {
+      if (document.hidden) drop();
+    };
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    window.addEventListener('blur', drop);
+    window.addEventListener('orientationchange', drop);
+    document.addEventListener('fullscreenchange', drop);
+    document.addEventListener('webkitfullscreenchange', drop);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      window.removeEventListener('blur', drop);
+      window.removeEventListener('orientationchange', drop);
+      document.removeEventListener('fullscreenchange', drop);
+      document.removeEventListener('webkitfullscreenchange', drop);
+      document.removeEventListener('visibilitychange', onHidden);
+      drop();
+    };
+  }, [touch]);
+
+  const release = (e: React.PointerEvent) => {
+    if (e.pointerId !== pointerId.current) return;
+    drop();
     // A short, still touch is a tap; two of them close together make a double-tap.
     const now = performance.now();
     const p = press.current;
@@ -79,7 +113,7 @@ export function OneHandTouchControls({
       style={{WebkitTouchCallout: 'none'}}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
-        if (pointerId.current !== null) return;
+        // A new touch always takes over, even if an earlier finger never reported its end.
         pointerId.current = e.pointerId;
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
