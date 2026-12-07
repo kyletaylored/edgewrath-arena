@@ -53,6 +53,14 @@ interface Gait {
 }
 const gaits = new WeakMap<object, Gait>();
 
+/**
+ * Ignis Rex's pose for its rig (ignisRex.tsx), filled in by `poseChampion` every frame: its stride, wing beats, the
+ * move it's on (`wind` runs 0 to 1 through the warning, `act` counts seconds after it), a daze, and `look`, the turn
+ * from its facing to the hero. `at` is when it was last filled in (performance.now, in seconds).
+ */
+export const dragonPose = {walk: 0, phase: 0, wing: 0, move: '' as MoveId | '', wind: 0, act: 0, open: 0, look: 0, at: -1};
+const heroAt = {x: 0, z: 0};
+
 const isChamp = (e: {kind: string}) => e.kind === 'rival' || e.kind === 'dragon';
 /** Champions from the same wave share an id prefix, e.g. "s9-w1". */
 const groupOf = (e: {id: string}) => e.id.split('-').slice(0, 2).join('-');
@@ -133,6 +141,8 @@ export function driveChampion(e: ChampEnemy, ctx: ChampCtx) {
     c.banner(`${championShortName(e.name).toUpperCase()} FIGHTS ON, FURIOUS!`, '#ef4444');
   }
   const tier = tierOf(e, s, c.level);
+  heroAt.x = c.px;
+  heroAt.z = c.pz;
   s.squash = 1;
   s.pitch = 0;
   s.roll = 0;
@@ -286,9 +296,23 @@ export function poseChampion(
   g.rotation.order = 'YXZ';
   g.rotation.x = (s?.pitch ?? 0) - Math.abs(Math.cos(ph)) * 0.06 * walk;
   g.rotation.z = (s?.roll ?? 0) + Math.sin(ph) * 0.07 * walk;
-  // Wing beats show as the whole body pulsing wider and narrower.
-  const beat = (s?.wing ?? 0) * Math.sin(gait?.wingT ?? 0);
-  g.scale.set((1 + (1 - q) * 0.6) * (1 + beat * 0.14), q * (1 - beat * 0.04), 1 + (1 - q) * 0.6);
+  g.scale.set(1 + (1 - q) * 0.6, q, 1 + (1 - q) * 0.6);
+  const d = e as ChampEnemy;
+  if (d.kind !== 'dragon') return;
+  // The dragon's rig moves its legs, arms, wings, head and tail from this.
+  const m = s?.move;
+  dragonPose.walk = walk;
+  dragonPose.phase = ph;
+  dragonPose.wing = s?.wing ?? 0;
+  dragonPose.move = m?.id ?? '';
+  dragonPose.wind = m ? Math.min(1, m.t / Math.max(0.01, m.wind)) : 0;
+  dragonPose.act = m ? Math.max(0, m.t - m.wind) : 0;
+  dragonPose.open = s?.open ?? 0;
+  const dx = heroAt.x - d.x;
+  const dz = heroAt.z - d.z;
+  const turn = Math.atan2(dx, dz) + Math.PI - d.rotY;
+  dragonPose.look = Math.atan2(Math.sin(turn), Math.cos(turn));
+  dragonPose.at = performance.now() / 1000;
 }
 
 /** Extra damage on a dazed champion. */
