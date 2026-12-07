@@ -1,0 +1,336 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 3 of 3 for batch 56. It changes only Game.tsx, and gameplay is unchanged: each numbered section of the main frame loop (movement, hands, ally, enemies, shots, bees, particles and rings, stage progress, camera, HUD) is wrapped in its own small function and called right away, in the same order. The loop was too big for the browser to optimize as one function, so it ran slowly and made garbage every frame.
+
+**1. `Game.tsx`** (13 edits):
+
+1) Find this exact block:
+
+```
+    const touch = touchRef.current;
+    const actions = input?.actions;
+
+    _moveDir.set(0, 0, 0);
+```
+
+and replace it with:
+
+```
+    const touch = touchRef.current;
+    const actions = input?.actions;
+    // Its own function so the browser can optimize it: the whole frame loop is too big to optimize as one.
+    const stepHeroMovement = () => {
+
+    _moveDir.set(0, 0, 0);
+```
+
+2) Find this exact block:
+
+```
+    }
+
+
+    // -----------------------------------------------------------------------
+    // 2. Dual-Hand Combat & Special Move Inputs (Keyboard + Mouse + Touch)
+    // -----------------------------------------------------------------------
+    const wantLeft =
+      Boolean(actions?.attackLeft) ||
+```
+
+and replace it with:
+
+```
+    }
+
+    };
+    stepHeroMovement();
+
+    // -----------------------------------------------------------------------
+    // 2. Dual-Hand Combat & Special Move Inputs (Keyboard + Mouse + Touch)
+    // -----------------------------------------------------------------------
+    const stepHands = () => {
+    const wantLeft =
+      Boolean(actions?.attackLeft) ||
+```
+
+3) Find this exact block:
+
+```
+      triggerSpecialMove(touch.usingTouch);
+    }
+
+
+    // -----------------------------------------------------------------------
+    // 3. AI Ally Companion (Sir Bumbles)
+```
+
+and replace it with:
+
+```
+      triggerSpecialMove(touch.usingTouch);
+    }
+
+    };
+    stepHands();
+
+    // -----------------------------------------------------------------------
+    // 3. AI Ally Companion (Sir Bumbles)
+```
+
+4) Find this exact block:
+
+```
+    // -----------------------------------------------------------------------
+    const ally = allyRef.current;
+    if (ally.active && allyGroupRef.current) {
+      // Any HP he lost since last frame plays a hit; respawns and heals only go up.
+```
+
+and replace it with:
+
+```
+    // -----------------------------------------------------------------------
+    const ally = allyRef.current;
+    const stepAlly = () => {
+    if (ally.active && allyGroupRef.current) {
+      // Any HP he lost since last frame plays a hit; respawns and heals only go up.
+```
+
+5) Find this exact block:
+
+```
+      }
+    }
+
+
+    // -----------------------------------------------------------------------
+    // 4. Enemy AI, Telegraphed Attacks & Boss Patterns
+```
+
+and replace it with:
+
+```
+      }
+    }
+
+    };
+    stepAlly();
+
+    // -----------------------------------------------------------------------
+    // 4. Enemy AI, Telegraphed Attacks & Boss Patterns
+```
+
+6) Find this exact block:
+
+```
+    const assistTelegraphMult = assistOnRef.current ? 1.22 : 1.0;
+    let aliveCount = 0;
+    _enemyGrid.rebuild(sim.enemies);
+    // Damage and effects for the newer horde kinds' moves (enemyKinds.ts).
+```
+
+and replace it with:
+
+```
+    const assistTelegraphMult = assistOnRef.current ? 1.22 : 1.0;
+    let aliveCount = 0;
+    const stepEnemies = () => {
+    _enemyGrid.rebuild(sim.enemies);
+    // Damage and effects for the newer horde kinds' moves (enemyKinds.ts).
+```
+
+7) Find this exact block:
+
+```
+    crowdRef.current?.sync(sim.enemies, dt);
+
+
+    // -----------------------------------------------------------------------
+    // 5. Update Projectiles + Bee-Morphing Magic!
+    // -----------------------------------------------------------------------
+    const projMesh = projMeshRef.current;
+    if (projMesh) projMesh.visible = true;
+```
+
+and replace it with:
+
+```
+    crowdRef.current?.sync(sim.enemies, dt);
+
+    };
+    stepEnemies();
+
+    // -----------------------------------------------------------------------
+    // 5. Update Projectiles + Bee-Morphing Magic!
+    // -----------------------------------------------------------------------
+    const stepShots = () => {
+    const projMesh = projMeshRef.current;
+    if (projMesh) projMesh.visible = true;
+```
+
+8) Find this exact block:
+
+```
+
+
+
+    // -----------------------------------------------------------------------
+    // 6. Update Buzzing Homing 3D Bees!
+    // -----------------------------------------------------------------------
+    const beeMesh = beeMeshRef.current;
+    if (beeMesh) beeMesh.visible = true;
+```
+
+and replace it with:
+
+```
+
+
+    };
+    stepShots();
+
+    // -----------------------------------------------------------------------
+    // 6. Update Buzzing Homing 3D Bees!
+    // -----------------------------------------------------------------------
+    const stepBees = () => {
+    const beeMesh = beeMeshRef.current;
+    if (beeMesh) beeMesh.visible = true;
+```
+
+9) Find this exact block:
+
+```
+    }
+
+
+    // -----------------------------------------------------------------------
+    // 7. Update Particles & Telegraph / Shockwave Rings
+    // -----------------------------------------------------------------------
+    const partMesh = partMeshRef.current;
+    if (partMesh) partMesh.visible = true;
+```
+
+and replace it with:
+
+```
+    }
+
+    };
+    stepBees();
+
+    // -----------------------------------------------------------------------
+    // 7. Update Particles & Telegraph / Shockwave Rings
+    // -----------------------------------------------------------------------
+    const stepParticlesAndRings = () => {
+    const partMesh = partMeshRef.current;
+    if (partMesh) partMesh.visible = true;
+```
+
+10) Find this exact block:
+
+```
+    }
+
+
+    // -----------------------------------------------------------------------
+    // 8. Check Wave / Stage Completion
+    // -----------------------------------------------------------------------
+    // The survivor timer decides when the next hand-placed wave (and the finale's boss) joins the horde.
+    if (!sim.stageDone && sim.waveIndex + 1 < stageDef.waves.length && survivorWaveDue(sim.waveIndex + 1, stageDef.waves.length)) {
+```
+
+and replace it with:
+
+```
+    }
+
+    };
+    stepParticlesAndRings();
+
+    // -----------------------------------------------------------------------
+    // 8. Check Wave / Stage Completion
+    // -----------------------------------------------------------------------
+    const stepStageProgress = () => {
+    // The survivor timer decides when the next hand-placed wave (and the finale's boss) joins the horde.
+    if (!sim.stageDone && sim.waveIndex + 1 < stageDef.waves.length && survivorWaveDue(sim.waveIndex + 1, stageDef.waves.length)) {
+```
+
+11) Find this exact block:
+
+```
+    stepFireFx(dt, sim.projectiles);
+
+
+    // -----------------------------------------------------------------------
+    // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
+    // -----------------------------------------------------------------------
+    const bossZoom = stageDef.mode === 'boss' ? 1.15 : 1.0;
+    let shakeX = 0;
+```
+
+and replace it with:
+
+```
+    stepFireFx(dt, sim.projectiles);
+
+    };
+    stepStageProgress();
+
+    // -----------------------------------------------------------------------
+    // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
+    // -----------------------------------------------------------------------
+    const stepCamera = () => {
+    const bossZoom = stageDef.mode === 'boss' ? 1.15 : 1.0;
+    let shakeX = 0;
+```
+
+12) Find this exact block:
+
+```
+
+
+
+    // -----------------------------------------------------------------------
+    // 10. Throttled HUD Telemetry Push (~12 Hz)
+    // -----------------------------------------------------------------------
+    sim.rewardTimer += dt;
+    if (sim.rewardTimer >= 0.5) {
+```
+
+and replace it with:
+
+```
+
+
+    };
+    stepCamera();
+
+    // -----------------------------------------------------------------------
+    // 10. Throttled HUD Telemetry Push (~12 Hz)
+    // -----------------------------------------------------------------------
+    const pushHud = () => {
+    sim.rewardTimer += dt;
+    if (sim.rewardTimer >= 0.5) {
+```
+
+13) Find this exact block:
+
+```
+      });
+    }
+  });
+
+```
+
+and replace it with:
+
+```
+      });
+    }
+    };
+    pushHud();
+  });
+
+```
+
+That's the full change.

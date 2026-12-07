@@ -65,6 +65,8 @@ interface HeroModelProps {
     hitFlash: number;
   }>;
   isMoving: boolean;
+  /** Read every frame instead of `isMoving` when given, so starting and stopping doesn't re-render. */
+  movingRef?: React.MutableRefObject<boolean>;
   /** A rival champion's name: dresses the class in that rival's own look (heroRivals.ts). */
   rival?: string;
 }
@@ -81,7 +83,7 @@ interface BakedMesh {
   castShadow: boolean;
 }
 
-function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving, rival}: HeroModelProps) {
+function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving, movingRef, rival}: HeroModelProps) {
   const def = HERO_CLASSES[classId];
   const look = rivalFor(rival, classId);
   const armorKey = [...ownedArmor].sort().join(',');
@@ -142,7 +144,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
     const b = bones.current;
 
     // Ease in and out of the walk instead of snapping, and keep the phase running while it blends.
-    m.walk += ((isMoving ? 1 : 0) - m.walk) * Math.min(1, dt * 8);
+    m.walk += (((movingRef ? movingRef.current : isMoving) ? 1 : 0) - m.walk) * Math.min(1, dt * 8);
     m.phase += dt * WALK_RATE * (0.35 + 0.65 * m.walk);
     const wb = m.walk;
     const ph = m.phase;

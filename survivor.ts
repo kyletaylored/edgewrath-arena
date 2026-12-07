@@ -240,6 +240,13 @@ export function useSurvivorUi(): SurvivorUi {
   return useSyncExternalStore(subscribe, () => ui, () => ui);
 }
 
+const offerOpen = () => ui.offer !== null;
+
+/** Whether the upgrade cards are open. Unlike useSurvivorUi, it re-renders only when that changes, not 10 times a second. */
+export function useSurvivorOfferOpen(): boolean {
+  return useSyncExternalStore(subscribe, offerOpen, offerOpen);
+}
+
 function hordeActive() {
   return !!state.stage && state.timeLeft > 0 && !state.bossSeen;
 }
@@ -448,15 +455,19 @@ function updateGems(sim: SurvivorSim, dt: number) {
       g.x += (dx / (dist || 1)) * step;
       g.z += (dz / (dist || 1)) * step;
     }
-    if (dist < COLLECT_RADIUS) {
-      g.active = false;
-      addXp(g.value);
-      statCrystal(g.value);
-      if (state.pickupSoundCd <= 0) {
-        gameAudio.playCrispClick();
-        state.pickupSoundCd = 0.07;
-      }
-    }
+    if (dist < COLLECT_RADIUS) collectGem(g);
+  }
+}
+
+// Kept out of updateGems: this rarely runs, and having it inline made the browser
+// re-optimize the whole crystal loop again and again.
+function collectGem(g: Gem) {
+  g.active = false;
+  addXp(g.value);
+  statCrystal(g.value);
+  if (state.pickupSoundCd <= 0) {
+    gameAudio.playCrispClick();
+    state.pickupSoundCd = 0.07;
   }
 }
 

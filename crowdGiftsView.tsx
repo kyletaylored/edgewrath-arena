@@ -104,7 +104,13 @@ function splatParts(): Part[] {
 }
 
 const GIFT_KINDS: GiftKind[] = ['box', 'drumstick', 'goblet', 'tomato'];
-const MARKER_COLOR: Record<GiftKind, string> = {box: '#fde68a', drumstick: '#86efac', goblet: '#fde047', tomato: '#fdba74'};
+// Parsed once: reading a colour from a string every frame allocated garbage.
+const MARKER_COLOR: Record<GiftKind, THREE.Color> = {
+  box: new THREE.Color('#fde68a'),
+  drumstick: new THREE.Color('#86efac'),
+  goblet: new THREE.Color('#fde047'),
+  tomato: new THREE.Color('#fdba74'),
+};
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -172,7 +178,7 @@ export function CrowdGifts() {
       _e.set(0, 0, 0);
       _m.compose(_p.set(flying ? g.tx : g.x, 0.04, flying ? g.tz : g.z), _q.setFromEuler(_e), _s.set(pulse, 1, pulse));
       built.marker.setMatrixAt(markers, _m);
-      built.marker.setColorAt(markers++, _c.set(MARKER_COLOR[g.kind]));
+      built.marker.setColorAt(markers++, MARKER_COLOR[g.kind]);
     }
     for (const k of GIFT_KINDS) {
       const mesh = built.kinds[k];

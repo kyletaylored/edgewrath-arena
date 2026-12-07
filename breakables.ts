@@ -243,24 +243,31 @@ export function nearestBreakable(x: number, z: number, range: number): Breakable
  */
 export function pushOutOfBreakables(body: {x: number; z: number}, radius: number): boolean {
   let moved = false;
-  // An index loop: it's called for every foe every frame with differently shaped objects,
-  // and a for-of loop there allocated an iterator result per prop.
+  // It's called for every foe every frame with differently shaped objects, so reading
+  // body.x inside the loop made a new number object per prop. Read it once instead,
+  // and use an index loop (a for-of loop allocated an iterator result per prop).
+  let x = body.x;
+  let z = body.z;
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
     if (!p.alive) continue;
-    const dx = body.x - p.x;
-    const dz = body.z - p.z;
+    const dx = x - p.x;
+    const dz = z - p.z;
     const min = p.radius + radius;
     const d2 = dx * dx + dz * dz;
     if (d2 >= min * min) continue;
     const d = Math.sqrt(d2);
     if (d < 0.001) {
-      body.x = p.x + min;
+      x = p.x + min;
     } else {
-      body.x = p.x + (dx / d) * min;
-      body.z = p.z + (dz / d) * min;
+      x = p.x + (dx / d) * min;
+      z = p.z + (dz / d) * min;
     }
     moved = true;
+  }
+  if (moved) {
+    body.x = x;
+    body.z = z;
   }
   return moved;
 }

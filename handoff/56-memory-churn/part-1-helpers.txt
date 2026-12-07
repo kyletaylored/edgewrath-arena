@@ -1,0 +1,305 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 1 of 2 for batch 56 (less garbage per frame, so fewer stutters from the browser's memory clean-up). It adds a few small helpers and fixes in separate files; the game plays the same after it: the hero rig can read its walk from a ref, props push bodies out without making garbage, the crystal pickup moves into its own function, a new hook reports only whether the upgrade cards are open, gift markers use parsed colours, and the ambient-occlusion effect stops drawing the scene twice more every frame.
+
+**1. `heroRig.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+  }>;
+  isMoving: boolean;
+  /** A rival champion's name: dresses the class in that rival's own look (heroRivals.ts). */
+  rival?: string;
+```
+
+and replace it with:
+
+```
+  }>;
+  isMoving: boolean;
+  /** Read every frame instead of `isMoving` when given, so starting and stopping doesn't re-render. */
+  movingRef?: React.MutableRefObject<boolean>;
+  /** A rival champion's name: dresses the class in that rival's own look (heroRivals.ts). */
+  rival?: string;
+```
+
+2) Find this exact block:
+
+```
+}
+
+function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving, rival}: HeroModelProps) {
+  const def = HERO_CLASSES[classId];
+  const look = rivalFor(rival, classId);
+```
+
+and replace it with:
+
+```
+}
+
+function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMoving, movingRef, rival}: HeroModelProps) {
+  const def = HERO_CLASSES[classId];
+  const look = rivalFor(rival, classId);
+```
+
+3) Find this exact block:
+
+```
+
+    // Ease in and out of the walk instead of snapping, and keep the phase running while it blends.
+    m.walk += ((isMoving ? 1 : 0) - m.walk) * Math.min(1, dt * 8);
+    m.phase += dt * WALK_RATE * (0.35 + 0.65 * m.walk);
+    const wb = m.walk;
+```
+
+and replace it with:
+
+```
+
+    // Ease in and out of the walk instead of snapping, and keep the phase running while it blends.
+    m.walk += (((movingRef ? movingRef.current : isMoving) ? 1 : 0) - m.walk) * Math.min(1, dt * 8);
+    m.phase += dt * WALK_RATE * (0.35 + 0.65 * m.walk);
+    const wb = m.walk;
+```
+
+**2. `breakables.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+export function pushOutOfBreakables(body: {x: number; z: number}, radius: number): boolean {
+  let moved = false;
+  // An index loop: it's called for every foe every frame with differently shaped objects,
+  // and a for-of loop there allocated an iterator result per prop.
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
+    if (!p.alive) continue;
+    const dx = body.x - p.x;
+    const dz = body.z - p.z;
+    const min = p.radius + radius;
+    const d2 = dx * dx + dz * dz;
+```
+
+and replace it with:
+
+```
+export function pushOutOfBreakables(body: {x: number; z: number}, radius: number): boolean {
+  let moved = false;
+  // It's called for every foe every frame with differently shaped objects, so reading
+  // body.x inside the loop made a new number object per prop. Read it once instead,
+  // and use an index loop (a for-of loop allocated an iterator result per prop).
+  let x = body.x;
+  let z = body.z;
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
+    if (!p.alive) continue;
+    const dx = x - p.x;
+    const dz = z - p.z;
+    const min = p.radius + radius;
+    const d2 = dx * dx + dz * dz;
+```
+
+2) Find this exact block:
+
+```
+    const d = Math.sqrt(d2);
+    if (d < 0.001) {
+      body.x = p.x + min;
+    } else {
+      body.x = p.x + (dx / d) * min;
+      body.z = p.z + (dz / d) * min;
+    }
+    moved = true;
+  }
+  return moved;
+```
+
+and replace it with:
+
+```
+    const d = Math.sqrt(d2);
+    if (d < 0.001) {
+      x = p.x + min;
+    } else {
+      x = p.x + (dx / d) * min;
+      z = p.z + (dz / d) * min;
+    }
+    moved = true;
+  }
+  if (moved) {
+    body.x = x;
+    body.z = z;
+  }
+  return moved;
+```
+
+**3. `survivor.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+}
+
+function hordeActive() {
+  return !!state.stage && state.timeLeft > 0 && !state.bossSeen;
+```
+
+and replace it with:
+
+```
+}
+
+const offerOpen = () => ui.offer !== null;
+
+/** Whether the upgrade cards are open. Unlike useSurvivorUi, it re-renders only when that changes, not 10 times a second. */
+export function useSurvivorOfferOpen(): boolean {
+  return useSyncExternalStore(subscribe, offerOpen, offerOpen);
+}
+
+function hordeActive() {
+  return !!state.stage && state.timeLeft > 0 && !state.bossSeen;
+```
+
+2) Find this exact block:
+
+```
+      g.z += (dz / (dist || 1)) * step;
+    }
+    if (dist < COLLECT_RADIUS) {
+      g.active = false;
+      addXp(g.value);
+      statCrystal(g.value);
+      if (state.pickupSoundCd <= 0) {
+        gameAudio.playCrispClick();
+        state.pickupSoundCd = 0.07;
+      }
+    }
+  }
+}
+```
+
+and replace it with:
+
+```
+      g.z += (dz / (dist || 1)) * step;
+    }
+    if (dist < COLLECT_RADIUS) collectGem(g);
+  }
+}
+
+// Kept out of updateGems: this rarely runs, and having it inline made the browser
+// re-optimize the whole crystal loop again and again.
+function collectGem(g: Gem) {
+  g.active = false;
+  addXp(g.value);
+  statCrystal(g.value);
+  if (state.pickupSoundCd <= 0) {
+    gameAudio.playCrispClick();
+    state.pickupSoundCd = 0.07;
+  }
+}
+```
+
+**4. `crowdGiftsView.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+
+const GIFT_KINDS: GiftKind[] = ['box', 'drumstick', 'goblet', 'tomato'];
+const MARKER_COLOR: Record<GiftKind, string> = {box: '#fde68a', drumstick: '#86efac', goblet: '#fde047', tomato: '#fdba74'};
+
+const _m = new THREE.Matrix4();
+```
+
+and replace it with:
+
+```
+
+const GIFT_KINDS: GiftKind[] = ['box', 'drumstick', 'goblet', 'tomato'];
+// Parsed once: reading a colour from a string every frame allocated garbage.
+const MARKER_COLOR: Record<GiftKind, THREE.Color> = {
+  box: new THREE.Color('#fde68a'),
+  drumstick: new THREE.Color('#86efac'),
+  goblet: new THREE.Color('#fde047'),
+  tomato: new THREE.Color('#fdba74'),
+};
+
+const _m = new THREE.Matrix4();
+```
+
+2) Find this exact block:
+
+```
+      _m.compose(_p.set(flying ? g.tx : g.x, 0.04, flying ? g.tz : g.z), _q.setFromEuler(_e), _s.set(pulse, 1, pulse));
+      built.marker.setMatrixAt(markers, _m);
+      built.marker.setColorAt(markers++, _c.set(MARKER_COLOR[g.kind]));
+    }
+    for (const k of GIFT_KINDS) {
+```
+
+and replace it with:
+
+```
+      _m.compose(_p.set(flying ? g.tx : g.x, 0.04, flying ? g.tz : g.z), _q.setFromEuler(_e), _s.set(pulse, 1, pulse));
+      built.marker.setMatrixAt(markers, _m);
+      built.marker.setColorAt(markers++, MARKER_COLOR[g.kind]);
+    }
+    for (const k of GIFT_KINDS) {
+```
+
+**5. `lookdev.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+}
+
+export function PostEffects() {
+  const {preset} = useQuality();
+```
+
+and replace it with:
+
+```
+}
+
+/**
+ * N8AO switches on its transparency mode by itself as soon as the scene has any
+ * see-through material, and that mode draws the whole scene twice more and walks
+ * every object four times, every frame. The game's glows, flames and particles
+ * don't need it, so it stays off.
+ */
+function skipTransparencyPass(pass: unknown) {
+  const p = pass as {autoDetectTransparency: boolean; configuration: {transparencyAware: boolean}} | null;
+  if (!p) return;
+  p.autoDetectTransparency = false;
+  p.configuration.transparencyAware = false;
+}
+
+export function PostEffects() {
+  const {preset} = useQuality();
+```
+
+2) Find this exact block:
+
+```
+      multisampling={preset.multisampling}>
+      <N8AO
+        quality={high ? 'medium' : 'performance'}
+        halfRes={!high}
+```
+
+and replace it with:
+
+```
+      multisampling={preset.multisampling}>
+      <N8AO
+        ref={skipTransparencyPass}
+        quality={high ? 'medium' : 'performance'}
+        halfRes={!high}
+```
+
+That's the full change.

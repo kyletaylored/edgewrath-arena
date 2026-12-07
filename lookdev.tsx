@@ -80,6 +80,19 @@ export function SceneEnvironment() {
   );
 }
 
+/**
+ * N8AO switches on its transparency mode by itself as soon as the scene has any
+ * see-through material, and that mode draws the whole scene twice more and walks
+ * every object four times, every frame. The game's glows, flames and particles
+ * don't need it, so it stays off.
+ */
+function skipTransparencyPass(pass: unknown) {
+  const p = pass as {autoDetectTransparency: boolean; configuration: {transparencyAware: boolean}} | null;
+  if (!p) return;
+  p.autoDetectTransparency = false;
+  p.configuration.transparencyAware = false;
+}
+
 export function PostEffects() {
   const {preset} = useQuality();
   if (!preset.bloom) return null;
@@ -90,6 +103,7 @@ export function PostEffects() {
       key={`${preset.tier}-${preset.multisampling}`}
       multisampling={preset.multisampling}>
       <N8AO
+        ref={skipTransparencyPass}
         quality={high ? 'medium' : 'performance'}
         halfRes={!high}
         aoRadius={1.4}

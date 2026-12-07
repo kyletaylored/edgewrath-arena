@@ -52,7 +52,7 @@ import {
   survivorLevel,
   survivorWaveDue,
   updateSurvivor,
-  useSurvivorUi,
+  useSurvivorOfferOpen,
   withSurvivorStats,
 } from './survivor';
 import {SurvivorOverlay, SurvivorPickups} from './survivorUi';
@@ -116,7 +116,16 @@ const _camFocus = new THREE.Vector3();
 const _sunFocus = new THREE.Vector3();
 const _sunForward = new THREE.Vector3();
 const _dummyObj = new THREE.Object3D();
-const _tmpColor = new THREE.Color();
+// Colours parsed once per distinct string; parsing one every frame allocated garbage.
+const _colorCache = new Map<string, THREE.Color>();
+function cachedColor(c: string) {
+  let col = _colorCache.get(c);
+  if (!col) {
+    col = new THREE.Color(c);
+    _colorCache.set(c, col);
+  }
+  return col;
+}
 const _sparkTarget = new THREE.Vector3();
 /** Gameplay camera target and the camera the round intro asks for, both reused each frame. */
 const _introGame = {pos: new THREE.Vector3(), look: new THREE.Vector3()};
@@ -384,7 +393,8 @@ const EnemyVisual = React.memo(function EnemyVisual({
 
   // A rival walks only while it's actually covering ground: not while it stands to shoot,
   // and not while it drops in during its entrance. The walk switches after a short hold so it doesn't flicker.
-  const [rivalMoving, setRivalMoving] = useState(false);
+  // A ref, not state, so switching the walk doesn't re-render the champion.
+  const rivalMovingRef = useRef(false);
   const rivalMotion = useRef({x: 0, z: 0, init: false, hold: 0, moving: false, air: false});
   useFrame((_, rawDt) => {
     const g = groupRef.current;
@@ -412,7 +422,7 @@ const EnemyVisual = React.memo(function EnemyVisual({
     if (m.hold > 0.12) {
       m.moving = want;
       m.hold = 0;
-      setRivalMoving(want);
+      rivalMovingRef.current = want;
     }
   });
 
@@ -429,7 +439,8 @@ const EnemyVisual = React.memo(function EnemyVisual({
             rightWeapon={desc.rightWeapon ?? 'flintlock'}
             ownedArmor={[]}
             animRef={rivalAnimRef}
-            isMoving={rivalMoving}
+            isMoving={false}
+            movingRef={rivalMovingRef}
             rival={desc.name}
           />
         </group>
@@ -490,7 +501,8 @@ function Scene({
   const playerGroupRef = useRef<THREE.Group>(null);
   const heroHpRef = useRef<HTMLDivElement>(null);
   const heroHpFillRef = useRef<HTMLDivElement>(null);
-  const [playerMoving, setPlayerMoving] = useState(false);
+  // A ref, not state: as state, every start and stop re-rendered the whole scene.
+  const playerMovingRef = useRef(false);
 
 
   // Hero animation ref (no React re-renders)
@@ -548,7 +560,9 @@ function Scene({
   const crowdRef = useRef<CrowdHandle>(null);
 
   // Central Mutable Simulation State (zero React re-renders in useFrame!)
-  const simRef = useRef({
+  // Built once by useState: as a useRef argument, this object and all its pools
+  // were built again and thrown away on every render.
+  const [simStart] = useState(() => ({
     playerPos: new THREE.Vector3(0, 0, 8),
     velX: 0,
     velZ: 0,
@@ -636,7 +650,8 @@ function Scene({
       color: '#ef4444',
       isDanger: false,
     })),
-  });
+  }));
+  const simRef = useRef(simStart);
 
   // Helper: spawn particle burst
   const spawnParticles = useCallback(
@@ -1641,14 +1656,14 @@ function Scene({
           if (pose.swingLeft) anim.leftSwing = 1;
           if (pose.swingRight) anim.rightSwing = 1;
           if (pose.shield) anim.shieldTime = Math.max(anim.shieldTime, 0.3);
-          if (pose.walking !== playerMoving) setPlayerMoving(pose.walking);
+          playerMovingRef.current = pose.walking;
         } else {
           // GO: hand the hero back to the fight.
           introGroup.visible = true;
           introGroup.position.set(0, 0, 0);
           introGroup.rotation.set(0, sim.rotY, 0);
           introGroup.scale.set(1, 1, 1);
-          if (playerMoving) setPlayerMoving(false);
+          playerMovingRef.current = false;
         }
       }
       // The waiting horde turns to watch the hero arrive.
@@ -1703,7 +1718,7 @@ function Scene({
         }
       }
       crowdRef.current?.sync(sim.enemies, dt);
-      if (playerMoving) setPlayerMoving(false);
+      playerMovingRef.current = false;
       return;
     }
 
@@ -1736,6 +1751,8 @@ function Scene({
     const pGroup = playerGroupRef.current;
     const touch = touchRef.current;
     const actions = input?.actions;
+    // Its own function so the browser can optimize it: the whole frame loop is too big to optimize as one.
+    const stepHeroMovement = () => {
 
     _moveDir.set(0, 0, 0);
     if (actions) {
@@ -1776,7 +1793,7 @@ function Scene({
       const maxTurn = TURN_MAX_SPEED * dt;
       sim.rotY += THREE.MathUtils.clamp(turn * Math.min(1, rate * dt), -maxTurn, maxTurn);
     }
-    if (isMovingNow !== playerMoving) setPlayerMoving(isMovingNow);
+    playerMovingRef.current = isMovingNow;
 
     const smoothRate = getConfig('moveSmoothRate');
     sim.velX = approach(sim.velX, _moveDir.x * heroStats.speed, smoothRate, dt);
@@ -1803,9 +1820,13 @@ function Scene({
       pGroup.rotation.y = sim.rotY;
     }
 
+    };
+    stepHeroMovement();
+
     // -----------------------------------------------------------------------
     // 2. Dual-Hand Combat & Special Move Inputs (Keyboard + Mouse + Touch)
     // -----------------------------------------------------------------------
+    const stepHands = () => {
     const wantLeft =
       Boolean(actions?.attackLeft) ||
       Boolean(touch.held.attackLeft) ||
@@ -1837,10 +1858,14 @@ function Scene({
       triggerSpecialMove(touch.usingTouch);
     }
 
+    };
+    stepHands();
+
     // -----------------------------------------------------------------------
     // 3. AI Ally Companion (Sir Bumbles)
     // -----------------------------------------------------------------------
     const ally = allyRef.current;
+    const stepAlly = () => {
     if (ally.active && allyGroupRef.current) {
       // Any HP he lost since last frame plays a hit; respawns and heals only go up.
       const allyAnim = allyAnimRef.current;
@@ -1910,12 +1935,16 @@ function Scene({
       }
     }
 
+    };
+    stepAlly();
+
     // -----------------------------------------------------------------------
     // 4. Enemy AI, Telegraphed Attacks & Boss Patterns
     // -----------------------------------------------------------------------
     const assistSpeedMult = assistOnRef.current ? 0.85 : 1.0;
     const assistTelegraphMult = assistOnRef.current ? 1.22 : 1.0;
     let aliveCount = 0;
+    const stepEnemies = () => {
     _enemyGrid.rebuild(sim.enemies);
     // Damage and effects for the newer horde kinds' moves (enemyKinds.ts).
     const hurtAlly = (dmg: number) => {
@@ -2117,9 +2146,13 @@ function Scene({
 
     crowdRef.current?.sync(sim.enemies, dt);
 
+    };
+    stepEnemies();
+
     // -----------------------------------------------------------------------
     // 5. Update Projectiles + Bee-Morphing Magic!
     // -----------------------------------------------------------------------
+    const stepShots = () => {
     const projMesh = projMeshRef.current;
     if (projMesh) projMesh.visible = true;
     for (let i = 0; i < MAX_PROJ; i++) {
@@ -2212,8 +2245,7 @@ function Scene({
           _dummyObj.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
           _dummyObj.updateMatrix();
           projMesh.setMatrixAt(i, _dummyObj.matrix);
-          _tmpColor.set(p.color);
-          projMesh.setColorAt(i, _tmpColor);
+          projMesh.setColorAt(i, cachedColor(p.color));
         } else {
           _dummyObj.position.set(0, -50, 0);
           _dummyObj.scale.set(0, 0, 0);
@@ -2261,9 +2293,13 @@ function Scene({
     }
 
 
+    };
+    stepShots();
+
     // -----------------------------------------------------------------------
     // 6. Update Buzzing Homing 3D Bees!
     // -----------------------------------------------------------------------
+    const stepBees = () => {
     const beeMesh = beeMeshRef.current;
     if (beeMesh) beeMesh.visible = true;
     const elapsed = clock.getElapsedTime();
@@ -2319,8 +2355,7 @@ function Scene({
           _dummyObj.scale.set(0.24, 0.2, 0.34);
           _dummyObj.updateMatrix();
           beeMesh.setMatrixAt(i, _dummyObj.matrix);
-          _tmpColor.set(i % 2 === 0 ? '#facc15' : '#eab308');
-          beeMesh.setColorAt(i, _tmpColor);
+          beeMesh.setColorAt(i, cachedColor(i % 2 === 0 ? '#facc15' : '#eab308'));
         } else {
           _dummyObj.position.set(0, -50, 0);
           _dummyObj.scale.set(0, 0, 0);
@@ -2334,9 +2369,13 @@ function Scene({
       if (beeMesh.instanceColor) beeMesh.instanceColor.needsUpdate = true;
     }
 
+    };
+    stepBees();
+
     // -----------------------------------------------------------------------
     // 7. Update Particles & Telegraph / Shockwave Rings
     // -----------------------------------------------------------------------
+    const stepParticlesAndRings = () => {
     const partMesh = partMeshRef.current;
     if (partMesh) partMesh.visible = true;
     for (let i = 0; i < MAX_PARTICLES; i++) {
@@ -2369,8 +2408,7 @@ function Scene({
           _dummyObj.lookAt(_sparkTarget);
           _dummyObj.updateMatrix();
           partMesh.setMatrixAt(i, _dummyObj.matrix);
-          _tmpColor.set(p.color);
-          partMesh.setColorAt(i, _tmpColor);
+          partMesh.setColorAt(i, cachedColor(p.color));
         } else {
           _dummyObj.position.set(0, -50, 0);
           _dummyObj.scale.set(0, 0, 0);
@@ -2406,13 +2444,21 @@ function Scene({
       mesh.position.set(r.x, 0.08 + i * 0.005, r.z);
       mesh.scale.set(rad, rad, 1);
       const mat = mesh.material as THREE.MeshBasicMaterial;
-      mat.color.set(r.color);
+      // Only when it changes: reading a colour from a string allocates.
+      if (mesh.userData.color !== r.color) {
+        mat.color.set(r.color);
+        mesh.userData.color = r.color;
+      }
       mat.opacity = r.isDanger ? 0.35 + progress * 0.45 : (1 - progress) * 0.8;
     }
+
+    };
+    stepParticlesAndRings();
 
     // -----------------------------------------------------------------------
     // 8. Check Wave / Stage Completion
     // -----------------------------------------------------------------------
+    const stepStageProgress = () => {
     // The survivor timer decides when the next hand-placed wave (and the finale's boss) joins the horde.
     if (!sim.stageDone && sim.waveIndex + 1 < stageDef.waves.length && survivorWaveDue(sim.waveIndex + 1, stageDef.waves.length)) {
       sim.waveIndex += 1;
@@ -2458,9 +2504,13 @@ function Scene({
     // Flames on fire shots, and the fire effects' pool (fireFx.ts).
     stepFireFx(dt, sim.projectiles);
 
+    };
+    stepStageProgress();
+
     // -----------------------------------------------------------------------
     // 9. Third-Person Arena Follow Camera (with Portrait Pullback + Shake)
     // -----------------------------------------------------------------------
+    const stepCamera = () => {
     const bossZoom = stageDef.mode === 'boss' ? 1.15 : 1.0;
     let shakeX = 0;
     let shakeY = 0;
@@ -2486,9 +2536,13 @@ function Scene({
 
 
 
+    };
+    stepCamera();
+
     // -----------------------------------------------------------------------
     // 10. Throttled HUD Telemetry Push (~12 Hz)
     // -----------------------------------------------------------------------
+    const pushHud = () => {
     sim.rewardTimer += dt;
     if (sim.rewardTimer >= 0.5) {
       sim.rewardTimer = 0;
@@ -2528,6 +2582,8 @@ function Scene({
         beeAlertCount: sim.beeAlertCount,
       });
     }
+    };
+    pushHud();
   });
 
   // Name tags hide while a champion makes its entrance, so they don't clutter the shot.
@@ -2573,7 +2629,8 @@ function Scene({
             rightWeapon={loadout.rightWeapon}
             ownedArmor={loadout.ownedArmor}
             animRef={heroAnimRef}
-            isMoving={playerMoving}
+            isMoving={false}
+            movingRef={playerMovingRef}
           />
           {/* The hero's health bar, floating overhead; Game's HUD push keeps it current. */}
           <Html position={[0, 2.45, 0]} center zIndexRange={[12, 0]} style={{pointerEvents: 'none'}}>
@@ -2837,7 +2894,8 @@ export const Game = React.memo(function Game({
   const lighting = themeLighting(arenaTheme.id);
   const bgColor = lighting.sky;
   useEffect(() => setArenaTheme(arenaTheme.id), [arenaTheme.id]);
-  const survivorUi = useSurvivorUi();
+  // Only whether the cards are open: the whole survivor UI changes 10 times a second, and re-rendered the scene with it.
+  const offerOpen = useSurvivorOfferOpen();
   const intro = useIntroUi();
   const bossIntroRunning = useBossIntroRunning();
   const introStage = ARENA_STAGES[Math.max(0, Math.min(ARENA_STAGES.length - 1, (gameState.level || 1) - 1))];
@@ -2900,7 +2958,7 @@ export const Game = React.memo(function Game({
                 gravity={[0, getConfig('gravity'), 0]}
                 timeStep={1 / 60}
                 interpolate={false}
-                paused={isPaused || gameState.status !== 'PLAYING' || survivorUi.offer !== null}>
+                paused={isPaused || gameState.status !== 'PLAYING' || offerOpen}>
                 <Scene
                   gameState={gameState}
                   setGameState={setGameState}
@@ -2922,7 +2980,7 @@ export const Game = React.memo(function Game({
               <PostEffects />
               <HitNumbersView
                 active={gameState.status === 'PLAYING'}
-                paused={isPaused || survivorUi.offer !== null}
+                paused={isPaused || offerOpen}
               />
               <QualityMonitor />
               <SceneReadySignal />
