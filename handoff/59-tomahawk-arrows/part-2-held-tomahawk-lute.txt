@@ -1,0 +1,138 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 2 of 2 for batch 59. The Barbarian's tomahawk is held with its blade edge leading instead of flat side on (the same quarter turn the cleaver got), and the Bard holds the lute by its neck like a club and swings it overhead in a bonk, instead of raising it upright across the head. The lute's shots still fire as before.
+
+**1. `heroWeapons.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+ * at rest (Y and Z tilts mirror in the left hand). `wrist` scales the wrist
+ * tilt from heroMotion.ts; the knuckles are the fist, so they don't tilt.
+ */
+export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> = {
+  // A quarter turn about the handle, so the blade's edge leads (it's modelled flat across the body).
+  battle_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
+```
+
+and replace it with:
+
+```
+ * at rest (Y and Z tilts mirror in the left hand). `wrist` scales the wrist
+ * tilt from heroMotion.ts; the knuckles are the fist, so they don't tilt.
+ * `grip` is the point of the weapon held in the fist, when it isn't the
+ * weapon's own origin.
+ */
+export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number; grip?: Vec3}> = {
+  // A quarter turn about the handle, so the blade's edge leads (it's modelled flat across the body).
+  battle_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
+```
+
+2) Find this exact block:
+
+```
+  flintlock: {pos: [0, -0.58, -0.22]},
+  dragon_handcannon: {pos: [0, -0.58, -0.22]},
+  battle_lute: {pos: [0, -0.58, -0.25], rot: [-0.15, 0, 0.85]},
+  twin_dagger: {pos: [0, -0.6, -0.24], rot: [-0.7, 0, 0]},
+  sun_mace: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
+  chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
+  greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
+  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, 0, 0]},
+  tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
+  sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
+```
+
+and replace it with:
+
+```
+  flintlock: {pos: [0, -0.58, -0.22]},
+  dragon_handcannon: {pos: [0, -0.58, -0.22]},
+  // Held by the neck like a club, bowl up and strings to the back, so the swing reads as a bonk.
+  battle_lute: {pos: [0, -0.58, -0.25], rot: [Math.PI - 0.55, 0, 0], grip: [0, 0.6, 0]},
+  twin_dagger: {pos: [0, -0.6, -0.24], rot: [-0.7, 0, 0]},
+  sun_mace: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
+  chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
+  greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
+  // Modelled flat across the body like the cleaver, so it gets the same quarter turn.
+  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
+  tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
+  sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
+```
+
+3) Find this exact block:
+
+```
+  const mount = MOUNTS[weaponId];
+  const [rx, ry, rz] = mount.rot ?? [0, 0, 0];
+  const meshes = (list: BakedMesh[]) =>
+    list.map((b, i) => <mesh key={i} geometry={b.geometry} material={b.material} castShadow={b.castShadow} />);
+```
+
+and replace it with:
+
+```
+  const mount = MOUNTS[weaponId];
+  const [rx, ry, rz] = mount.rot ?? [0, 0, 0];
+  const [gx, gy, gz] = mount.grip ?? [0, 0, 0];
+  const meshes = (list: BakedMesh[]) =>
+    list.map((b, i) => <mesh key={i} geometry={b.geometry} material={b.material} castShadow={b.castShadow} />);
+```
+
+4) Find this exact block:
+
+```
+      <group ref={wristRef}>
+        <group rotation={[rx, ry * m, rz * m]}>
+          {meshes(baked.parts)}
+          {spin && (
+            <group ref={spinRef} position={spin.center}>
+              {meshes(baked.spin)}
+            </group>
+          )}
+        </group>
+      </group>
+```
+
+and replace it with:
+
+```
+      <group ref={wristRef}>
+        <group rotation={[rx, ry * m, rz * m]}>
+          <group position={[-gx, -gy, -gz]}>
+            {meshes(baked.parts)}
+            {spin && (
+              <group ref={spinRef} position={spin.center}>
+                {meshes(baked.spin)}
+              </group>
+            )}
+          </group>
+        </group>
+      </group>
+```
+
+**2. `heroMotion.ts`** (1 edit):
+
+1) Find this exact block:
+
+```
+export function attackStyle(weaponId: WeaponId): AttackStyle {
+  const w = WEAPONS[weaponId];
+  // The tomahawk is thrown overarm, so it uses the close-range swing.
+  return w && w.projectileSpeed > 0 && weaponId !== 'throwing_axe' ? RANGED : MELEE;
+}
+
+```
+
+and replace it with:
+
+```
+export function attackStyle(weaponId: WeaponId): AttackStyle {
+  const w = WEAPONS[weaponId];
+  // The tomahawk is thrown overarm and the lute is swung like a club, so both use the close-range swing.
+  return w && w.projectileSpeed > 0 && weaponId !== 'throwing_axe' && weaponId !== 'battle_lute' ? RANGED : MELEE;
+}
+
+```
+
+That's the full change.

@@ -1,6 +1,6 @@
 This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
 
-This is batch 59, one part. It fixes two looks: the Barbarian's tomahawk is held with its blade edge leading instead of flat side on (the same quarter turn the cleaver got), the thrown Tomahawk Toss is drawn as a small tomahawk spinning end over end instead of a round shot (new file tomahawkShots.tsx), and the skeleton archers' arrows lose the pale streak behind them, which made each one read as a very long arrow. Nothing else about the fight changes.
+This is part 1 of 2 for batch 59. The thrown Tomahawk Toss is drawn as a small tomahawk spinning end over end instead of a round shot (new file tomahawkShots.tsx, switched on in Game.tsx), and the skeleton archers' arrows lose the pale streak behind them, which made each one read as a very long arrow. Nothing else about the fight changes.
 
 **1. Create a new file `tomahawkShots.tsx`** with exactly this code:
 
@@ -120,30 +120,7 @@ export function TomahawkShots({shots}: {shots: Shot[]}) {
 }
 ```
 
-**2. `heroWeapons.tsx`** (1 edit):
-
-1) Find this exact block:
-
-```
-  chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
-  greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
-  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, 0, 0]},
-  tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
-  sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
-```
-
-and replace it with:
-
-```
-  chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
-  greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
-  // Modelled flat across the body like the cleaver, so it gets the same quarter turn.
-  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
-  tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
-  sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
-```
-
-**3. `enemyArrows.tsx`** (6 edits):
+**2. `enemyArrows.tsx`** (6 edits):
 
 1) Find this exact block:
 
@@ -316,7 +293,7 @@ and replace it with:
 }
 ```
 
-**4. `Game.tsx`** (3 edits):
+**3. `Game.tsx`** (3 edits):
 
 1) Find this exact block:
 

@@ -21,15 +21,18 @@ import {type WeaponId} from './types';
  * Where the grip sits relative to the shoulder and how the weapon tilts there
  * at rest (Y and Z tilts mirror in the left hand). `wrist` scales the wrist
  * tilt from heroMotion.ts; the knuckles are the fist, so they don't tilt.
+ * `grip` is the point of the weapon held in the fist, when it isn't the
+ * weapon's own origin.
  */
-export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> = {
+export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number; grip?: Vec3}> = {
   // A quarter turn about the handle, so the blade's edge leads (it's modelled flat across the body).
   battle_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
   magic_staff: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
   duck_wand: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
   flintlock: {pos: [0, -0.58, -0.22]},
   dragon_handcannon: {pos: [0, -0.58, -0.22]},
-  battle_lute: {pos: [0, -0.58, -0.25], rot: [-0.15, 0, 0.85]},
+  // Held by the neck like a club, bowl up and strings to the back, so the swing reads as a bonk.
+  battle_lute: {pos: [0, -0.58, -0.25], rot: [Math.PI - 0.55, 0, 0], grip: [0, 0.6, 0]},
   twin_dagger: {pos: [0, -0.6, -0.24], rot: [-0.7, 0, 0]},
   sun_mace: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
   chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
@@ -121,18 +124,21 @@ export function HeroWeapon({
   });
   const mount = MOUNTS[weaponId];
   const [rx, ry, rz] = mount.rot ?? [0, 0, 0];
+  const [gx, gy, gz] = mount.grip ?? [0, 0, 0];
   const meshes = (list: BakedMesh[]) =>
     list.map((b, i) => <mesh key={i} geometry={b.geometry} material={b.material} castShadow={b.castShadow} />);
   return (
     <group position={mount.pos}>
       <group ref={wristRef}>
         <group rotation={[rx, ry * m, rz * m]}>
-          {meshes(baked.parts)}
-          {spin && (
-            <group ref={spinRef} position={spin.center}>
-              {meshes(baked.spin)}
-            </group>
-          )}
+          <group position={[-gx, -gy, -gz]}>
+            {meshes(baked.parts)}
+            {spin && (
+              <group ref={spinRef} position={spin.center}>
+                {meshes(baked.spin)}
+              </group>
+            )}
+          </group>
         </group>
       </group>
     </group>
