@@ -8,7 +8,6 @@
 
 import * as THREE from 'three';
 import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus, type Vec3} from './crowdShapes';
-import {DENIM, DENIM_LIGHT} from './heroGearLegs';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
 
 /** Flat five-point star facing +Z, centred on its origin. */
@@ -33,13 +32,14 @@ function starOn(cx: number, cz: number, r: number, a: number, y: number, size: n
 export function wizardParts(a: Armor): HeroParts {
   const skin = '#f5cfa8';
   const skinDark = '#e3ad84';
-  const coat = a.robe ? '#f9c6d9' : '#5b25ad';
-  const trim = a.robe ? '#fbd5e3' : '#c084fc';
-  // The Dad Jeans turn the coat-tails to denim (heroGearLegs.ts adds rivets and pockets).
-  const tails = a.jeans ? DENIM : coat;
-  const tailTrim = a.jeans ? DENIM_LIGHT : trim;
-  const starColor = a.robe ? '#c084fc' : '#d8b4fe';
-  const pants = a.jeans ? '#3b6ea5' : '#1e1b4b';
+  // The Puffy Purple Parka brightens the coat with gold trim (heroGearBodies.ts adds the quilting).
+  const coat = a.body ? '#7c3aed' : '#5b25ad';
+  const trim = a.body ? '#fbbf24' : '#c084fc';
+  // The Galaxy Coat-Tails turn the skirt deep purple with a gold hem (heroGearPants.ts adds glowing stars).
+  const tails = a.legs ? '#3b0764' : coat;
+  const tailTrim = a.legs ? '#facc15' : trim;
+  const starColor = a.body ? '#fde047' : '#d8b4fe';
+  const pants = a.legs ? '#7e22ce' : '#1e1b4b';
   const hat = '#5b21b6';
   const hatDark = '#4c1d95';
   const gold = '#e0a82e';
@@ -56,13 +56,6 @@ export function wizardParts(a: Armor): HeroParts {
     {geo: capsule(0.026, 0.36), color: tailTrim, pos: [0.034, 0.62, -0.35], rot: [skirtTilt, 0, 0.17]},
     ...[-1.5, -0.95, -0.45, 0.45, 0.95, 1.5, 2.2, -2.2, 3.14].map((da) => starOn(0, 0, 0.372, Math.PI + da, 0.52, 0.05, starColor)),
   ];
-  if (a.robe) {
-    // Cozy Bathrobe of Doom: purple sash with a knot over the pink coat.
-    root.push(
-      {geo: torus(0.3, 0.045), color: '#c084fc', pos: [0, 0.86, 0], rot: [HALF_PI, 0, 0]},
-      {geo: sphere(0.06, 10, 8), color: '#c084fc', pos: [0.12, 0.86, -0.29]},
-    );
-  }
 
   const torso: Part[] = [
     {geo: capsule(0.3, 0.34), color: coat, pos: [0, 1.1, 0], scale: [1.05, 1, 1]},
@@ -81,8 +74,8 @@ export function wizardParts(a: Armor): HeroParts {
     {geo: torus(0.05, 0.012, Math.PI * 0.8), color: '#7a3b2a', pos: [0, 1.6, -0.258], rot: [0, 0, Math.PI * 1.1]},
   ];
 
-  // The hat stays on with the Tin Foil Crown: the foil wraps its band (heroGearHead.ts).
-  {
+  // The Hat of Tiny Planets replaces the hat (heroGearHats.ts).
+  if (!a.head) {
     // Wide brim, a tall crown, then a floppy tip that bends back and off to the left.
     const baseB: Vec3 = [0, 2.33, 0];
     const dirB: Vec3 = [-0.435, 0.872, 0.223];

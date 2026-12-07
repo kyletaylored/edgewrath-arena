@@ -63,11 +63,8 @@ export type WeaponId =
   | 'hand_crossbow'
   | 'chi_ring';
 
-export type ArmorId =
-  | 'dad_jeans'
-  | 'tinfoil_crown'
-  | 'socks_sandals'
-  | 'arch_bathrobe';
+/** Class gear: four pieces per hero, listed in classGear.ts. */
+export type ArmorId = import('./classGear').GearId;
 
 export type UpgradeId = 'bees_everywhere' | 'hyper_wrath' | 'squire_upgrade';
 
@@ -113,17 +110,7 @@ export interface WeaponDef {
   starter?: boolean;
 }
 
-export interface ArmorDef {
-  id: ArmorId;
-  name: string;
-  cost: number;
-  hpBonus: number;
-  defenseBonus: number;
-  speedBonus: number;
-  damageBonus: number;
-  specialRechargeBonus: number;
-  desc: string;
-}
+export type ArmorDef = import('./classGear').GearDef;
 
 export interface UpgradeDef {
   id: UpgradeId;

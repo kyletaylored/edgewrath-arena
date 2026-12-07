@@ -1,0 +1,916 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 4 of 5 for batch 63 (class gear). It switches the hero models over to the new class gear, so each class's own pieces show on the hero when owned. The shop still sells the old shared pieces until part 5 (they no longer show on the hero in between).
+
+**1. Replace the entire contents of `heroGear.ts`** with exactly this code (delete everything that's there now):
+
+```ts
+/**
+ * Class gear on the hero rig: each class has its own head, body, legs and feet
+ * piece (classGear.ts), drawn in heroGearHats.ts, heroGearBodies.ts,
+ * heroGearPants.ts and heroGearBoots.ts. Each class file hides or recolours
+ * what the gear covers; this adds the gear's own pieces.
+ */
+
+import {type Armor, type HeroBone, type HeroParts} from './heroParts';
+import {bodyGear} from './heroGearBodies';
+import {bootParts} from './heroGearBoots';
+import {HATS} from './heroGearHats';
+import {pantsGear} from './heroGearPants';
+import {type HeroClassId} from './types';
+
+function merge(parts: HeroParts, add: Partial<HeroParts>) {
+  for (const bone of Object.keys(add) as HeroBone[]) parts[bone] = [...parts[bone], ...(add[bone] ?? [])];
+}
+
+/** The class parts with the worn gear added. */
+export function addGear(classId: HeroClassId, a: Armor, parts: HeroParts): HeroParts {
+  const out = {...parts};
+  if (a.head) merge(out, {torso: HATS[classId]()});
+  if (a.body) merge(out, bodyGear(classId));
+  if (a.legs) merge(out, pantsGear(classId));
+  if (a.feet) merge(out, {leftShin: bootParts(classId, -0.15), rightShin: bootParts(classId, 0.15)});
+  return out;
+}
+```
+
+**2. `heroParts.ts`** (11 edits):
+
+1) Find this exact block:
+
+```
+/**
+ * Hero rig body plan: the bones, their joint positions, and the shapes for
+ * each hero class (plus the four comedy armor overlays), kept apart from the
+ * renderer in heroRig.tsx so each file stays small.
+ *
+```
+
+and replace it with:
+
+```
+/**
+ * Hero rig body plan: the bones, their joint positions, and the shapes for
+ * each hero class (the class gear in each slot is added by heroGear.ts), kept apart from the
+ * renderer in heroRig.tsx so each file stays small.
+ *
+```
+
+2) Find this exact block:
+
+```
+}
+
+export interface Armor {
+  jeans: boolean;
+  crown: boolean;
+  sandals: boolean;
+  robe: boolean;
+}
+
+```
+
+and replace it with:
+
+```
+}
+
+/** Which gear slots the hero has class gear in (classGear.ts). */
+export interface Armor {
+  head: boolean;
+  body: boolean;
+  legs: boolean;
+  feet: boolean;
+}
+
+```
+
+3) Find this exact block:
+
+```
+  const fur = '#8e2234';
+  const leather = '#7a4a2a';
+  const pants = a.jeans ? '#3b6ea5' : '#3d1f12';
+  const helm = '#8a7b75';
+  const horn = '#8b6b4e';
+```
+
+and replace it with:
+
+```
+  const fur = '#8e2234';
+  const leather = '#7a4a2a';
+  const pants = a.legs ? '#7f1d1d' : '#3d1f12';
+  const helm = '#8a7b75';
+  const horn = '#8b6b4e';
+```
+
+4) Find this exact block:
+
+```
+  const hips: Part[] = [
+    {geo: cyl(0.27, 0.27, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
+    {geo: torus(0.3, 0.055), color: a.jeans ? '#6b3a1c' : leather, pos: [0, 0.85, 0], rot: [HALF_PI, 0, 0], scale: [1, 0.85, 1]},
+  ];
+  const root: Part[] = [
+    {geo: capsule(0.3, 0.34), color: a.robe ? '#f9c6d9' : tunic, pos: [0, 1.1, 0], scale: [1.05, 1, 0.85]},
+    // Neck and head with ears.
+    {geo: cyl(0.11, 0.12, 0.14, 12), color: skin, pos: [0, 1.5, 0]},
+```
+
+and replace it with:
+
+```
+  const hips: Part[] = [
+    {geo: cyl(0.27, 0.27, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
+    {geo: torus(0.3, 0.055), color: a.legs ? '#7f1d1d' : leather, pos: [0, 0.85, 0], rot: [HALF_PI, 0, 0], scale: [1, 0.85, 1]},
+  ];
+  const root: Part[] = [
+    {geo: capsule(0.3, 0.34), color: a.body ? '#dc2626' : tunic, pos: [0, 1.1, 0], scale: [1.05, 1, 0.85]},
+    // Neck and head with ears.
+    {geo: cyl(0.11, 0.12, 0.14, 12), color: skin, pos: [0, 1.5, 0]},
+```
+
+5) Find this exact block:
+
+```
+  ];
+
+  // The Tin Foil Crown wraps the helm in foil (heroGearHead.ts), so the helm itself goes.
+  if (!a.crown) {
+    // Horned helm: dome, brow band, nose guard, cheek guards and curved horns.
+    root.push(
+```
+
+and replace it with:
+
+```
+  ];
+
+  // The Rage Bucket replaces the helm (heroGearHats.ts).
+  if (!a.head) {
+    // Horned helm: dome, brow band, nose guard, cheek guards and curved horns.
+    root.push(
+```
+
+6) Find this exact block:
+
+```
+  }
+
+  // The Cozy Bathrobe brings its own fluffy mantle (heroGearRobe.ts) in place of the fur.
+  if (!a.robe) {
+    // Red fur collar and crossed leather straps.
+    root.push(
+```
+
+and replace it with:
+
+```
+  }
+
+  // The Crimson Singlet brings spiked pads and a title belt (heroGearBodies.ts) in place of the fur and straps.
+  if (!a.body) {
+    // Red fur collar and crossed leather straps.
+    root.push(
+```
+
+7) Find this exact block:
+
+```
+  
+  // The buckle rides the torso so the hips need no metal mesh (one less draw call); it sits at the waist pivot anyway.
+  // The Dad Jeans bring their own championship buckle.
+  if (!a.jeans) root.push({geo: box(0.16, 0.11, 0.05), color: '#8a8f98', mat: 'metal', pos: [0, 0.85, -0.285]});
+
+  // The bathrobe is sleeveless on the Barbarian, and the jeans are cut-offs that show the knees.
+  const [leftArm, leftForearm] = heroArm(-1, skin, leather, false);
+  const [rightArm, rightForearm] = heroArm(1, skin, leather, false);
+  const knee = a.jeans ? skin : undefined;
+  const [leftLeg, leftShin] = heroLeg(-0.15, pants, a, undefined, knee);
+  const [rightLeg, rightShin] = heroLeg(0.15, pants, a, undefined, knee);
+```
+
+and replace it with:
+
+```
+  
+  // The buckle rides the torso so the hips need no metal mesh (one less draw call); it sits at the waist pivot anyway.
+  // The singlet's title belt has its own buckle.
+  if (!a.body) root.push({geo: box(0.16, 0.11, 0.05), color: '#8a8f98', mat: 'metal', pos: [0, 0.85, -0.285]});
+
+  // The kilt shows the knees.
+  const [leftArm, leftForearm] = heroArm(-1, skin, leather);
+  const [rightArm, rightForearm] = heroArm(1, skin, leather);
+  const knee = a.legs ? skin : undefined;
+  const [leftLeg, leftShin] = heroLeg(-0.15, pants, a, undefined, knee);
+  const [rightLeg, rightShin] = heroLeg(0.15, pants, a, undefined, knee);
+```
+
+8) Find this exact block:
+
+```
+/**
+ * Bare muscular arm with a leather bracer, as [upper arm, forearm]; `side` is
+ * -1 for left, 1 for right.
+ */
+export function heroArm(side: number, skin: string, leather: string, robe: boolean): [Part[], Part[]] {
+  const x = 0.38 * side;
+  const upper: Part[] = [
+    {geo: sphere(0.12, 14, 10), color: robe ? '#f9c6d9' : skin, pos: [x, 1.38, 0]},
+    {geo: capsule(0.1, 0.22), color: robe ? '#f9c6d9' : skin, pos: [x + 0.01 * side, 1.17, 0]},
+  ];
+  const fore: Part[] = [
+```
+
+and replace it with:
+
+```
+/**
+ * Bare muscular arm with a leather bracer, as [upper arm, forearm]; `side` is
+ * -1 for left, 1 for right. A `sleeve` colour covers the upper arm.
+ */
+export function heroArm(side: number, skin: string, leather: string, sleeve?: string): [Part[], Part[]] {
+  const x = 0.38 * side;
+  const upper: Part[] = [
+    {geo: sphere(0.12, 14, 10), color: sleeve ?? skin, pos: [x, 1.38, 0]},
+    {geo: capsule(0.1, 0.22), color: sleeve ?? skin, pos: [x + 0.01 * side, 1.17, 0]},
+  ];
+  const fore: Part[] = [
+```
+
+9) Find this exact block:
+
+```
+    {geo: capsule(0.095, 0.14), color: skin, pos: [x + 0.02 * side, 0.92, 0]},
+    {geo: sphere(0.11, 14, 10), color: skin, pos: [x + 0.02 * side, 0.77, -0.01], scale: [1, 1.05, 1.1]},
+  ];
+  fore.push(
+    robe
+      ? {geo: torus(0.11, 0.03), color: '#7dd3fc', mat: 'glow', pos: [x + 0.015 * side, 0.99, 0], rot: [HALF_PI, 0, 0]}
+      : {geo: cyl(0.118, 0.118, 0.13, 14), color: leather, pos: [x + 0.015 * side, 0.98, 0]},
+  );
+  return [upper, fore];
+}
+```
+
+and replace it with:
+
+```
+    {geo: capsule(0.095, 0.14), color: skin, pos: [x + 0.02 * side, 0.92, 0]},
+    {geo: sphere(0.11, 14, 10), color: skin, pos: [x + 0.02 * side, 0.77, -0.01], scale: [1, 1.05, 1.1]},
+    {geo: cyl(0.118, 0.118, 0.13, 14), color: leather, pos: [x + 0.015 * side, 0.98, 0]},
+  ];
+  return [upper, fore];
+}
+```
+
+10) Find this exact block:
+
+```
+/**
+ * Leg with pants and big cuffed boots (red unless `boot` says otherwise), as [thigh, shin]. With
+ * the Socks & Sandals the boots go and heroGearLegs.ts adds the class's own pair. A `bareKnee`
+ * colour makes the pants shorts that stop above the knee.
+ */
+```
+
+and replace it with:
+
+```
+/**
+ * Leg with pants and big cuffed boots (red unless `boot` says otherwise), as [thigh, shin]. With
+ * feet gear the boots go and heroGearBoots.ts adds the class's own pair. A `bareKnee`
+ * colour makes the pants shorts that stop above the knee.
+ */
+```
+
+11) Find this exact block:
+
+```
+  // Knee ball in the pants colour bridges thigh and boot when the knee bends.
+  const parts: Part[] = [{geo: sphere(0.118, 14, 10), color: bareKnee ?? pants, pos: [x, 0.4, 0]}];
+  if (!a.sandals) {
+    parts.push(
+      {geo: cyl(0.14, 0.14, 0.26, 16), color: boot, pos: [x, 0.2, 0]},
+      {geo: torus(0.14, 0.045), color: a.jeans ? '#8fb3d9' : boot, pos: [x, 0.33, 0], rot: [HALF_PI, 0, 0]},
+      {geo: sphere(0.15, 16, 12), color: boot, pos: [x, 0.08, -0.06], scale: [1, 0.6, 1.35]},
+    );
+```
+
+and replace it with:
+
+```
+  // Knee ball in the pants colour bridges thigh and boot when the knee bends.
+  const parts: Part[] = [{geo: sphere(0.118, 14, 10), color: bareKnee ?? pants, pos: [x, 0.4, 0]}];
+  if (!a.feet) {
+    parts.push(
+      {geo: cyl(0.14, 0.14, 0.26, 16), color: boot, pos: [x, 0.2, 0]},
+      {geo: torus(0.14, 0.045), color: boot, pos: [x, 0.33, 0], rot: [HALF_PI, 0, 0]},
+      {geo: sphere(0.15, 16, 12), color: boot, pos: [x, 0.08, -0.06], scale: [1, 0.6, 1.35]},
+    );
+```
+
+**3. `heroWizard.ts`** (4 edits):
+
+1) Find this exact block:
+
+```
+import * as THREE from 'three';
+import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus, type Vec3} from './crowdShapes';
+import {DENIM, DENIM_LIGHT} from './heroGearLegs';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+
+```
+
+and replace it with:
+
+```
+import * as THREE from 'three';
+import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus, type Vec3} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+
+```
+
+2) Find this exact block:
+
+```
+  const skin = '#f5cfa8';
+  const skinDark = '#e3ad84';
+  const coat = a.robe ? '#f9c6d9' : '#5b25ad';
+  const trim = a.robe ? '#fbd5e3' : '#c084fc';
+  // The Dad Jeans turn the coat-tails to denim (heroGearLegs.ts adds rivets and pockets).
+  const tails = a.jeans ? DENIM : coat;
+  const tailTrim = a.jeans ? DENIM_LIGHT : trim;
+  const starColor = a.robe ? '#c084fc' : '#d8b4fe';
+  const pants = a.jeans ? '#3b6ea5' : '#1e1b4b';
+  const hat = '#5b21b6';
+  const hatDark = '#4c1d95';
+```
+
+and replace it with:
+
+```
+  const skin = '#f5cfa8';
+  const skinDark = '#e3ad84';
+  // The Puffy Purple Parka brightens the coat with gold trim (heroGearBodies.ts adds the quilting).
+  const coat = a.body ? '#7c3aed' : '#5b25ad';
+  const trim = a.body ? '#fbbf24' : '#c084fc';
+  // The Galaxy Coat-Tails turn the skirt deep purple with a gold hem (heroGearPants.ts adds glowing stars).
+  const tails = a.legs ? '#3b0764' : coat;
+  const tailTrim = a.legs ? '#facc15' : trim;
+  const starColor = a.body ? '#fde047' : '#d8b4fe';
+  const pants = a.legs ? '#7e22ce' : '#1e1b4b';
+  const hat = '#5b21b6';
+  const hatDark = '#4c1d95';
+```
+
+3) Find this exact block:
+
+```
+    ...[-1.5, -0.95, -0.45, 0.45, 0.95, 1.5, 2.2, -2.2, 3.14].map((da) => starOn(0, 0, 0.372, Math.PI + da, 0.52, 0.05, starColor)),
+  ];
+  if (a.robe) {
+    // Cozy Bathrobe of Doom: purple sash with a knot over the pink coat.
+    root.push(
+      {geo: torus(0.3, 0.045), color: '#c084fc', pos: [0, 0.86, 0], rot: [HALF_PI, 0, 0]},
+      {geo: sphere(0.06, 10, 8), color: '#c084fc', pos: [0.12, 0.86, -0.29]},
+    );
+  }
+
+  const torso: Part[] = [
+```
+
+and replace it with:
+
+```
+    ...[-1.5, -0.95, -0.45, 0.45, 0.95, 1.5, 2.2, -2.2, 3.14].map((da) => starOn(0, 0, 0.372, Math.PI + da, 0.52, 0.05, starColor)),
+  ];
+
+  const torso: Part[] = [
+```
+
+4) Find this exact block:
+
+```
+  ];
+
+  // The hat stays on with the Tin Foil Crown: the foil wraps its band (heroGearHead.ts).
+  {
+    // Wide brim, a tall crown, then a floppy tip that bends back and off to the left.
+    const baseB: Vec3 = [0, 2.33, 0];
+```
+
+and replace it with:
+
+```
+  ];
+
+  // The Hat of Tiny Planets replaces the hat (heroGearHats.ts).
+  if (!a.head) {
+    // Wide brim, a tall crown, then a floppy tip that bends back and off to the left.
+    const baseB: Vec3 = [0, 2.33, 0];
+```
+
+**4. `heroPaladin.ts`** (4 edits):
+
+1) Find this exact block:
+
+```
+import {box, capsule, cone, cyl, dome, HALF_PI, type Part, ring, sphere, torus} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+import {DENIM, DENIM_LIGHT} from './heroGearLegs';
+
+export function paladinParts(a: Armor): HeroParts {
+  const plate = '#2557d6';
+  const plateDark = '#1e45b0';
+  const under = a.jeans ? '#3b6ea5' : '#1e293b';
+  const gold = '#facc15';
+  // The Dad Jeans make the tabard denim with light stitching (heroGearLegs.ts adds brass rivets).
+  const tabard = a.jeans ? DENIM : plate;
+  const tabardEdge = a.jeans ? DENIM_LIGHT : gold;
+
+  const root: Part[] = [
+```
+
+and replace it with:
+
+```
+import {box, capsule, cone, cyl, dome, HALF_PI, type Part, ring, sphere, torus} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+
+export function paladinParts(a: Armor): HeroParts {
+  const plate = '#2557d6';
+  const plateDark = '#1e45b0';
+  // The Pleated Parade Skirt brightens the undersuit and turns the tabard gold (heroGearPants.ts adds the plates).
+  const under = a.legs ? '#2563eb' : '#1e293b';
+  const gold = '#facc15';
+  const tabard = a.legs ? gold : plate;
+  const tabardEdge = a.legs ? '#1e3a8a' : gold;
+  // The Gilded Parade Cape gilds the breastplate and turns the sun blue (heroGearBodies.ts adds the cape).
+  const chest = a.body ? '#eab308' : plate;
+  const sun = a.body ? '#1d4ed8' : gold;
+
+  const root: Part[] = [
+```
+
+2) Find this exact block:
+
+```
+    {geo: cyl(0.31, 0.33, 0.1, 18), color: plateDark, pos: [0, 0.85, 0]},
+  ];
+  // Tabard (gold edging behind a blue panel, both with a pointed bottom) and side plates; the bathrobe brings its own pink tabard.
+  if (!a.robe) {
+    root.push(
+      {geo: box(0.3, 0.3, 0.025), color: tabardEdge, pos: [0, 0.66, -0.3]},
+      {geo: box(0.212, 0.212, 0.025), color: tabardEdge, pos: [0, 0.51, -0.3], rot: [0, 0, Math.PI / 4]},
+      {geo: box(0.25, 0.28, 0.03), color: tabard, pos: [0, 0.67, -0.31]},
+      {geo: box(0.177, 0.177, 0.03), color: tabard, pos: [0, 0.53, -0.31], rot: [0, 0, Math.PI / 4]},
+      {geo: box(0.15, 0.18, 0.04), color: plate, pos: [-0.25, 0.72, -0.15], rot: [0.1, -0.7, 0]},
+      {geo: box(0.15, 0.18, 0.04), color: plate, pos: [0.25, 0.72, -0.15], rot: [0.1, 0.7, 0]},
+    );
+  }
+
+  
+  const torso: Part[] = [
+    {geo: capsule(0.31, 0.32), color: plate, pos: [0, 1.12, 0], scale: [1.08, 1, 0.95]},
+    {geo: torus(0.31, 0.04), color: plateDark, pos: [0, 0.93, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.95, 1]},
+    {geo: cyl(0.17, 0.21, 0.1, 16), color: plate, pos: [0, 1.47, 0]},
+    // Sun emblem: a disc and eight rays.
+    {geo: cyl(0.06, 0.06, 0.02, 16), color: gold, mat: 'metal', pos: [0, 1.22, -0.298], rot: [HALF_PI, 0, 0]},
+    ...ring(8, 0.1, (x, y): Part => ({
+      geo: cone(0.025, 0.07, 4),
+      color: gold,
+      mat: 'metal',
+      pos: [x, 1.22 + y, -0.293],
+```
+
+and replace it with:
+
+```
+    {geo: cyl(0.31, 0.33, 0.1, 18), color: plateDark, pos: [0, 0.85, 0]},
+  ];
+  // Tabard (gold edging behind a blue panel, both with a pointed bottom) and side plates.
+  root.push(
+    {geo: box(0.3, 0.3, 0.025), color: tabardEdge, pos: [0, 0.66, -0.3]},
+    {geo: box(0.212, 0.212, 0.025), color: tabardEdge, pos: [0, 0.51, -0.3], rot: [0, 0, Math.PI / 4]},
+    {geo: box(0.25, 0.28, 0.03), color: tabard, pos: [0, 0.67, -0.31]},
+    {geo: box(0.177, 0.177, 0.03), color: tabard, pos: [0, 0.53, -0.31], rot: [0, 0, Math.PI / 4]},
+    {geo: box(0.15, 0.18, 0.04), color: plate, pos: [-0.25, 0.72, -0.15], rot: [0.1, -0.7, 0]},
+    {geo: box(0.15, 0.18, 0.04), color: plate, pos: [0.25, 0.72, -0.15], rot: [0.1, 0.7, 0]},
+  );
+
+  
+  const torso: Part[] = [
+    {geo: capsule(0.31, 0.32), color: chest, pos: [0, 1.12, 0], scale: [1.08, 1, 0.95]},
+    {geo: torus(0.31, 0.04), color: plateDark, pos: [0, 0.93, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.95, 1]},
+    {geo: cyl(0.17, 0.21, 0.1, 16), color: plate, pos: [0, 1.47, 0]},
+    // Sun emblem: a disc and eight rays.
+    {geo: cyl(0.06, 0.06, 0.02, 16), color: sun, mat: 'metal', pos: [0, 1.22, -0.298], rot: [HALF_PI, 0, 0]},
+    ...ring(8, 0.1, (x, y): Part => ({
+      geo: cone(0.025, 0.07, 4),
+      color: sun,
+      mat: 'metal',
+      pos: [x, 1.22 + y, -0.293],
+```
+
+3) Find this exact block:
+
+```
+  ];
+
+  // The helm stays on with the Tin Foil Crown, which floats behind it as a foil halo (heroGearHead.ts).
+  {
+    // Great helm: a rounded barrel with a T-shaped opening, a ridge, a top knob and a golden plume.
+```
+
+and replace it with:
+
+```
+  ];
+
+  // The helm stays on under the Sunburst Halo Crown, which takes the plume's place (heroGearHats.ts).
+  {
+    // Great helm: a rounded barrel with a T-shaped opening, a ridge, a top knob and a golden plume.
+```
+
+4) Find this exact block:
+
+```
+      {geo: box(0.1, 0.2, 0.03), color: shade, pos: [0, 1.69, -0.29]},
+      {geo: sphere(0.045, 10, 8), color: '#d29c76', pos: [0, 1.73, -0.29]},
+      {geo: sphere(0.05, 10, 8), color: plate, pos: [0, 2.25, 0]},
+      {geo: capsule(0.065, 0.28), color: gold, pos: [0, 2.44, 0.09], rot: [0.45, 0, 0], scale: [1, 1, 0.4]},
+```
+
+and replace it with:
+
+```
+      {geo: box(0.1, 0.2, 0.03), color: shade, pos: [0, 1.69, -0.29]},
+      {geo: sphere(0.045, 10, 8), color: '#d29c76', pos: [0, 1.73, -0.29]},
+    );
+  }
+  if (!a.head) {
+    torso.push(
+      {geo: sphere(0.05, 10, 8), color: plate, pos: [0, 2.25, 0]},
+      {geo: capsule(0.065, 0.28), color: gold, pos: [0, 2.44, 0.09], rot: [0.45, 0, 0], scale: [1, 1, 0.4]},
+```
+
+**5. `heroBard.ts`** (4 edits):
+
+1) Find this exact block:
+
+```
+import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+import {ROBE} from './heroGearRobe';
+import {headParts, simpleFace} from './heroShared';
+
+```
+
+and replace it with:
+
+```
+import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+import {headParts, simpleFace} from './heroShared';
+
+```
+
+2) Find this exact block:
+
+```
+  const skin = '#f3c6a5';
+  const skinDark = '#e0a988';
+  const doublet = a.robe ? ROBE : '#be185d';
+  const pink = '#f472b6';
+  // The Dad Jeans are light-wash bell-bottoms here (heroGearLegs.ts adds the flares and patches).
+  const pants = a.jeans ? '#5b8fd0' : '#312e81';
+  const hat = '#a3134f';
+
+```
+
+and replace it with:
+
+```
+  const skin = '#f3c6a5';
+  const skinDark = '#e0a988';
+  // The Sequin Showstopper Jacket brightens the doublet and gilds the belt (heroGearBodies.ts adds the sequins).
+  const doublet = a.body ? '#db2777' : '#be185d';
+  const pink = '#f472b6';
+  // Fuchsia bell-bottoms (heroGearPants.ts adds the flares and stars).
+  const pants = a.legs ? '#a21caf' : '#312e81';
+  const hat = '#a3134f';
+
+```
+
+3) Find this exact block:
+
+```
+  const torso: Part[] = [
+    {geo: capsule(0.3, 0.34), color: doublet, pos: [0, 1.1, 0], scale: [1.08, 1, 0.92]},
+    {geo: torus(0.3, 0.045), color: a.robe ? '#fbd5e3' : '#9d174d', pos: [0, 0.9, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.92, 1]},
+    // Stand collar and the pink line down the front.
+    {geo: cyl(0.16, 0.18, 0.1, 16), color: '#d9468f', pos: [0, 1.47, 0]},
+```
+
+and replace it with:
+
+```
+  const torso: Part[] = [
+    {geo: capsule(0.3, 0.34), color: doublet, pos: [0, 1.1, 0], scale: [1.08, 1, 0.92]},
+    {geo: torus(0.3, 0.045), color: a.body ? '#fbbf24' : '#9d174d', pos: [0, 0.9, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.92, 1]},
+    // Stand collar and the pink line down the front.
+    {geo: cyl(0.16, 0.18, 0.1, 16), color: '#d9468f', pos: [0, 1.47, 0]},
+```
+
+4) Find this exact block:
+
+```
+  ];
+
+  // The Tin Foil Crown swaps the cap for a foil jester band (heroGearHead.ts).
+  if (!a.crown) {
+    // A small cap tipped to one side, with two pink feathers off the back.
+    const tip: [number, number, number] = [-0.08, 0, 0.13];
+```
+
+and replace it with:
+
+```
+  ];
+
+  // The Glam Rock Mohawk replaces the cap (heroGearHats.ts).
+  if (!a.head) {
+    // A small cap tipped to one side, with two pink feathers off the back.
+    const tip: [number, number, number] = [-0.08, 0, 0.13];
+```
+
+**6. `heroRogue.ts`** (3 edits):
+
+1) Find this exact block:
+
+```
+import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+import {FLUFF, ROBE} from './heroGearRobe';
+import {headParts} from './heroShared';
+
+```
+
+and replace it with:
+
+```
+import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {type Armor, heroLeg, type HeroParts} from './heroParts';
+import {headParts} from './heroShared';
+
+```
+
+2) Find this exact block:
+
+```
+  const green = '#12694a';
+  const greenDark = '#0d5a3e';
+  const tunic = a.robe ? ROBE : green;
+  const mint = '#34d399';
+  const brown = '#7c4a2a';
+  // Dark-wash skinny jeans (heroGearLegs.ts adds the rips and the studded belt).
+  const pants = a.jeans ? '#2c4f80' : '#0f172a';
+  // The Cozy Bathrobe turns the hood and cowl pink and fluffy.
+  const hood = a.robe ? ROBE : green;
+  const hoodRim = a.robe ? FLUFF : greenDark;
+
+  const root: Part[] = [
+```
+
+and replace it with:
+
+```
+  const green = '#12694a';
+  const greenDark = '#0d5a3e';
+  // The Leafy Bush Cloak brightens the tunic and cowl (heroGearBodies.ts adds the leaves).
+  const tunic = a.body ? '#16a34a' : green;
+  const mint = '#34d399';
+  const brown = '#7c4a2a';
+  // Olive cargo pants (heroGearPants.ts adds the pockets).
+  const pants = a.legs ? '#4d7c0f' : '#0f172a';
+  const hood = a.body ? '#15803d' : green;
+  const hoodRim = a.body ? '#14532d' : greenDark;
+
+  const root: Part[] = [
+```
+
+3) Find this exact block:
+
+```
+
+  // Cowl on the shoulders; the hood over it (a shell behind the face, a rim round it and a point at the back)
+  // turns to foil with the Tin Foil Crown (heroGearHead.ts).
+  torso.push({geo: sphere(0.36, 18, 12), color: hood, pos: [0, 1.45, 0.02], scale: [1.1, 0.42, 1]});
+  if (!a.crown) {
+    torso.push(
+      {geo: sphere(0.33, 20, 14), color: hood, pos: [0, 1.78, 0.09]},
+```
+
+and replace it with:
+
+```
+
+  // Cowl on the shoulders; the hood over it (a shell behind the face, a rim round it and a point at the back)
+  // gives way to the Frog Prince Hood (heroGearHats.ts).
+  torso.push({geo: sphere(0.36, 18, 12), color: hood, pos: [0, 1.45, 0.02], scale: [1.1, 0.42, 1]});
+  if (!a.head) {
+    torso.push(
+      {geo: sphere(0.33, 20, 14), color: hood, pos: [0, 1.78, 0.09]},
+```
+
+**7. `heroMonk.ts`** (5 edits):
+
+1) Find this exact block:
+
+```
+import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {type Armor, heroArm, heroLeg, type HeroParts} from './heroParts';
+import {ROBE} from './heroGearRobe';
+import {headParts, simpleFace} from './heroShared';
+
+```
+
+and replace it with:
+
+```
+import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {type Armor, heroArm, heroLeg, type HeroParts} from './heroParts';
+import {headParts, simpleFace} from './heroShared';
+
+```
+
+2) Find this exact block:
+
+```
+  const skin = '#e0ad82';
+  const skinDark = '#c99168';
+  const saffron = a.robe ? ROBE : '#ea8a1a';
+  const fold = a.robe ? '#fbd5e3' : '#c96f0e';
+  const sash = '#6d1f2c';
+  const cream = '#f7e3a1';
+  // Stonewashed denim (heroGearLegs.ts adds knee patches and a brass buckle).
+  const pants = a.jeans ? '#6f9fd4' : '#7b2a25';
+
+  const root: Part[] = [
+```
+
+and replace it with:
+
+```
+  const skin = '#e0ad82';
+  const skinDark = '#c99168';
+  // The Tangerine Gi brightens the tunic and adds orange sleeves (heroGearBodies.ts adds the prayer beads).
+  const saffron = a.body ? '#f97316' : '#ea8a1a';
+  const fold = a.body ? '#c2410c' : '#c96f0e';
+  const sash = '#6d1f2c';
+  const cream = '#f7e3a1';
+  // Pumpkin Pants (heroGearPants.ts adds the round legs and ankle wraps).
+  const pants = a.legs ? '#ea580c' : '#7b2a25';
+
+  const root: Part[] = [
+```
+
+3) Find this exact block:
+
+```
+  ];
+
+  // Topknot with a cream tie and two little tails; the Tin Foil Crown wraps it in foil (heroGearHead.ts).
+  {
+    torso.push(
+```
+
+and replace it with:
+
+```
+  ];
+
+  // Topknot with a cream tie and two little tails; the Sunrise Headband adds a gold ring round it (heroGearHats.ts).
+  {
+    torso.push(
+```
+
+4) Find this exact block:
+
+```
+  }
+
+  // The bathrobe drapes over the left shoulder only.
+  const [leftArm, leftForearm] = monkArm(-1, skin, cream, a.robe);
+  const [rightArm, rightForearm] = monkArm(1, skin, cream, false);
+  const [leftLeg, leftShin] = monkLeg(-0.15, pants, a);
+  const [rightLeg, rightShin] = monkLeg(0.15, pants, a);
+```
+
+and replace it with:
+
+```
+  }
+
+  const sleeve = a.body ? saffron : undefined;
+  const [leftArm, leftForearm] = monkArm(-1, skin, cream, sleeve);
+  const [rightArm, rightForearm] = monkArm(1, skin, cream, sleeve);
+  const [leftLeg, leftShin] = monkLeg(-0.15, pants, a);
+  const [rightLeg, rightShin] = monkLeg(0.15, pants, a);
+```
+
+5) Find this exact block:
+
+```
+
+/** The Barbarian's bare arm with cream wraps instead of a bracer, a second wrap and glowing knuckles. */
+function monkArm(side: number, skin: string, cream: string, robe: boolean): [Part[], Part[]] {
+  const [upper, fore] = heroArm(side, skin, cream, robe);
+  const x = 0.38 * side + 0.02 * side;
+  fore.push(
+```
+
+and replace it with:
+
+```
+
+/** The Barbarian's bare arm with cream wraps instead of a bracer, a second wrap and glowing knuckles. */
+function monkArm(side: number, skin: string, cream: string, sleeve?: string): [Part[], Part[]] {
+  const [upper, fore] = heroArm(side, skin, cream, sleeve);
+  const x = 0.38 * side + 0.02 * side;
+  fore.push(
+```
+
+**8. `heroRig.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+ * Shared hero rig: one body plan for every hero class, built from simple
+ * shapes the same way as the crowd rigs (parts baked into one mesh per bone
+ * and material), with class-specific heads and outfits and the four gear
+ * pieces, each drawn its own way per class (heroGear.ts).
+ *
+ * `<HeroModel />` is a drop-in for `HeroCharacter3D` (same props, same
+```
+
+and replace it with:
+
+```
+ * Shared hero rig: one body plan for every hero class, built from simple
+ * shapes the same way as the crowd rigs (parts baked into one mesh per bone
+ * and material), with class-specific heads and outfits and each class's
+ * own four gear pieces (heroGear.ts).
+ *
+ * `<HeroModel />` is a drop-in for `HeroCharacter3D` (same props, same
+```
+
+2) Find this exact block:
+
+```
+import {applyRival, rivalAccent, rivalFor} from './heroRivals';
+import {rogueParts} from './heroRogue';
+import {addGear} from './heroGear';
+import {HeroWeapon, MOUNTS} from './heroWeapons';
+```
+
+and replace it with:
+
+```
+import {applyRival, rivalAccent, rivalFor} from './heroRivals';
+import {rogueParts} from './heroRogue';
+import {gearSlots} from './classGear';
+import {addGear} from './heroGear';
+import {HeroWeapon, MOUNTS} from './heroWeapons';
+```
+
+3) Find this exact block:
+
+```
+  const materials = useMemo(createMaterials, []);
+  const baked = useMemo(() => {
+    const armor: Armor = {
+      jeans: ownedArmor.includes('dad_jeans'),
+      crown: ownedArmor.includes('tinfoil_crown'),
+      sandals: ownedArmor.includes('socks_sandals'),
+      robe: ownedArmor.includes('arch_bathrobe'),
+    };
+    const parts = applyRival(look, addGear(classId, armor, PART_BUILDERS[classId]!(armor)));
+    const out = {} as Record<HeroBone, BakedMesh[]>;
+```
+
+and replace it with:
+
+```
+  const materials = useMemo(createMaterials, []);
+  const baked = useMemo(() => {
+    const armor: Armor = gearSlots(classId, ownedArmor);
+    const parts = applyRival(look, addGear(classId, armor, PART_BUILDERS[classId]!(armor)));
+    const out = {} as Record<HeroBone, BakedMesh[]>;
+```
+
+Finally, delete these three files, which nothing uses any more: `heroGearHead.ts`, `heroGearLegs.ts` and `heroGearRobe.ts`.
+
+That's the full change.

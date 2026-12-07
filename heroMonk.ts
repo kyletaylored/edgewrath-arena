@@ -7,18 +7,18 @@
 
 import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
 import {type Armor, heroArm, heroLeg, type HeroParts} from './heroParts';
-import {ROBE} from './heroGearRobe';
 import {headParts, simpleFace} from './heroShared';
 
 export function monkParts(a: Armor): HeroParts {
   const skin = '#e0ad82';
   const skinDark = '#c99168';
-  const saffron = a.robe ? ROBE : '#ea8a1a';
-  const fold = a.robe ? '#fbd5e3' : '#c96f0e';
+  // The Tangerine Gi brightens the tunic and adds orange sleeves (heroGearBodies.ts adds the prayer beads).
+  const saffron = a.body ? '#f97316' : '#ea8a1a';
+  const fold = a.body ? '#c2410c' : '#c96f0e';
   const sash = '#6d1f2c';
   const cream = '#f7e3a1';
-  // Stonewashed denim (heroGearLegs.ts adds knee patches and a brass buckle).
-  const pants = a.jeans ? '#6f9fd4' : '#7b2a25';
+  // Pumpkin Pants (heroGearPants.ts adds the round legs and ankle wraps).
+  const pants = a.legs ? '#ea580c' : '#7b2a25';
 
   const root: Part[] = [
     {geo: cyl(0.28, 0.28, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
@@ -38,7 +38,7 @@ export function monkParts(a: Armor): HeroParts {
     {geo: box(0.08, 0.015, 0.02), color: '#7a3b2a', pos: [0, 1.62, -0.258]},
   ];
 
-  // Topknot with a cream tie and two little tails; the Tin Foil Crown wraps it in foil (heroGearHead.ts).
+  // Topknot with a cream tie and two little tails; the Sunrise Headband adds a gold ring round it (heroGearHats.ts).
   {
     torso.push(
       {geo: sphere(0.095, 14, 10), color: skinDark, pos: [0, 2.08, 0.04]},
@@ -48,17 +48,17 @@ export function monkParts(a: Armor): HeroParts {
     );
   }
 
-  // The bathrobe drapes over the left shoulder only.
-  const [leftArm, leftForearm] = monkArm(-1, skin, cream, a.robe);
-  const [rightArm, rightForearm] = monkArm(1, skin, cream, false);
+  const sleeve = a.body ? saffron : undefined;
+  const [leftArm, leftForearm] = monkArm(-1, skin, cream, sleeve);
+  const [rightArm, rightForearm] = monkArm(1, skin, cream, sleeve);
   const [leftLeg, leftShin] = monkLeg(-0.15, pants, a);
   const [rightLeg, rightShin] = monkLeg(0.15, pants, a);
   return {root, torso, leftArm, rightArm, leftForearm, rightForearm, leftLeg, rightLeg, leftShin, rightShin};
 }
 
 /** The Barbarian's bare arm with cream wraps instead of a bracer, a second wrap and glowing knuckles. */
-function monkArm(side: number, skin: string, cream: string, robe: boolean): [Part[], Part[]] {
-  const [upper, fore] = heroArm(side, skin, cream, robe);
+function monkArm(side: number, skin: string, cream: string, sleeve?: string): [Part[], Part[]] {
+  const [upper, fore] = heroArm(side, skin, cream, sleeve);
   const x = 0.38 * side + 0.02 * side;
   fore.push(
     {geo: torus(0.105, 0.03), color: cream, pos: [x, 0.9, 0], rot: [HALF_PI, 0, 0]},

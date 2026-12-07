@@ -320,7 +320,7 @@ interface SceneProps {
   assistOnRef: MutableRefObject<boolean>;
 }
 
-/** Computes aggregate hero stats from class + silly armor + upgrades. */
+/** Computes aggregate hero stats from class + class gear + upgrades. */
 function computeHeroStats(loadout: HeroLoadout) {
   const cls = HERO_CLASSES[loadout.classId];
   const baseHealthScale = getConfig('playerBaseHealth') / 140;
@@ -330,16 +330,25 @@ function computeHeroStats(loadout: HeroLoadout) {
   let damageMult = cls.damageMult;
   let specialRecharge = 1.0;
   let hpRegen = 0;
+  let critChance = cls.critChance;
+  let attackSpeedMult = cls.attackSpeedMult;
+  let extraBeeChance = loadout.classId === 'wizard' ? 0.25 : 0;
+  let magnetBonus = 0;
 
   for (const armorId of loadout.ownedArmor) {
     const a = ARMORS[armorId];
-    if (!a) continue;
+    // Only the hero's own class gear counts (and shows).
+    if (!a || a.classId !== loadout.classId) continue;
     maxHp += a.hpBonus;
     defense += a.defenseBonus;
     speedMult += a.speedBonus;
     damageMult += a.damageBonus;
     specialRecharge += a.specialRechargeBonus;
-    if (armorId === 'arch_bathrobe') hpRegen += 1.6;
+    hpRegen += a.regen ?? 0;
+    extraBeeChance += a.beeChance ?? 0;
+    critChance += a.critBonus ?? 0;
+    attackSpeedMult *= 1 + (a.attackSpeedBonus ?? 0);
+    magnetBonus += a.magnetBonus ?? 0;
   }
 
 
@@ -353,8 +362,8 @@ function computeHeroStats(loadout: HeroLoadout) {
     defense: Math.min(0.65, defense),
     speed: getConfig('playerMoveSpeed') * speedMult,
     damageMult,
-    critChance: cls.critChance,
-    attackSpeedMult: cls.attackSpeedMult,
+    critChance,
+    attackSpeedMult,
     specialCooldown:
       (getConfig('specialCooldownSec') / specialRecharge) *
       (hasHyperWrath ? 0.75 : 1.0),
@@ -362,10 +371,8 @@ function computeHeroStats(loadout: HeroLoadout) {
     hpRegen,
     hasBeesEverywhere,
     hasSquireUpgrade,
-    extraBeeChance:
-      (loadout.classId === 'wizard' ? 0.25 : 0) +
-      (loadout.ownedArmor.includes('tinfoil_crown') ? 0.2 : 0),
-    magnetBonus: 0,
+    extraBeeChance,
+    magnetBonus,
     xpMult: 1,
   }, loadout.shopLevels);
 }

@@ -3,7 +3,7 @@
 //   ?cam=game     the in-game camera angle (default)
 //   ?solo=<kind>  one crowd rig alone at the origin, e.g. ?solo=skeleton (also goblin, brute, archer, bat, bomber, shield)
 //   ?cam=front    with solo, a close three-quarter view for comparing against concept art
-//   ?hero=<class>&armor=<id,id>  the hero rig alone, e.g. ?hero=barbarian&armor=dad_jeans&cam=front
+//   ?hero=<class>&armor=<id|slot,...>  the hero rig alone, e.g. ?hero=barbarian&armor=head,feet&cam=front (armor=all for the full set)
 //   ?rival=<grog|pip|aurelia|vex|zane>  a rival champion alone, with its stage's weapons (weapons= still overrides)
 //   ?ally=1 | ?ally=golden  Sir Bumbles alone (standard or Golden Squire); attack=1 swings every 1.15 s, walk=1 walks him forward on a loop
 //   ?zoom=1.4     pull the camera back (e.g. to fit a tall hat)
@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import {GoblinMesh3D, SkeletonMesh3D} from '../components/ArenaModels';
 import {CrowdRenderer, type CrowdEnemy, type CrowdHandle} from '../crowd';
 import {type AllyAnim, SquireAllyModel} from '../allyRig';
+import {gearForClass} from '../classGear';
 import {HeroModel} from '../heroRig';
 import {PostEffects, SceneEnvironment} from '../lookdev';
 import type {ArmorId, HeroClassId, WeaponId} from '../types';
@@ -40,7 +41,13 @@ const RIVALS: Record<string, [HeroClassId, WeaponId, WeaponId, string]> = {
 };
 const rival = RIVALS[params.get('rival') ?? ''];
 const hero = (params.get('hero') as HeroClassId | null) ?? rival?.[0] ?? null;
-const heroArmor = (params.get('armor')?.split(',').filter(Boolean) ?? []) as ArmorId[];
+// Gear by id, or by slot name (head, body, legs, feet, all) for the hero's own class pieces.
+const heroArmor = (params.get('armor')?.split(',').filter(Boolean) ?? []).flatMap((a): ArmorId[] => {
+  const own = hero ? gearForClass(hero) : [];
+  if (a === 'all') return own.map((g) => g.id);
+  const bySlot = own.find((g) => g.slot === a);
+  return [bySlot ? bySlot.id : (a as ArmorId)];
+});
 const ally = params.get('ally');
 const solo = params.get('solo') ?? (hero ? 'hero' : ally ? 'ally' : null);
 const cam = params.get('cam') ?? 'game';

@@ -5,7 +5,6 @@
 
 import {
   Axe,
-  Bath,
   Bird,
   BowArrow,
   Bug,
@@ -68,11 +67,12 @@ export const WEAPON_ICONS: Record<string, LucideIcon> = {
 };
 
 
+/** Class gear icons by slot (classGear.ts). */
 export const ARMOR_ICONS: Record<string, LucideIcon> = {
-  dad_jeans: Shield,
-  tinfoil_crown: Crown,
-  socks_sandals: Footprints,
-  arch_bathrobe: Bath,
+  head: Crown,
+  body: ShieldPlus,
+  legs: Shield,
+  feet: Footprints,
 };
 
 export const MOVE_ICONS: Record<string, LucideIcon> = {
