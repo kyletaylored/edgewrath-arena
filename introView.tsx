@@ -128,6 +128,7 @@ export function IntroOverlay({
 }) {
   const s = useIntroUi();
 
+
   // Any key (except the pause key) skips to the countdown.
   useEffect(() => {
     if (!s.running) return;

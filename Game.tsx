@@ -952,6 +952,8 @@ function Scene({
 
 
 
+      
+
       const champion = wave.rival && wave.partner ? `${championShortName(wave.rival.name)} & ${championShortName(wave.partner.name)}` : wave.rival?.name ?? wave.boss?.name;
       if (waveIdx > 0) {
         simRef.current.bannerText = champion ? `${champion.toUpperCase()} ${wave.partner ? 'ENTER' : 'ENTERS'} THE ARENA!` : `WAVE ${waveIdx + 1} INCOMING!`;
@@ -2680,6 +2682,7 @@ function Scene({
   );
 }
 
+
 /** Sun directional light with bounded shadow frustum following the camera. */
 function SunLight({color, intensity}: {color: string; intensity: number}) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
@@ -2891,6 +2894,7 @@ export const Game = React.memo(function Game({
               <SunLight color={lighting.sunColor} intensity={lighting.sunIntensity} />
               <hemisphereLight color={lighting.hemiSky} groundColor={lighting.hemiGround} intensity={lighting.hemiIntensity} />
               <SceneEnvironment />
+
 
               <Physics
                 gravity={[0, getConfig('gravity'), 0]}

@@ -58,8 +58,22 @@ export const HALO = 3;
 
 // One record per pooled piece, `STRIDE` floats each.
 export const STRIDE = 16;
-export const PX = 0, PY = 1, PZ = 2, VX = 3, VY = 4, VZ = 5, AGE = 6, LIFE = 7, W0 = 8, W1 = 9;
-export const PAL = 10, HEAT0 = 11, HEAT1 = 12, KIND = 13, DELAY = 14, RISE = 15;
+export const PX = 0;
+export const PY = 1;
+export const PZ = 2;
+export const VX = 3;
+export const VY = 4;
+export const VZ = 5;
+export const AGE = 6;
+export const LIFE = 7;
+export const W0 = 8;
+export const W1 = 9;
+export const PAL = 10;
+export const HEAT0 = 11;
+export const HEAT1 = 12;
+export const KIND = 13;
+export const DELAY = 14;
+export const RISE = 15;
 export const PIECES = 1600;
 export const pieces = new Float32Array(PIECES * STRIDE);
 let cursor = 0;

@@ -36,6 +36,7 @@ import {wizardParts} from './heroWizard';
 import {tintMaterial, useArenaTheme} from './arenaThemes';
 import {type ArmorId, type HeroClassId, type WeaponId} from './types';
 
+
 /** The part builder for each class. Any class without one falls back to HeroCharacter3D. */
 const PART_BUILDERS: Partial<Record<HeroClassId, (a: Armor) => HeroParts>> = {
   barbarian: barbarianParts,
@@ -121,6 +122,8 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
     tintMaterial(materials.body, rival ? foeTint : null);
     tintMaterial(materials.metal, rival ? foeTint : null);
   }, [materials, rival, foeTint]);
+
+
 
 
   const scaleRef = useRef<THREE.Group>(null);
