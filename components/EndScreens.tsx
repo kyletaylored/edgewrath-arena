@@ -6,13 +6,22 @@
  */
 
 import { RotateCw, ShieldOff, Trophy, Users } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TOTAL_LEVELS } from '../constants';
 import { finishRun } from '../runStats';
 import type { HeroLoadout, StageDef } from '../types';
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { FantasyButton, FantasyPanel, Medallion, OrnateDivider } from './FantasyUi';
 import { RunSummaryView } from './RunSummary';
+
+/** Focuses the screen's main button without scrolling to it: the summary is taller than the panel, and a plain focus (or autoFocus) scrolled the panel down to the button, cutting off the title and score. MenuOverlay's own focus is turned off so it doesn't scroll first. */
+function useFocusMainButton() {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        ref.current?.querySelector<HTMLElement>('[data-testid="start-button"]')?.focus({ preventScroll: true });
+    }, []);
+    return ref;
+}
 
 export interface GameOverScreenProps {
     username: string;
@@ -37,10 +46,11 @@ export function GameOverScreen({
 }: GameOverScreenProps) {
     // Read once when the screen opens; the counters stay put until the next run starts.
     const [summary] = useState(() => finishRun(gameState.score, currentStage.level, false, loadout.shopLevels));
+    const focusRef = useFocusMainButton();
     return (
-        <MenuOverlay tone="danger" zIndex={40}>
+        <MenuOverlay tone="danger" zIndex={40} autoFocus={false}>
             <FantasyPanel tone="danger" className="ew-rise sm:!max-w-xl">
-                <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
+                <div ref={focusRef} className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
                     <Medallion size={64} color="#f87171" className="mt-1 [@media(max-height:450px)]:!hidden">
                         <ShieldOff size={30} />
                     </Medallion>
@@ -55,7 +65,6 @@ export function GameOverScreen({
                     <FantasyButton
                         variant="gold"
                         size="lg"
-                        autoFocus
                         onClick={initGame}
                         data-testid="start-button"
                         className="w-full">
@@ -108,10 +117,11 @@ export function VictoryScreen({
     resetGame,
 }: VictoryScreenProps) {
     const [summary] = useState(() => finishRun(gameState.score, TOTAL_LEVELS, true, loadout.shopLevels));
+    const focusRef = useFocusMainButton();
     return (
-        <MenuOverlay tone="victory" zIndex={40}>
+        <MenuOverlay tone="victory" zIndex={40} autoFocus={false}>
             <FantasyPanel tone="victory" className="ew-rise sm:!max-w-xl">
-                <div className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
+                <div ref={focusRef} className="w-full flex flex-col items-center gap-3 [@media(max-height:450px)]:gap-1.5">
                     <div className="relative mt-1 [@media(max-height:450px)]:hidden">
                         <div
                             className="ew-anim absolute -inset-5 rounded-full"
@@ -132,7 +142,6 @@ export function VictoryScreen({
                     <FantasyButton
                         variant="emerald"
                         size="lg"
-                        autoFocus
                         onClick={resetGame}
                         data-testid="start-button"
                         className="w-full">
