@@ -34,7 +34,8 @@ export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number}> =
   sun_mace: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
   chi_glove: {pos: [0, -0.66, -0.06], wrist: 0},
   greatsword: {pos: [0, -0.58, -0.32], rot: [-0.55, 0, 0]},
-  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, 0, 0]},
+  // Modelled flat across the body like the cleaver, so it gets the same quarter turn.
+  throwing_axe: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
   tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
   sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
   hand_crossbow: {pos: [0, -0.58, -0.22]},

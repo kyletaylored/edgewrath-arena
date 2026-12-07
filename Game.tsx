@@ -87,6 +87,7 @@ import {clearFireFx, stepFireFx} from './fireFxEffects';
 import {FireFxView} from './fireFxView';
 import {ChestFx, clearChestFx, openChest} from './chestFx';
 import {clearEnemyArrows, EnemyArrows, spawnEnemyArrow, stepEnemyArrows} from './enemyArrows';
+import {isTomahawkShot, TomahawkShots} from './tomahawkShots';
 import {IgnisRexModel} from './ignisRex';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
@@ -2238,8 +2239,8 @@ function Scene({
 
       if (projMesh) {
         if (p.active) {
-          // Fire shots are drawn as flames instead (fireFx.ts).
-          const ps = isFireShot(p) ? 0 : p.scale;
+          // Fire shots are drawn as flames instead (fireFx.ts), and tomahawks as spinning tomahawks (tomahawkShots.tsx).
+          const ps = isFireShot(p) || isTomahawkShot(p) ? 0 : p.scale;
           _dummyObj.position.set(p.x, p.y, p.z);
           _dummyObj.scale.set(ps, ps, ps);
           _dummyObj.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
@@ -2603,6 +2604,7 @@ function Scene({
       <SpecialFxView />
       <FireFxView />
       <EnemyArrows />
+      <TomahawkShots shots={simRef.current.projectiles} />
       <ChestFx />
       <IntroFx />
 

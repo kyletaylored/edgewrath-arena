@@ -1,7 +1,7 @@
 /**
  * Skeleton archers' arrows: a pool of real arrows (shaft, head and fletching)
- * that fly in a shallow arc with a faint trail and stick in the ground for a
- * moment when they miss.
+ * that fly in a shallow arc and stick in the ground for a moment when they
+ * miss. There's no trail behind them: with one, an arrow read as a very long arrow.
  *
  * The arc is only for show. Hits are checked flat on the ground plane with the
  * same radius and life as the old round shots, so dodging works as before.
@@ -31,7 +31,6 @@ const ARC = 1.1;
 /** How long a missed arrow stays stuck, and the fade at the end of that. */
 const STUCK_TIME = 1.4;
 const FADE = 0.35;
-const TRAIL_LEN = 1.3;
 /** Drawn a little larger than life so it reads from the game camera. */
 const ARROW_SCALE = 1.25;
 
@@ -161,32 +160,24 @@ _obj.rotation.order = 'YXZ';
 
 export function EnemyArrows() {
   const arrowRef = useRef<THREE.InstancedMesh>(null);
-  const trailRef = useRef<THREE.InstancedMesh>(null);
-  const res = useMemo(() => {
-    const trailGeo = new THREE.BoxGeometry(1, 1, 1);
-    // The trail streams out behind the arrow (along -Z from its centre).
-    trailGeo.translate(0, 0, -0.95);
-    return {
+  const res = useMemo(
+    () => ({
       arrowGeo: makeArrowGeometry(),
       arrowMat: new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.6}),
-      trailGeo,
-      trailMat: new THREE.MeshBasicMaterial({color: '#fff7e0', transparent: true, opacity: 0.32, depthWrite: false}),
-    };
-  }, []);
+    }),
+    [],
+  );
   useEffect(
     () => () => {
       res.arrowGeo.dispose();
       res.arrowMat.dispose();
-      res.trailGeo.dispose();
-      res.trailMat.dispose();
     },
     [res],
   );
 
   useFrame(() => {
     const am = arrowRef.current;
-    const tm = trailRef.current;
-    if (!am || !tm) return;
+    if (!am) return;
     for (let i = 0; i < MAX_ARROWS; i++) {
       const a = arrows[i];
       if (!a.active) {
@@ -194,7 +185,6 @@ export function EnemyArrows() {
         _obj.scale.set(0, 0, 0);
         _obj.updateMatrix();
         am.setMatrixAt(i, _obj.matrix);
-        tm.setMatrixAt(i, _obj.matrix);
         continue;
       }
       // Stuck arrows shrink away at the end instead of popping out.
@@ -204,24 +194,11 @@ export function EnemyArrows() {
       _obj.scale.set(k, k, k);
       _obj.updateMatrix();
       am.setMatrixAt(i, _obj.matrix);
-      if (a.stuck > 0) {
-        _obj.scale.set(0, 0, 0);
-      } else {
-        // The trail grows in over the first moments of flight.
-        _obj.scale.set(0.05, 0.05, TRAIL_LEN * Math.min(1, a.age / 0.15));
-      }
-      _obj.position.set(a.x, a.y, a.z);
-      _obj.updateMatrix();
-      tm.setMatrixAt(i, _obj.matrix);
     }
     am.instanceMatrix.needsUpdate = true;
-    tm.instanceMatrix.needsUpdate = true;
   });
 
   return (
-    <group>
-      <instancedMesh ref={arrowRef} args={[res.arrowGeo, res.arrowMat, MAX_ARROWS]} castShadow frustumCulled={false} />
-      <instancedMesh ref={trailRef} args={[res.trailGeo, res.trailMat, MAX_ARROWS]} frustumCulled={false} />
-    </group>
+    <instancedMesh ref={arrowRef} args={[res.arrowGeo, res.arrowMat, MAX_ARROWS]} castShadow frustumCulled={false} />
   );
 }
