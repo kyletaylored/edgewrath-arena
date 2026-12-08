@@ -11,13 +11,13 @@ import React from 'react';
 import {
     ARENA_STAGES,
     ARMOR_LIST,
-    SHOP_WEAPON_IDS,
-    STARTER_WEAPON_IDS,
+    HERO_CLASSES,
     TOTAL_LEVELS,
     UPGRADE_LIST,
     WEAPONS,
 } from '../constants';
-import type { ArmorId, HeroLoadout, StageDef, UpgradeId, WeaponId } from '../types';
+import type { ArmorId, HeroClassId, HeroLoadout, StageDef, UpgradeId, WeaponId } from '../types';
+import { CLASS_SHOP_WEAPONS } from '../classWeapons';
 import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
 import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
 import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIcons';
@@ -25,6 +25,12 @@ import { ShopStatsGrid } from './ShopStatsGrid';
 import { themeForLevel } from '../arenaThemes';
 
 export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
+
+/** The Weapons tab lists the class's two starters, then the weapons it can buy (classWeapons.ts). */
+function classWeaponIds(classId: HeroClassId): WeaponId[] {
+    const cls = HERO_CLASSES[classId];
+    return [cls.defaultLeft, cls.defaultRight, ...CLASS_SHOP_WEAPONS[classId]];
+}
 
 export interface ShopScreenProps {
     loadout: HeroLoadout;
@@ -217,7 +223,7 @@ export function ShopScreen({
                             })}
 
                         {shopTab === 'weapons' &&
-                            [...SHOP_WEAPON_IDS, ...STARTER_WEAPON_IDS].map((wId) => {
+                            classWeaponIds(loadout.classId).map((wId) => {
                                 const w = WEAPONS[wId];
                                 const owned = loadout.ownedWeapons.includes(wId);
                                 const inLeft = loadout.leftWeapon === wId;

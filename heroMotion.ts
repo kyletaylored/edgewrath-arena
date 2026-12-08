@@ -59,10 +59,23 @@ const RANGED: AttackStyle = {
   strikeEase: easeOut,
 };
 
+/** Lunge: elbow drawn back, then the arm shoots straight out with the point leading (the lance and the rapier). */
+const THRUST: AttackStyle = {
+  windup: {sx: 0.7, sz: 0.2, el: 1.5, wr: -1.2, yaw: -0.3, pitch: 0.05, dip: 0},
+  strike: {sx: 1.55, sz: -0.05, el: 0.05, wr: -1.9, yaw: 0.3, pitch: -0.2, dip: 0.06},
+  follow: {sx: 1.45, sz: -0.05, el: 0.1, wr: -1.85, yaw: 0.28, pitch: -0.18, dip: 0.05},
+  times: [0.07, 0.12, 0.22],
+  strikeEase: easeOut,
+};
+
+/** Thrown weapons and the lute's bonk use the overarm close-range swing even though they fire a shot. */
+const OVERARM = new Set<WeaponId>(['throwing_axe', 'battle_lute', 'twin_hatchet', 'judgement_hammer', 'rope_dart']);
+const THRUSTS = new Set<WeaponId>(['dawn_lance', 'quick_rapier']);
+
 export function attackStyle(weaponId: WeaponId): AttackStyle {
   const w = WEAPONS[weaponId];
-  // The tomahawk is thrown overarm and the lute is swung like a club, so both use the close-range swing.
-  return w && w.projectileSpeed > 0 && weaponId !== 'throwing_axe' && weaponId !== 'battle_lute' ? RANGED : MELEE;
+  if (THRUSTS.has(weaponId)) return THRUST;
+  return w && w.projectileSpeed > 0 && !OVERARM.has(weaponId) ? RANGED : MELEE;
 }
 
 export function sampleAttack(style: AttackStyle, time: number, base: Pose, side: number): Pose {

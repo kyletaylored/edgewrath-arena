@@ -10,6 +10,7 @@ import {
   type WeaponId,
 } from './types';
 import {type MusicTrack} from './utils/helper';
+import {CLASS_WEAPONS} from './classWeapons';
 
 /** Visual theme palette & typography for EdgeWrath Arena. */
 export const THEME = {
@@ -770,6 +771,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     starter: true,
     desc: 'Monk: flings a spinning golden chi ring through the crowd.',
   },
+  // Each class's three armory weapons (classWeapons.ts).
+  ...CLASS_WEAPONS,
 };
 
 

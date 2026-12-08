@@ -1,0 +1,440 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 4 of 4 for batch 64 (class weapons), the last one. It switches the new weapons on: adds them to the weapon list, gives each one its place in the hand, its model, an icon and a lunge for the lance and rapier, and makes the armory's Dual Hands tab list only the current class's two starting weapons plus the ones it can buy (its three new weapons, and for the Wizard, Barbarian and Bard also the Swarm Scepter, the greatsword or the dragon cannon).
+
+**1. `types.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+}
+
+// ============================================================================
+// EdgeWrath Arena RPG Types
+```
+
+and replace it with:
+
+```
+}
+
+import {type ClassWeaponId} from './classWeapons';
+
+// ============================================================================
+// EdgeWrath Arena RPG Types
+```
+
+2) Find this exact block:
+
+```
+  | 'sun_shield'
+  | 'hand_crossbow'
+  | 'chi_ring';
+
+export type ArmorId =
+```
+
+and replace it with:
+
+```
+  | 'sun_shield'
+  | 'hand_crossbow'
+  | 'chi_ring'
+  | ClassWeaponId;
+
+export type ArmorId =
+```
+
+**2. `constants.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+} from './types';
+import {type MusicTrack} from './utils/helper';
+
+/** Visual theme palette & typography for EdgeWrath Arena. */
+```
+
+and replace it with:
+
+```
+} from './types';
+import {type MusicTrack} from './utils/helper';
+import {CLASS_WEAPONS} from './classWeapons';
+
+/** Visual theme palette & typography for EdgeWrath Arena. */
+```
+
+2) Find this exact block:
+
+```
+    desc: 'Monk: flings a spinning golden chi ring through the crowd.',
+  },
+};
+
+```
+
+and replace it with:
+
+```
+    desc: 'Monk: flings a spinning golden chi ring through the crowd.',
+  },
+  // Each class's three armory weapons (classWeapons.ts).
+  ...CLASS_WEAPONS,
+};
+
+```
+
+**3. `heroWeapons.tsx`** (4 edits):
+
+1) Find this exact block:
+
+```
+import {chiRing, handCrossbow, sunShield, tambourine, tomahawk} from './heroWeaponPartsClass';
+import {beeStaff, dragonCannon, lute, pistol, swarmScepter} from './heroWeaponPartsRanged';
+import {type WeaponId} from './types';
+
+```
+
+and replace it with:
+
+```
+import {chiRing, handCrossbow, sunShield, tambourine, tomahawk} from './heroWeaponPartsClass';
+import {beeStaff, dragonCannon, lute, pistol, swarmScepter} from './heroWeaponPartsRanged';
+import {quakeMaul, twinHatchet, warHorn} from './heroWeaponPartsBarbarian';
+import {heartHarp, panPipes, rattleDrum} from './heroWeaponPartsBard';
+import {boStaff, lotusPalm, ropeDart} from './heroWeaponPartsMonk';
+import {dawnLance, judgementHammer, sanctusBell} from './heroWeaponPartsPaladin';
+import {blowgun, knifeFan, quickRapier} from './heroWeaponPartsRogue';
+import {cometStaff, frostWand, spellblade} from './heroWeaponPartsWizard';
+import {type WeaponId} from './types';
+
+```
+
+2) Find this exact block:
+
+```
+  hand_crossbow: {pos: [0, -0.58, -0.22]},
+  chi_ring: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
+};
+
+```
+
+and replace it with:
+
+```
+  hand_crossbow: {pos: [0, -0.58, -0.22]},
+  chi_ring: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
+  // Each class's armory weapons (classWeapons.ts).
+  quake_maul: {pos: [0, -0.58, -0.3], rot: [-0.55, 0, 0]},
+  twin_hatchet: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
+  war_horn: {pos: [0, -0.58, -0.22]},
+  spellblade: {pos: [0, -0.6, -0.24], rot: [-0.6, 0, 0]},
+  frost_wand: {pos: [0, -0.58, -0.26], rot: [-0.25, 0, 0]},
+  comet_staff: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
+  rattle_drum: {pos: [0, -0.58, -0.24], rot: [-0.45, 0, 0]},
+  pan_pipes: {pos: [0, -0.6, -0.24], rot: [-0.3, 0, 0]},
+  heart_harp: {pos: [0, -0.6, -0.24], rot: [-0.2, 0, 0]},
+  dawn_lance: {pos: [0, -0.58, -0.26], rot: [-0.9, 0, 0]},
+  judgement_hammer: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
+  sanctus_bell: {pos: [0, -0.6, -0.24], rot: [-0.1, 0, 0]},
+  quick_rapier: {pos: [0, -0.6, -0.24], rot: [-0.8, 0, 0]},
+  knife_fan: {pos: [0, -0.6, -0.24], rot: [-0.5, 0, 0]},
+  blowgun: {pos: [0, -0.58, -0.22]},
+  bo_staff: {pos: [0, -0.6, -0.24], rot: [-1.1, 0, 0.3]},
+  rope_dart: {pos: [0, -0.6, -0.24], rot: [-0.4, 0, 0]},
+  lotus_palm: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
+};
+
+```
+
+3) Find this exact block:
+
+```
+  hand_crossbow: handCrossbow,
+  chi_ring: chiRing,
+};
+
+```
+
+and replace it with:
+
+```
+  hand_crossbow: handCrossbow,
+  chi_ring: chiRing,
+  quake_maul: quakeMaul,
+  twin_hatchet: twinHatchet,
+  war_horn: warHorn,
+  spellblade,
+  frost_wand: frostWand,
+  comet_staff: cometStaff,
+  rattle_drum: rattleDrum,
+  pan_pipes: panPipes,
+  heart_harp: heartHarp,
+  dawn_lance: dawnLance,
+  judgement_hammer: judgementHammer,
+  sanctus_bell: sanctusBell,
+  quick_rapier: quickRapier,
+  knife_fan: knifeFan,
+  blowgun,
+  bo_staff: boStaff,
+  rope_dart: ropeDart,
+  lotus_palm: lotusPalm,
+};
+
+```
+
+4) Find this exact block:
+
+```
+  duck_wand: {center: [0, 0.68, 0], speed: 2.4},
+  chi_ring: {center: [0, 0.42, 0], speed: 3.2},
+};
+
+```
+
+and replace it with:
+
+```
+  duck_wand: {center: [0, 0.68, 0], speed: 2.4},
+  chi_ring: {center: [0, 0.42, 0], speed: 3.2},
+  comet_staff: {center: [0, 1.0, 0], speed: 2.0},
+  lotus_palm: {center: [0, 0.36, 0], speed: 1.4},
+};
+
+```
+
+**4. `components/fantasyIcons.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+  Axe,
+  Bath,
+  Bird,
+  BowArrow,
+```
+
+and replace it with:
+
+```
+  Axe,
+  Bath,
+  Bell,
+  Bird,
+  BowArrow,
+```
+
+2) Find this exact block:
+
+```
+  Flame,
+  FlameKindling,
+  Footprints,
+  Guitar,
+  Hand,
+  HandFist,
+  HeartPulse,
+  Magnet,
+  Music,
+  Shield,
+  ShieldHalf,
+  ShieldPlus,
+  Sparkles,
+  Sun,
+  Sword,
+  Swords,
+  Users,
+  VenetianMask,
+```
+
+and replace it with:
+
+```
+  Flame,
+  FlameKindling,
+  Flower2,
+  Footprints,
+  Gavel,
+  Guitar,
+  Hammer,
+  Hand,
+  HandFist,
+  Heart,
+  HeartPulse,
+  Magnet,
+  Megaphone,
+  Music,
+  Music4,
+  Shield,
+  ShieldHalf,
+  ShieldPlus,
+  Slice,
+  Snowflake,
+  Sparkles,
+  Spline,
+  Sun,
+  Sword,
+  Swords,
+  Target,
+  Users,
+  VenetianMask,
+```
+
+3) Find this exact block:
+
+```
+  hand_crossbow: BowArrow,
+  chi_ring: CircleDot,
+};
+
+```
+
+and replace it with:
+
+```
+  hand_crossbow: BowArrow,
+  chi_ring: CircleDot,
+  quake_maul: Hammer,
+  twin_hatchet: Axe,
+  war_horn: Megaphone,
+  spellblade: Sword,
+  frost_wand: Snowflake,
+  comet_staff: Flame,
+  rattle_drum: Drum,
+  pan_pipes: Music4,
+  heart_harp: Heart,
+  dawn_lance: Swords,
+  judgement_hammer: Gavel,
+  sanctus_bell: Bell,
+  quick_rapier: Sword,
+  knife_fan: Slice,
+  blowgun: Target,
+  bo_staff: Wind,
+  rope_dart: Spline,
+  lotus_palm: Flower2,
+};
+
+```
+
+**5. `heroMotion.ts`** (1 edit):
+
+1) Find this exact block:
+
+```
+};
+
+export function attackStyle(weaponId: WeaponId): AttackStyle {
+  const w = WEAPONS[weaponId];
+  // The tomahawk is thrown overarm and the lute is swung like a club, so both use the close-range swing.
+  return w && w.projectileSpeed > 0 && weaponId !== 'throwing_axe' && weaponId !== 'battle_lute' ? RANGED : MELEE;
+}
+
+```
+
+and replace it with:
+
+```
+};
+
+/** Lunge: elbow drawn back, then the arm shoots straight out with the point leading (the lance and the rapier). */
+const THRUST: AttackStyle = {
+  windup: {sx: 0.7, sz: 0.2, el: 1.5, wr: -1.2, yaw: -0.3, pitch: 0.05, dip: 0},
+  strike: {sx: 1.55, sz: -0.05, el: 0.05, wr: -1.9, yaw: 0.3, pitch: -0.2, dip: 0.06},
+  follow: {sx: 1.45, sz: -0.05, el: 0.1, wr: -1.85, yaw: 0.28, pitch: -0.18, dip: 0.05},
+  times: [0.07, 0.12, 0.22],
+  strikeEase: easeOut,
+};
+
+/** Thrown weapons and the lute's bonk use the overarm close-range swing even though they fire a shot. */
+const OVERARM = new Set<WeaponId>(['throwing_axe', 'battle_lute', 'twin_hatchet', 'judgement_hammer', 'rope_dart']);
+const THRUSTS = new Set<WeaponId>(['dawn_lance', 'quick_rapier']);
+
+export function attackStyle(weaponId: WeaponId): AttackStyle {
+  const w = WEAPONS[weaponId];
+  if (THRUSTS.has(weaponId)) return THRUST;
+  return w && w.projectileSpeed > 0 && !OVERARM.has(weaponId) ? RANGED : MELEE;
+}
+
+```
+
+**6. `components/ShopScreen.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+    ARENA_STAGES,
+    ARMOR_LIST,
+    SHOP_WEAPON_IDS,
+    STARTER_WEAPON_IDS,
+    TOTAL_LEVELS,
+    UPGRADE_LIST,
+    WEAPONS,
+} from '../constants';
+import type { ArmorId, HeroLoadout, StageDef, UpgradeId, WeaponId } from '../types';
+import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
+import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
+```
+
+and replace it with:
+
+```
+    ARENA_STAGES,
+    ARMOR_LIST,
+    HERO_CLASSES,
+    TOTAL_LEVELS,
+    UPGRADE_LIST,
+    WEAPONS,
+} from '../constants';
+import type { ArmorId, HeroClassId, HeroLoadout, StageDef, UpgradeId, WeaponId } from '../types';
+import { CLASS_SHOP_WEAPONS } from '../classWeapons';
+import { gameAudio, type GameState, MenuOverlay } from '../utils/helper';
+import { BannerHeader, FantasyButton, FantasyPanel, Medallion } from './FantasyUi';
+```
+
+2) Find this exact block:
+
+```
+
+export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
+
+export interface ShopScreenProps {
+```
+
+and replace it with:
+
+```
+
+export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
+
+/** The Weapons tab lists the class's two starters, then the weapons it can buy (classWeapons.ts). */
+function classWeaponIds(classId: HeroClassId): WeaponId[] {
+    const cls = HERO_CLASSES[classId];
+    return [cls.defaultLeft, cls.defaultRight, ...CLASS_SHOP_WEAPONS[classId]];
+}
+
+export interface ShopScreenProps {
+```
+
+3) Find this exact block:
+
+```
+
+                        {shopTab === 'weapons' &&
+                            [...SHOP_WEAPON_IDS, ...STARTER_WEAPON_IDS].map((wId) => {
+                                const w = WEAPONS[wId];
+                                const owned = loadout.ownedWeapons.includes(wId);
+```
+
+and replace it with:
+
+```
+
+                        {shopTab === 'weapons' &&
+                            classWeaponIds(loadout.classId).map((wId) => {
+                                const w = WEAPONS[wId];
+                                const owned = loadout.ownedWeapons.includes(wId);
+```
+
+That's the full change.

@@ -1,5 +1,5 @@
 // Plays one stage start to finish with a simple bot and reports how it went, for balance checks.
-// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, CDP_PORT, EXTRA='<js expression>' added to the summary, SHOT_BOSS=1 to screenshot the champion's arrival)
+// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, WEAPONS=left,right (stage 2 and up), CDP_PORT, EXTRA='<js expression>' added to the summary, SHOT_BOSS=1 to screenshot the champion's arrival)
 // The bot kites in wide loops (SEG seconds per direction), fires the special whenever it's ready, and takes the
 // first upgrade card. It starts each stage fresh: level 1, starting weapons, no gold or gear from earlier stages,
 // so it's weaker than a player who has been shopping, and much less clever about dodging.
@@ -14,7 +14,7 @@ const CAP = Number(process.env.CAP ?? 260);
 const SEG = Number(process.env.SEG ?? 2.5);
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(OUT, 'p-'))}`, '--window-size=1280,800', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', 'about:blank'], {stdio: 'ignore'});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let t; for (let i = 0; i < 50 && !t; i++) { await sleep(200); try { t = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch {} }
+let t; for (let i = 0; i < 150 && !t; i++) { await sleep(200); try { t = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch {} }
 const ws = new WebSocket(t.find((x) => x.type === 'page').webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r, {once: true}));
 let id = 0; const pend = new Map(); const errs = [];
@@ -41,7 +41,8 @@ const getAppState = (keys, field) => ev(`(() => {
 
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 800, deviceScaleFactor: 1, mobile: false});
-await send('Page.navigate', {url: URL}); await sleep(7000);
+// LOAD_MS: how long to let the page load (raise it when several runs share the machine).
+await send('Page.navigate', {url: URL}); await sleep(Number(process.env.LOAD_MS ?? 7000));
 if (process.env.CLASS) await click(`/^\\s*${process.env.CLASS}\\s*$/i`);
 const stage = Number(STAGE);
 const st0 = {};
@@ -54,6 +55,12 @@ if (stage > 1) {
     const ownedArmor = ['dad_jeans', 'socks_sandals', 'tinfoil_crown', 'arch_bathrobe'].slice(0, Math.min(4, stage - 1));
     st0.gear = ownedArmor;
     await setAppState(['classId', 'ownedArmor'], {ownedArmor});
+  }
+  // WEAPONS=left,right starts the stage holding those weapons (e.g. WEAPONS=quake_maul,quake_maul).
+  if (process.env.WEAPONS) {
+    const [leftWeapon, rightWeapon] = process.env.WEAPONS.split(',');
+    st0.weapons = process.env.WEAPONS;
+    await setAppState(['classId', 'ownedArmor'], {leftWeapon, rightWeapon});
   }
   await sleep(1200); await click('/Dismiss Leaderboard/i'); await click('/NEXT: STAGE/i');
 } else await click('/START/i');
@@ -98,6 +105,6 @@ if (st.bossIn !== null && st.bossOut !== null) st.bossSeconds = st.bossOut - st.
 if (process.env.EXTRA) st.extra = await ev(process.env.EXTRA);
 // The jump to a stage finds App by its component name, so a minified build silently stays on stage 1.
 if (st.stageSeen !== stage) st.outcome = `wrong stage (saw ${st.stageSeen})`;
-writeFileSync(join(OUT, `stage-${stage}-${st.cls}${process.env.GEAR ? '-gear' : ''}.json`), JSON.stringify({summary: st, log, errs: [...new Set(errs)]}, null, 1));
+writeFileSync(join(OUT, `stage-${stage}-${st.cls}${process.env.GEAR ? '-gear' : ''}${process.env.WEAPONS ? '-' + process.env.WEAPONS.replace(',', '+') : ''}.json`), JSON.stringify({summary: st, log, errs: [...new Set(errs)]}, null, 1));
 console.log(JSON.stringify({...st, errs: [...new Set(errs)].length}));
 ws.close(); chrome.kill();

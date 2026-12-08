@@ -5,6 +5,7 @@
  * in fireHandWeapon.
  */
 
+import {CLASS_WEAPON_SHOTS} from './classWeapons';
 import {WEAPONS} from './constants';
 import {type WeaponId} from './types';
 import {gameAudio} from './utils/helper';
@@ -24,6 +25,10 @@ export interface ShotStyle {
   sound: ShotSound;
   /** Camera shake strength, 0 for none. */
   shake: number;
+  /** Melee only: how far round the swing reaches, as the lowest dot product with the aim (-1.01 hits all around, 0.75 only straight ahead). */
+  arc: number;
+  /** Health restored to the hero on each use (Sir Bumbles gets twice as much). */
+  heal: number;
 }
 
 
@@ -40,6 +45,8 @@ const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   sun_shield: {radius: 0.7, scale: 0.46, pierce: true, pierceFoes: 3, sound: 'shield'},
   hand_crossbow: {radius: 0.36, scale: 0.2, pierce: true, sound: 'click'},
   chi_ring: {radius: 0.58, scale: 0.34, pierce: true},
+  // Each class's armory weapons (classWeapons.ts).
+  ...CLASS_WEAPON_SHOTS,
 };
 
 export function shotStyle(weaponId: WeaponId): ShotStyle {
@@ -54,6 +61,8 @@ export function shotStyle(weaponId: WeaponId): ShotStyle {
     spread: 0,
     sound: magic ? 'magic' : 'clash',
     shake: 0,
+    arc: -0.15,
+    heal: 0,
     ...STYLES[weaponId],
   };
 }

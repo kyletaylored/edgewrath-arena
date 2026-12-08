@@ -14,6 +14,7 @@
 //     ?walk=1     walk in place
 //     ?wrath=0.8  (hero) Wrath level
 //     ?weapons=battle_axe,flintlock  (hero) left and right weapons
+//     ?turn=2.4   (hero) turn the hero this many radians, as when it faces an aim in a round (2.4 shows its front to the game camera)
 //   ?crowd=150    stress test: that many crowd enemies circling, attacking and getting hit, with the perf overlay
 //   ?manual=1     deterministic time: nothing moves until window.__advanceTo(seconds) is called (see dev/bench/frames.mjs)
 import {OrbitControls} from '@react-three/drei';
@@ -51,6 +52,7 @@ const wrath = Number(params.get('wrath') ?? 0);
 const weapons = (params.get('weapons')?.split(',') as WeaponId[] | undefined) ?? (rival ? [rival[1], rival[2]] : undefined);
 const crowdCount = Number(params.get('crowd') ?? 0);
 const manual = params.get('manual') === '1';
+const turn = Number(params.get('turn') ?? 0);
 if (crowdCount || params.get('perf') === '1') installPerfOverlay();
 
 const CAMERAS: Record<string, {position: [number, number, number]; fov: number; target: [number, number, number]}> = {
@@ -166,6 +168,7 @@ function HeroPreview({classId, armor}: {classId: HeroClassId; armor: ArmorId[]})
   return (
     <>
       <HeroDriver />
+      <group rotation-y={turn}>
       <HeroModel
         classId={classId}
         leftWeapon={weapons?.[0] ?? (classId === 'barbarian' ? 'battle_axe' : 'magic_staff')}
@@ -175,6 +178,7 @@ function HeroPreview({classId, armor}: {classId: HeroClassId; armor: ArmorId[]})
         isMoving={walkOn}
         rival={rival?.[3]}
       />
+      </group>
     </>
   );
 }

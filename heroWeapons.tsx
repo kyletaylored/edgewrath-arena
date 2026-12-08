@@ -15,6 +15,12 @@ import {type Geometry, type MaterialKey, type Part, type Vec3} from './crowdShap
 import {chiKnuckles, cleaver, greatsword, mace, shiv, type WeaponParts} from './heroWeaponParts';
 import {chiRing, handCrossbow, sunShield, tambourine, tomahawk} from './heroWeaponPartsClass';
 import {beeStaff, dragonCannon, lute, pistol, swarmScepter} from './heroWeaponPartsRanged';
+import {quakeMaul, twinHatchet, warHorn} from './heroWeaponPartsBarbarian';
+import {heartHarp, panPipes, rattleDrum} from './heroWeaponPartsBard';
+import {boStaff, lotusPalm, ropeDart} from './heroWeaponPartsMonk';
+import {dawnLance, judgementHammer, sanctusBell} from './heroWeaponPartsPaladin';
+import {blowgun, knifeFan, quickRapier} from './heroWeaponPartsRogue';
+import {cometStaff, frostWand, spellblade} from './heroWeaponPartsWizard';
 import {type WeaponId} from './types';
 
 /**
@@ -43,6 +49,25 @@ export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number; gr
   sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
   hand_crossbow: {pos: [0, -0.58, -0.22]},
   chi_ring: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
+  // Each class's armory weapons (classWeapons.ts).
+  quake_maul: {pos: [0, -0.58, -0.3], rot: [-0.55, 0, 0]},
+  twin_hatchet: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
+  war_horn: {pos: [0, -0.58, -0.22]},
+  spellblade: {pos: [0, -0.6, -0.24], rot: [-0.6, 0, 0]},
+  frost_wand: {pos: [0, -0.58, -0.26], rot: [-0.25, 0, 0]},
+  comet_staff: {pos: [0, -0.55, -0.26], rot: [-0.12, 0, 0]},
+  rattle_drum: {pos: [0, -0.58, -0.24], rot: [-0.45, 0, 0]},
+  pan_pipes: {pos: [0, -0.6, -0.24], rot: [-0.3, 0, 0]},
+  heart_harp: {pos: [0, -0.6, -0.24], rot: [-0.2, 0, 0]},
+  dawn_lance: {pos: [0, -0.58, -0.26], rot: [-0.9, 0, 0]},
+  judgement_hammer: {pos: [0, -0.58, -0.24], rot: [-0.55, 0, 0]},
+  sanctus_bell: {pos: [0, -0.6, -0.24], rot: [-0.1, 0, 0]},
+  quick_rapier: {pos: [0, -0.6, -0.24], rot: [-0.8, 0, 0]},
+  knife_fan: {pos: [0, -0.6, -0.24], rot: [-0.5, 0, 0]},
+  blowgun: {pos: [0, -0.58, -0.22]},
+  bo_staff: {pos: [0, -0.6, -0.24], rot: [-1.1, 0, 0.3]},
+  rope_dart: {pos: [0, -0.6, -0.24], rot: [-0.4, 0, 0]},
+  lotus_palm: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
 };
 
 
@@ -63,6 +88,24 @@ const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
   sun_shield: sunShield,
   hand_crossbow: handCrossbow,
   chi_ring: chiRing,
+  quake_maul: quakeMaul,
+  twin_hatchet: twinHatchet,
+  war_horn: warHorn,
+  spellblade,
+  frost_wand: frostWand,
+  comet_staff: cometStaff,
+  rattle_drum: rattleDrum,
+  pan_pipes: panPipes,
+  heart_harp: heartHarp,
+  dawn_lance: dawnLance,
+  judgement_hammer: judgementHammer,
+  sanctus_bell: sanctusBell,
+  quick_rapier: quickRapier,
+  knife_fan: knifeFan,
+  blowgun,
+  bo_staff: boStaff,
+  rope_dart: ropeDart,
+  lotus_palm: lotusPalm,
 };
 
 
@@ -71,6 +114,8 @@ const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
   magic_staff: {center: [0, 0.86, 0], speed: 1.6},
   duck_wand: {center: [0, 0.68, 0], speed: 2.4},
   chi_ring: {center: [0, 0.42, 0], speed: 3.2},
+  comet_staff: {center: [0, 1.0, 0], speed: 2.0},
+  lotus_palm: {center: [0, 0.36, 0], speed: 1.4},
 };
 
 
