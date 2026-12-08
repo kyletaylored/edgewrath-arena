@@ -1,0 +1,197 @@
+---
+title: Profiling with DevTools and the perf overlay
+description: Measure before you optimise. Read frame time, draw calls and garbage with a tiny on-screen overlay, Chrome DevTools and a scripted heap profile, and avoid the traps that make benchmarks lie.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import GarbageLab from '../../../components/demos/performance/GarbageLab.tsx';
+
+<LessonHeader time="35 min" level="Advanced" prereqs={['Draw calls and instancing', 'Garbage-free frames']} files={['dev/perf-overlay.ts', 'Game.tsx', 'survivor.ts']} />
+
+<Objectives>
+- Read the three numbers that matter for a game: frame time (average and 95th percentile), draw calls and triangles.
+- Count draw calls without touching game code, by wrapping WebGL's draw methods.
+- Record a DevTools performance trace and find long frames, garbage collections and React re-renders in it.
+- Run benchmarks you can trust: a built copy, a fresh port, and a comparison against the last good build.
+</Objectives>
+
+## Why it matters
+
+Every lesson in this module so far has a fix, and every fix costs something: code that's harder to read, scratch objects you mustn't keep, a lower tier that looks plainer. Spending that cost on the wrong thing is how games get both slower to build and no faster to run. The answer is the oldest rule in performance work: **measure first**. Find out whether a frame is slow because of draw calls, shading, JavaScript, garbage or React, and fix that.
+
+EdgeWrath's history has good examples of measuring finding something nobody guessed: a frame loop too big for V8 to optimise (see [Garbage-free frames](/edgewrath-arena/performance/garbage-free-frames/)), and a scene component that re-rendered ten times a second because it was subscribed to the whole HUD store.
+
+## The concept
+
+Think of profiling as three zoom levels, from always-on to deep-dive:
+
+<Steps>
+1. **An overlay.** A few numbers in a corner, updated a few times a second: frames per second, the 95th-percentile frame time (the slow frames you feel), draw calls and triangles. Cheap enough to leave on while you play.
+2. **A trace.** The DevTools Performance panel records everything for a few seconds: every frame, every function call, every garbage collection, every React commit. This is where you find *why* a frame was slow.
+3. **A scripted profile.** For questions like "how much garbage does one round make?", drive the browser from a script over the Chrome DevTools Protocol and collect a heap sampling profile, so the measurement is repeatable.
+</Steps>
+
+Averages hide stutter. A game that averages 60 fps but has one 80 ms frame every second feels worse than one that holds a steady 50. That's why the overlay reports the 95th percentile as well as the average, and why the demos in this module chart every frame rather than an fps number.
+
+Use the demo from the previous lesson as a practice target. Open DevTools (F12), go to the **Performance** panel, press record, then flip the allocation toggle on and off a few times and stop after about five seconds.
+
+<GarbageLab client:visible />
+
+<Aside type="tip" title="Try it">
+In the recorded trace, find the **Main** track and zoom into a few frames. With allocation on you'll see small grey "Minor GC" blocks scattered through the frames; with it off they almost vanish. Click one to see how long it took. Then open the **Bottom-Up** tab and sort by self time: the demo's frame function and `Vector3` methods should be at the top.
+</Aside>
+
+## In the game
+
+The local harness has an overlay that knows nothing about the game. It wraps WebGL's draw methods on the context *prototype*, so every draw call from three.js, the post-processing chain or anything else is counted:
+
+<SourceExcerpt file="dev/perf-overlay.ts" start="function patchContext(proto: any) {" title="dev/perf-overlay.ts · counting draw calls by wrapping WebGL" />
+
+Its own animation frame then reads the counter, keeps the last 120 frame times and repaints the text four times a second:
+
+<SourceExcerpt file="dev/perf-overlay.ts" start="const tick = (now: number) => {" title="dev/perf-overlay.ts · fps, p95 and draws" />
+
+It also writes the numbers to `window.__perf`, so a headless test script can read them (see [Testing with bots](/edgewrath-arena/shipping/testing-with-bots/)). `dev/main.tsx` installs it for the local game, and `dev/models.tsx` installs it for `?crowd=150`. Inside R3F there's a simpler source for the same numbers, `renderer.info.render.calls` and `.triangles`, which is what this course's demos show in their corner.
+
+### React is part of the frame
+
+The project once found the scene re-rendering about ten times a second, and each re-render rebuilt the post-processing shader. The cause was a subscription: the `Game` root read the whole survivor UI store, which changes with every HUD push. The fix was two rules now written in AGENTS.md. First, push HUD numbers on a timer, not every frame:
+
+<SourceExcerpt file="Game.tsx" start="const pushHud = () => {" end="if (sim.hudTimer >= 0.085) {" title="Game.tsx · pushHud runs about 12 times a second" />
+
+Second, components that sit high in the tree subscribe only to the one value they need, through a selector hook, so other changes don't re-render them:
+
+<SourceExcerpt file="survivor.ts" start="export function useSurvivorOfferOpen(): boolean {" title="survivor.ts · a selector hook" />
+
+`useSyncExternalStore` only re-renders when the selected value changes, so this hook wakes the scene twice per level-up (cards open, cards close) rather than twelve times a second.
+
+### Benchmarks that don't lie
+
+The project learned these the hard way, and they're worth copying exactly:
+
+- **Benchmark a built copy, not the dev server.** Vite hot-reloads every open page when you save a source file, which silently restarts a run in progress. Build unminified (`npx vite build --minify false --outDir <scratch>/bench-dist`) so scripts can still find components by name, and serve it with `npx vite preview`.
+- **Use `127.0.0.1` and a fresh port.** An old `vite preview` still bound to `[::1]` on the same port can answer `localhost` with yesterday's build.
+- **Compare against the last good build.** Headless Chrome on a busy or throttled machine sometimes reads 30 fps for everything. Before blaming your change, run the last committed build the same way.
+- **Count collected garbage too.** For allocation profiles, start CDP's `HeapProfiler.startSampling` with `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC`. Without them the profile only shows objects still alive at the end, and short-lived garbage, the thing you're hunting, is invisible.
+
+## Build it
+
+A scripted allocation profile: launch Chrome with remote debugging, open your page, sample allocations for ten seconds, and print the functions that allocated most. Run it with Node 22 or later (it uses the built-in `WebSocket`):
+
+```js
+// node heap-sample.mjs http://127.0.0.1:5300/
+import {spawn} from 'node:child_process';
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const url = process.argv[2];
+const PORT = 9400;
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'cdp-'))}`, 'about:blank'], {stdio: 'ignore'});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let targets;
+while (!targets) { await sleep(200); try { targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch {} }
+const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r, {once: true}));
+let id = 0;
+const pending = new Map();
+ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); pending.get(m.id)?.(m.result); pending.delete(m.id); });
+const send = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({id, method, params})); });
+
+await send('Page.enable');
+await send('Page.navigate', {url});
+await sleep(8000); // let it load and start
+await send('HeapProfiler.enable');
+await send('HeapProfiler.startSampling', {samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+await sleep(10000);
+const {profile} = await send('HeapProfiler.stopSampling');
+
+const bytes = new Map();
+const walk = (n) => {
+  const key = `${n.callFrame.functionName || '(anonymous)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+  bytes.set(key, (bytes.get(key) ?? 0) + n.selfSize);
+  n.children.forEach(walk);
+};
+walk(profile.head);
+for (const [k, b] of [...bytes].sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(`${(b / 1024).toFixed(0).padStart(8)} KB  ${k}`);
+ws.close();
+chrome.kill();
+```
+
+Run it against a built copy, change one thing, run it again, and compare the top lines.
+
+## Pitfalls
+
+<Aside type="caution" title="Profiling with DevTools open changes the result">
+An open DevTools window, especially with the Performance panel's screenshots on, slows the page. Use the trace to find *where* time goes, and the overlay or a headless script to judge *how much* a fix helped.
+</Aside>
+
+<Aside type="caution" title="Development builds are slower">
+React's development build does extra checks on every render, and Vite's dev server serves unbundled modules. Numbers from `npm run dev` are fine for finding hot spots but not for deciding whether the game is fast enough.
+</Aside>
+
+<Aside type="caution" title="Leaving debug hooks in">
+Temporary `window.__dbg = {...}` lines are a great way to read values from a running game, but they allocate and they ship. The project tags each one with `// DBG` and deletes them all with one `sed` before making a handoff message.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Record a five-second trace of the InstancingLab from the first lesson with 2,000 figures, once with instancing off and once on. Find where the time goes in each: in JavaScript (three.js's render loop) or on the GPU track? Write one sentence about what changed.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a p99 (99th percentile) line to a copy of the perf overlay, and a "worst frame in the last 2 seconds" readout. Which is the most useful for spotting garbage collection pauses?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Run the Build it script against `npm run dev` while saving a source file halfway through the ten seconds. Look at what the profile reports, and explain why AGENTS.md says to benchmark a built copy.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does the perf overlay report the 95th-percentile frame time as well as fps?',
+      options: ['It is cheaper to compute', 'Averages hide the occasional slow frames that players feel as stutter', 'Chrome requires it', 'It counts draw calls'],
+      answer: 1,
+      why: 'A good average can hide regular long frames. The slow tail is what makes a game feel bad.',
+    },
+    {
+      q: 'How does dev/perf-overlay.ts count draw calls without changing game code?',
+      options: ['It reads React state', 'It wraps drawArrays, drawElements and the instanced versions on the WebGL context prototype', 'It asks the GPU driver', 'It counts meshes in the scene'],
+      answer: 1,
+      why: 'Every draw from any library goes through those methods, so wrapping them counts everything.',
+    },
+    {
+      q: 'Why benchmark a built copy instead of the dev server?',
+      options: ['The dev server has no WebGL', 'Vite hot-reloads open pages when files change, silently ruining runs, and dev builds are slower', 'Built copies have more draw calls', 'The dev server blocks headless Chrome'],
+      answer: 1,
+      why: 'Hot reload restarts runs in progress, and development code paths add overhead.',
+    },
+    {
+      q: 'What do `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC` add to a heap sampling profile?',
+      options: ['Nothing useful', 'Objects that were already collected, i.e. the short-lived garbage you are hunting', 'Only objects still alive', 'GPU memory'],
+      answer: 1,
+      why: 'Without them, the profile only shows survivors, so per-frame garbage never appears.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Measure first, at the right zoom level: an overlay, a trace, then a scripted profile.
+- Watch the slow tail (p95), draw calls and garbage, not just average fps.
+- React re-renders are part of the frame: throttle pushes and subscribe with selectors.
+- Benchmark a built copy on a fresh `127.0.0.1` port, and compare with the last good build.
+
+**Further reading:** [Chrome DevTools: analyse runtime performance](https://developer.chrome.com/docs/devtools/performance) · [Chrome DevTools Protocol: HeapProfiler](https://chromedevtools.github.io/devtools-protocol/tot/HeapProfiler/) · [three.js docs: WebGLRenderer.info](https://threejs.org/docs/#api/en/renderers/WebGLRenderer.info) · [React: useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore)
+
+<MarkComplete client:load />

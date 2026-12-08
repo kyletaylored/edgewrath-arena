@@ -1,0 +1,197 @@
+---
+title: Tunnels that spawn off screen
+description: Where the horde comes from. Two rings of burrow holes, a test for which ones the camera can't see, a spawner that trickles foes out in clumps, and rushes every 24 seconds that punish standing still.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import TunnelSpawnerLab from '../../../components/demos/crowds/TunnelSpawnerLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Chase, stop and swing', 'Pacing: stages, rushes and champions']} files={['tunnels.ts', 'survivor.ts', 'tunnelsView.tsx']} />
+
+<Objectives>
+- Place spawn points as fixed tunnel holes instead of random spots.
+- Decide whether a point is out of the camera's view with a cheap, camera-shaped distance test.
+- Spawn foes as a rate that builds up over time, released in small clumps, under an alive cap.
+- Schedule rushes on a timer, and send the horde home down the nearest hole when a stage ends.
+</Objectives>
+
+## Why it matters
+
+Foes that pop into existence next to the hero feel unfair, and foes that pop in on screen break the illusion that they came from somewhere. Foes that only ever appear far away make the hero walk to the fight. A horde game needs foes that arrive from just out of sight, close enough to matter, in groups that read as groups.
+
+EdgeWrath's answer is burrows: holes in the arena floor that the horde climbs out of and, when a stage is won, runs back into. The holes are drawn in the world, so the player learns where trouble comes from, and they double as a spawn system that is simple to reason about and hard to exploit.
+
+## The concept
+
+### Fixed holes
+
+There are 21 tunnels: 14 in an outer ring just inside the wall and 7 in an inner ring about halfway to the centre. Fixed spots are easier to balance than random ones, the props can be kept clear of them, and the horde's retreat has somewhere to go.
+
+### "Off screen" without the camera
+
+The camera sits behind and above the hero, tilted down, so the visible patch of floor isn't a circle: it reaches less far towards the camera (the bottom of the screen) than away from it. Instead of projecting every tunnel through the camera, the game describes that patch with one function of angle: about 13 m towards the camera, 19 m to the sides and 23 m away from it. A tunnel counts as hidden when it's at least 3 m beyond that edge, so a foe climbing out is never caught half-visible.
+
+### A trickle and a rush
+
+The spawner keeps a running total, `spawnAcc`, that grows by the spawn rate times `dt`. Whenever it holds at least one whole foe, it releases a **clump** of 2 to 4 (as many as the total allows) from one of the three nearest hidden tunnels. The rate climbs over the stage timer, up to 2.8 times the starting rate by the end, but never past an **alive cap**. Every 24 s from 25 s in, a **rush** empties four tunnels at once, so a player who has found a comfortable spot has to move.
+
+<TunnelSpawnerLab client:visible />
+
+<Aside type="tip" title="Try it">
+Park the hero near the bottom of the arena (the camera side) and watch which tunnels go dark: the ones just behind the camera are hidden even though they're close. Then walk to the middle. The inner ring is mostly visible now, so foes come from the outer ring and have further to walk. Raise the stage to 10 to see the cap, the rate and the rushes grow.
+</Aside>
+
+## In the game
+
+All the tunnel logic is in `tunnels.ts`, which has no imports at all. The holes are computed once per arena radius and cached:
+
+<SourceExcerpt file="tunnels.ts" start="export function tunnelSpots" title="tunnels.ts · tunnelSpots" />
+
+The view test is a camera-shaped distance, not a camera projection. The angle comes from `atan2(dx, dz)`, so `cos(angle)` is 1 straight towards the camera (+z) and -1 straight away:
+
+<SourceExcerpt file="tunnels.ts" start="/** Distance from the hero to the edge of the view" end="return Math.hypot(dx, dz) > offscreenDistance" title="tunnels.ts · offscreenDistance and isOffscreen" />
+
+Picking tunnels sorts the hidden ones by distance, nearest first so foes don't walk for long, with up to 4 m of random noise so the same hole isn't used every time. If nothing is hidden (a tiny arena), it falls back to the farthest holes:
+
+<SourceExcerpt file="tunnels.ts" start="export function pickTunnels" title="tunnels.ts · pickTunnels" />
+
+The spawner's numbers sit together at the top of `survivor.ts`:
+
+<SourceExcerpt file="survivor.ts" start="/** Horde survival timer in seconds" end="const RUSH_TUNNELS = 4;" title="survivor.ts · spawner tuning" />
+
+The trickle releases clumps while the running total and the cap allow. Each foe of a clump comes out at a random spot within 1.4 m of the same hole (`tunnelExit`), so they arrive together without stacking:
+
+<SourceExcerpt file="survivor.ts" start="// Spawn in small clumps from an off-screen tunnel" end="if (alive >= cap) state.spawnAcc" title="survivor.ts · updateSpawner, the trickle" />
+
+The last line is easy to miss. When the cap is reached, the running total is held at 1, so it doesn't build up a backlog while the hero is surrounded and then dump twenty foes the moment a few are knocked out.
+
+The rushes run on their own timer, and stop once a champion has entered (the horde thins to a quarter while the duel goes on, so it can't screen the champion):
+
+<SourceExcerpt file="survivor.ts" start="// Now and then several nearby tunnels empty out" end="sim.bannerTimer = 1.6;" title="survivor.ts · updateSpawner, the rush" />
+
+When the timer runs out or the champion falls, the horde goes home. Each horde foe is given the nearest tunnel as an exit, and `Game.tsx` walks it there (35% faster than usual, without attacking) and removes it on arrival or after 6 s:
+
+<SourceExcerpt file="survivor.ts" start="/** Sends every horde enemy back to its nearest tunnel." title="survivor.ts · sendHordeHome" />
+
+<Steps>
+1. `tunnelSpots(arenaR)`: 14 outer holes at `arenaR - 3.4`, 7 inner at `0.52 * arenaR`.
+2. `pickTunnels(hero, count)`: hidden holes, nearest first, lightly shuffled.
+3. `updateSpawner`: the trickle (clumps of 2 to 4 under the cap) and the rush (`10 + level` foes from 4 holes every 24 s).
+4. `sendHordeHome`: everyone back down the nearest hole.
+</Steps>
+
+The HUD's stage bar marks each rush and the finale using `stageMilestones`, which walks the same constants, so the bar and the spawner can never disagree.
+
+## Build it
+
+A minimal spawner you can wire to any list of spawn points and any "is this visible?" test:
+
+```ts
+export interface Spot { x: number; z: number }
+
+export function makeSpawner(opts: {
+  rate: (t: number) => number; // foes per second at time t
+  cap: number;
+  rushEvery: number;
+  rushFirst: number;
+  rushSize: number;
+  hidden: (s: Spot) => boolean;
+}) {
+  let acc = 2; // open busy
+  let rushTimer = opts.rushFirst;
+  return function step(t: number, dt: number, alive: number, spots: Spot[], hero: Spot, spawn: (s: Spot) => void) {
+    const byDistance = spots.filter(opts.hidden).sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z));
+    if (!byDistance.length) return;
+    acc += opts.rate(t) * dt;
+    while (acc >= 1 && alive < opts.cap) {
+      const clump = Math.min(opts.cap - alive, Math.floor(acc), 2 + Math.floor(Math.random() * 3));
+      acc -= clump;
+      const hole = byDistance[Math.floor(Math.random() * Math.min(3, byDistance.length))];
+      for (let i = 0; i < clump; i++, alive++) spawn(hole);
+    }
+    if (alive >= opts.cap) acc = Math.min(acc, 1);
+    rushTimer -= dt;
+    if (rushTimer <= 0) {
+      rushTimer = opts.rushEvery;
+      for (let i = 0; i < opts.rushSize; i++) spawn(byDistance[i % Math.min(4, byDistance.length)]);
+    }
+  };
+}
+```
+
+`filter` and `sort` allocate, which is fine a few times a second but not inside a per-foe loop. The game only calls `pickTunnels` when it actually spawns.
+
+## Pitfalls
+
+<Aside type="caution" title="Hold the backlog at the cap">
+Without `spawnAcc = Math.min(spawnAcc, 1)`, the running total keeps growing while the cap holds spawns back. Knock out a few foes and the whole backlog comes out at once, usually all round the hero. Clamp the accumulator whenever the cap stops it.
+</Aside>
+
+<Aside type="caution" title="Hidden from the camera, not from the hero">
+A view test centred on the hero ignores the camera's offset and tilt, and spawns things in plain sight at the bottom of the screen. Shape the test like the camera's view (shorter towards the camera), or project through the real camera.
+</Aside>
+
+<Aside type="caution" title="Always have a fallback">
+On a small arena, or with the hero in the middle, every hole can be visible. `pickTunnels` falls back to the farthest holes rather than returning nothing. A spawner that silently stops when nothing is hidden is a bug report waiting to happen.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Using the tuning constants, work out the alive cap, the starting spawn rate and the final spawn rate on stage 4, and how many rushes a stage 4 timer holds. Check them against the demo's readout.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Replace `offscreenDistance` with a real test: project each tunnel through a `THREE.PerspectiveCamera` with `Vector3.project` and call it hidden when it falls outside -1.1 to 1.1 on both axes. Compare the results with the cheap test at a few hero positions.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Remove the `+ 3` margin from `isOffscreen` in a copy of `tunnels.ts`. Where do foes now appear, and why is a foe that climbs out at the very edge of the screen worse than one that walks in from beyond it?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why is the view distance shorter towards the camera (+z) than away from it?',
+      options: ['The arena is smaller at the front', 'The camera sits behind the hero tilted down, so less floor is visible below the hero on screen than above', 'Foes are faster at the front', 'It is a bug'],
+      answer: 1,
+      why: 'A tilted perspective camera sees a patch of floor that reaches further away from it than towards it. offscreenDistance shapes the test to match.',
+    },
+    {
+      q: 'The spawn rate is 1.5 foes per second. How does the spawner release them?',
+      options: ['One every 0.67 s exactly', 'It builds a running total and releases clumps of 2 to 4 when it can', 'All at the start of the stage', 'One per tunnel per second'],
+      answer: 1,
+      why: 'spawnAcc grows with rate × dt, and the loop releases clumps of up to 2 to 4 foes from one hole, so groups arrive together.',
+    },
+    {
+      q: 'What does a rush do that the trickle doesn’t?',
+      options: ['It spawns champions', 'It empties four nearby hidden tunnels at once, 10 + level foes, every 24 s', 'It ignores the hidden test', 'It heals the horde'],
+      answer: 1,
+      why: 'Rushes come from RUSH_TUNNELS (4) holes at once on their own timer, so standing still in one spot gets crowded.',
+    },
+    {
+      q: 'Where does a horde foe go when the stage is won?',
+      options: ['It is removed at once', 'To the nearest tunnel, which it walks to and disappears into', 'To the arena centre', 'It keeps fighting'],
+      answer: 1,
+      why: 'sendHordeHome gives every horde foe the nearest tunnel as its exit; Game.tsx removes it on arrival or after 6 s.',
+    },
+  ]}
+/>
+
+## Recap
+
+- 21 fixed tunnels in two rings; only those at least 3 m beyond the camera-shaped view edge are used.
+- The trickle builds a running total and releases clumps of 2 to 4 under an alive cap, with the total held at 1 when the cap is reached.
+- Rushes empty four tunnels every 24 s from 25 s; when the stage ends, the horde runs home down the nearest hole.
+
+**Further reading:** [Game Programming Patterns: Spatial Partition](https://gameprogrammingpatterns.com/spatial-partition.html) · [three.js: Vector3.project](https://threejs.org/docs/#api/en/math/Vector3.project) · [Pacing: stages, rushes and champions](/edgewrath-arena/design/pacing/)
+
+<MarkComplete client:load />

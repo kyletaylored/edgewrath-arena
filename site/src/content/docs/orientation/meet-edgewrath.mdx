@@ -1,0 +1,178 @@
+---
+title: Meet EdgeWrath
+description: What EdgeWrath Arena is, how a run plays out, how to run it on your own machine, and how this course uses it as a worked example.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ClassCompare from '../../../components/demos/design/ClassCompare.tsx';
+
+<LessonHeader time="20 min" level="Beginner" files={['constants.ts', 'survivor.ts', 'dev/main.tsx', 'package.json']} />
+
+**Welcome to the Orientation module.** Before you write a line of three.js, you need to know what you're building and where everything lives. Over three short lessons you'll meet the game, take a tour of its source tree, and get the local toolchain running so every later lesson can point at real code you can open, change and play. Nothing here is hard; it's the map you'll keep coming back to.
+
+<Objectives>
+- Describe EdgeWrath Arena's run structure: six classes, ten stages, a horde timer and a champion finale.
+- Run the game locally with `npm ci` and `npm run dev`, and know which dev pages exist.
+- Explain why a fake host config has to be set before the game's constants load.
+- Find the class and stage tables in `constants.ts`.
+</Objectives>
+
+## Why it matters
+
+Most tutorials teach game techniques on toy scenes: a spinning cube, a ball bouncing in a box. Those are fine for learning an API, but they skip the hard part, which is making a lot of small systems work together at 60 frames a second on a phone. This course does the opposite. Every lesson is cut from a real, finished browser game, so when a lesson says "the crowd is drawn in about a dozen draw calls" you can open the file and check.
+
+That only works if you know the game well enough to recognise what each piece of code is *for*. So the first job is simply to play it, and to learn its vocabulary: hero, class, stage, horde, tunnel, crystal, card, champion.
+
+## The concept
+
+**EdgeWrath Arena** is a survivor-style horde game in the spirit of *Deep Rock Galactic: Survivor*, built with React, three.js and React Three Fiber. You pick one of six hero classes and fight through ten colosseum stages against crowds of skeletons and goblins, with rival champions on stages 2, 4, 6 and 8, a pair of them on stage 9, and a giant dragon, Ignis Rex, on stage 10.
+
+A run goes like this:
+
+<Steps>
+1. **Pick a class** on the title screen. Each class has its own health, speed, damage, two starting weapons, a passive and a special move.
+2. **Survive the stage.** You only steer. Both weapons fire on their own at the nearest foe. The horde climbs out of tunnels around the arena wall, and a timer counts down.
+3. **Level up.** Knocked-out foes drop XP crystals. Fill the XP bar and the game pauses to offer three upgrade cards; you keep one.
+4. **Face the finale.** Near the end of the timer (or after enough knockouts) the last wave comes in, bringing the stage's champion when it has one.
+5. **Shop between stages.** Gold buys class gear, weapons and repeatable power-ups in the armory. Your level and cards reset each stage; the shop's purchases last the whole run.
+</Steps>
+
+The six classes are pure data, and you can meet them below. This table reads the game's own `constants.ts`, so if someone rebalances a class tomorrow, this page changes with it.
+
+<ClassCompare client:visible />
+
+<Aside type="tip" title="Try it">
+Sort by **Paper DPS**, then by **Effective HP**. The Paladin is the tank, the Rogue the glass cannon. Now notice that the Bard has the lowest paper damage of all, yet he was once able to clear stage 1 without moving. You'll find out why in [Classes and balance as data](/edgewrath-arena/design/classes-as-data/).
+</Aside>
+
+## In the game
+
+The game runs on **Google Playground**, a hosted platform for small web games. There's no public build to embed here, but the whole game runs on your machine with a local harness that pretends to be Playground. The repo root mirrors what Playground holds, and a few extra files (`package.json`, `vite.config.ts`, `dev/`, `docs/`, `site/`) are local-only tooling that never gets uploaded.
+
+To run it:
+
+```sh
+npm ci          # once, installs the exact versions in package-lock.json
+npm run dev     # Vite on http://localhost:5199
+```
+
+Open `http://localhost:5199/` for the full game. The dev server also serves a set of single-purpose pages from `dev/` that later lessons lean on:
+
+- `models.html`: the model viewer, for heroes, gear, weapons, Sir Bumbles and crowd rigs (`?hero=monk&cam=front`, `?solo=goblin`, `?crowd=150`).
+- `weapons.html`: every weapon on one sheet.
+- `themes.html` and `arena.html`: the four arena themes and the arena decor, from the game camera.
+- `fire.html`: the particle fire effects on their own.
+- `packed.html`: models converted from real 3D files into code.
+- `dragon.html` and `ui-preview.html`: the final boss and the HUD on their own.
+
+The entry point for the full game is tiny. It fakes what the Playground host injects, then loads the game:
+
+<SourceExcerpt file="dev/main.tsx" start="// Local test harness only. Mimics" end="import('../index');" title="dev/main.tsx · the local host" />
+
+The comment on the last line is the important part. `constants.ts` reads `globalThis.playgroundConfig` *when the module first loads*, so the config has to exist before anything imports it. A dynamic `import()` guarantees that order. (This course's real-game demos do the same with a side-effect import at the top of the file.)
+
+The stage list is also plain data. Here is stage 1:
+
+<SourceExcerpt file="constants.ts" start="export const ARENA_STAGES: readonly StageDef[] = [" title="constants.ts · stage 1" />
+
+`mode` is `'horde'`, `'duel'` (a rival champion) or `'boss'` (the dragon). The `waves` are the hand-placed groups; on top of them, `survivor.ts` streams the horde in continuously. The class list sits a little further up the same file:
+
+<SourceExcerpt file="constants.ts" start="export const HERO_CLASS_LIST" end="];" title="constants.ts · the six classes" />
+
+## Build it
+
+You'll build the real thing piece by piece in later modules, but it's worth seeing how little you need to *describe* a run. This is the same shape as the game's data, cut down to the fields that drive the loop:
+
+```ts
+export interface ClassDef {
+  id: string;
+  baseHp: number;
+  speedMult: number;
+  damageMult: number;
+  defenseBonus: number; // 0.25 means every hit is cut by 25%
+  critChance: number;
+  attackSpeedMult: number; // weapon cooldowns are divided by this
+}
+
+export interface StageDef {
+  level: number;
+  mode: 'horde' | 'duel' | 'boss';
+  waves: {skeletons: number; goblins: number; brutes: number}[];
+}
+
+/** Health at the start of a stage, the way computeHeroStats in Game.tsx scales it. */
+export const startingHp = (c: ClassDef, baseHealthSetting = 135) => Math.round(c.baseHp * (baseHealthSetting / 140));
+```
+
+With a `ClassDef`, a `StageDef` and a loop that reads them, you have a game you can rebalance without touching any logic. That's the whole idea behind the next module.
+
+## Pitfalls
+
+<Aside type="caution" title="Import order matters for config">
+If you import `constants.ts` (or anything that imports it) before setting `globalThis.playgroundConfig`, the game silently uses its built-in defaults instead of the host's values. Nothing errors, so it's easy to miss. Set the config first, then load the game.
+</Aside>
+
+<Aside type="caution" title="Turn the sound down when you test">
+The game plays music and effects. When you run headless test scripts later, launch Chrome with `--mute-audio`, or a bot playing in the background will keep you company all afternoon.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Run the game locally and play stage 1 with two different classes. Write down one thing that felt different between them, then find the numbers in the table above that explain it.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Open `http://localhost:5199/models.html?hero=paladin&cam=front`, then change `hero=` to each class in turn. Which class's silhouette is easiest to read from the game camera (`cam=game`)?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change `playerBaseHealth` in `playground_config.json` to 260 and check the hero's health bar. Now, in a scratch copy of `dev/main.tsx`, replace the dynamic `import('../index')` with a static `import '../index';` at the top of the file. Does the health still change? Static imports are hoisted and run before the file's own code: what does that mean for the config?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What does the player control directly during a stage?',
+      options: ['Movement and aiming', 'Movement only, plus the special move', 'Each weapon’s trigger', 'Nothing, it plays itself'],
+      answer: 1,
+      why: 'Both weapons auto-fire at the nearest target. You steer, and trigger the special when it’s charged.',
+    },
+    {
+      q: 'Why does dev/main.tsx load the game with a dynamic import()?',
+      options: ['To make the page load faster', 'So the config is set before constants.ts reads it', 'Because Vite needs it', 'To split the bundle for Playground'],
+      answer: 1,
+      why: 'constants.ts merges globalThis.playgroundConfig when it first loads, so the config must already exist.',
+    },
+    {
+      q: 'Which files are never uploaded to Playground?',
+      options: ['Game.tsx and survivor.ts', 'constants.ts', 'package.json, vite.config.ts and dev/', 'components/'],
+      answer: 2,
+      why: 'The repo root mirrors Playground’s file tree; the build and test tooling stays local.',
+    },
+    {
+      q: 'What resets at the start of every stage?',
+      options: ['Gold and shop purchases', 'Your level and upgrade cards', 'Your class', 'Nothing'],
+      answer: 1,
+      why: 'Level and cards are per stage. Shop power-ups, gear and weapons last the whole run.',
+    },
+  ]}
+/>
+
+## Recap
+
+- EdgeWrath is a survivor-style game: steer, auto-fire, collect crystals, pick one of three cards, beat the champion.
+- Classes and stages are tables in `constants.ts`; the horde and progression rules are in `survivor.ts`.
+- `npm ci` then `npm run dev` runs the game and its dev pages on port 5199, with a fake Playground host set up first.
+
+**Further reading:** [A tour of the repo](/edgewrath-arena/orientation/repo-tour/) · [Toolchain: Vite, TypeScript and the dev pages](/edgewrath-arena/orientation/toolchain/) · [MDN: game development](https://developer.mozilla.org/en-US/docs/Games) · [three.js manual: fundamentals](https://threejs.org/manual/#en/fundamentals)
+
+<MarkComplete client:load />

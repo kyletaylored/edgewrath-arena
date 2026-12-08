@@ -1,0 +1,202 @@
+---
+title: Splitting the loop into step functions
+description: Why EdgeWrath's thousand-line frame loop ran unoptimised in V8, how splitting it into ten step functions halved the garbage, and the rule of thumb that came out of it.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import LoopStepper from '../../../components/demos/game-loop/LoopStepper.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['requestAnimationFrame and delta time']} files={['Game.tsx', 'survivor.ts']} />
+
+<Objectives>
+- List the ten steps of EdgeWrath's frame and explain why they run in that order.
+- Explain, in plain terms, how V8's tiers work and why a function can be too big to optimise.
+- Explain why unoptimised code allocates a heap object for many of the numbers it computes.
+- Apply the rule of thumb: keep each per-frame function to a few hundred lines, and move rare branches out of hot loops.
+</Objectives>
+
+## Why it matters
+
+By batch 55, EdgeWrath's frame loop was one `useFrame` callback about a thousand lines long. It worked, and it was easy to follow: movement, then weapons, then the ally, foes, shots, bees, particles, stage progress, camera and HUD, top to bottom, sharing a handful of local variables. But profiling stage 5 with heap sampling showed the game making about **14.5 MB of garbage per second**. Garbage means collection pauses, and collection pauses on a phone mean dropped frames in the middle of a crowd.
+
+The biggest single cause wasn't anything the code did. It was the *size* of the function the code was in.
+
+## The concept
+
+### The frame as a pipeline
+
+A frame is an ordered list of jobs. Each job reads what the earlier ones wrote, and the order is a design decision:
+
+<Steps>
+1. **Hero movement** (`stepHeroMovement`): read keys and the touch stick, ease the velocity, turn the hero, clamp to the arena.
+2. **Hands** (`stepHands`): auto-aim and fire each weapon, trigger the special. Runs after movement, so it aims from this frame's position.
+3. **Ally** (`stepAlly`): Sir Bumbles.
+4. **Foes** (`stepEnemies`): chase, separate, swing, champion moves.
+5. **Shots** (`stepShots`) and **bees** (`stepBees`): move projectiles and test hits against the foes' new positions.
+6. **Particles and rings** (`stepParticlesAndRings`): effects spawned by everything above.
+7. **Stage progress** (`stepStageProgress`): waves, the champion, stage completion.
+8. **Camera** (`stepCamera`): follows where the hero ended up *this* frame, so it never lags a frame behind.
+9. **HUD** (`pushHud`): last, so it reports the frame's final state.
+</Steps>
+
+That's ten functions (shots and bees are two). Before them, two cinematics run as **early returns**: while the round intro or a champion entrance is playing, the loop runs the cinematic and returns before the fight starts.
+
+### Why the one big function was slow
+
+V8, the JavaScript engine in Chrome and Edge, runs your code in tiers. Every function starts in **Ignition**, an interpreter that runs compact bytecode. Functions that run often are promoted to **Sparkplug**, a fast baseline compiler, and then the hottest ones to the optimising compilers, **Maglev** and **TurboFan**, which use what the function has seen so far to produce tight machine code.
+
+Optimising compilers have limits. One of them is size: V8 won't optimise a function whose bytecode is larger than a threshold (the `--max-optimized-bytecode-size` flag, 60 KB by default in recent versions). A thousand-line callback full of inlined maths goes past that, and stays in the lower tiers for ever, however hot it is.
+
+That matters for numbers. In V8, a small integer (a "Smi") fits inside a pointer, but a floating-point number generally doesn't: in unoptimised code, storing a double such as `0.097` into a variable or an object field means allocating a small **HeapNumber** object to hold it. Optimised code avoids that by keeping doubles in CPU registers and in unboxed fields. A game loop is nothing but floating-point numbers (positions, velocities, distances, dot products, timers), so a game loop that never gets optimised allocates a heap object for nearly every number it computes. Multiply by 150 foes and 60 frames a second and you have megabytes of garbage.
+
+The fix, in batch 56, was to cut the callback into one function per section and call them in order. Each step function is a few hundred lines at most, so each can be optimised on its own.
+
+<Aside type="note" title="Where the demo is">
+This lesson's idea is about the engine rather than the screen, so there's no new demo here. The loop from the previous lesson is repeated below: every frame it runs, in order, *read the delta, cap it, scale it, advance, draw*, which is the same pipeline in miniature.
+</Aside>
+
+<LoopStepper client:visible />
+
+## In the game
+
+Each section is now a small arrow function declared inside the frame callback, followed at once by its call. Here's the first, with the comment that explains why it exists:
+
+<SourceExcerpt file="Game.tsx" start="// Its own function so the browser can optimize it" end="_moveDir.set(0, 0, 0);" title="Game.tsx · the first step function" />
+
+And here's the seam between two steps, where one ends, is called, and the next begins:
+
+<SourceExcerpt file="Game.tsx" start="    stepHeroMovement();" end="const stepHands = () => {" title="Game.tsx · one step ends, the next begins" />
+
+Declaring the steps *inside* the callback is a deliberate trade. They can use the frame's locals (`sim`, `dt`, `body`, `touch`, `actions`, `aspect`) without passing a dozen parameters, and the change that split the loop only had to add a header line and a call round each section, without even re-indenting the bodies (you can see that in the excerpts). That mattered because every change reaches the game as find-and-replace text pasted into Playground. The cost is ten small closure objects per frame. V8 shares the compiled code and the type feedback between closures made from the same source, so optimisation carries over from one frame's closures to the next; ten tiny allocations replaced thousands of boxed numbers.
+
+The loop finishes with the last two steps, camera then HUD:
+
+<SourceExcerpt file="Game.tsx" start="    stepCamera();" end="const pushHud = () => {" title="Game.tsx · camera, then HUD" />
+
+The cinematics stay as early-return branches above the fight. The round intro, for example, starts like this; about fifty lines further down, after posing the hero, the ally and the waiting horde, it ends with a bare `return;`, so none of the ten steps run until GO:
+
+<SourceExcerpt file="Game.tsx" start="// Round intro: the cinematic and countdown run" end="const pose = updateIntro(dt, _introGame, _introCam);" title="Game.tsx · the round intro as an early return" />
+
+### The same disease, smaller: a rare branch in a hot loop
+
+Size isn't the only thing that keeps code slow. Optimised code is built on assumptions from what it has seen, and when an assumption breaks it **deoptimises**, falls back to a lower tier, and later re-optimises. A branch that runs rarely but does a lot (sound, XP, stats) can keep a tight loop bouncing between tiers. The crystal pickup was one:
+
+<SourceExcerpt file="survivor.ts" start="// Kept out of updateGems: this rarely runs" title="survivor.ts · the rare branch moved out" />
+
+`updateGems` now does only the per-crystal maths and calls `collectGem` when a crystal is reached, so the hot loop stays small and predictable.
+
+### What it bought
+
+Batch 56 measured the same stage, class and window before and after: **14.5 MB/s of garbage down to 7.6 MB/s**, still 60 fps headless, and a full stage 4 champion fight ran clean. The split loop wasn't the only fix in that batch (the re-render fixes in [useFrame, refs and state](/edgewrath-arena/r3f/useframe-and-refs/) were others), but it was the main cause the profile pointed to. The rule of thumb that went into the project's agent guide:
+
+> Put new per-frame code inside a section, or in a new step function, rather than growing one past a few hundred lines.
+
+## Build it
+
+The shape to copy, for any game loop that's growing:
+
+```ts
+type Frame = {dt: number; sim: Sim; input: Input};
+
+// Each step does one job, reads what earlier steps wrote, and stays small enough to optimise.
+function stepHero(f: Frame) { /* movement, facing, clamps */ }
+function stepWeapons(f: Frame) { /* aim, fire, cooldowns */ }
+function stepFoes(f: Frame) { /* chase, separate, swing */ }
+function stepShots(f: Frame) { /* move shots, test hits */ }
+function stepEffects(f: Frame) { /* particles, rings */ }
+function stepCamera(f: Frame) { /* follow the hero's final position */ }
+function pushHud(f: Frame) { /* throttled snapshot for the UI */ }
+
+const STEPS = [stepHero, stepWeapons, stepFoes, stepShots, stepEffects, stepCamera, pushHud];
+const frame: Frame = {dt: 0, sim, input}; // reused: no allocation per frame
+
+export function tick(delta: number) {
+  frame.dt = Math.min(delta, 0.08);
+  if (cinematicActive()) return runCinematic(frame.dt); // early return, like the round intro
+  for (let i = 0; i < STEPS.length; i++) STEPS[i](frame);
+}
+```
+
+Module-level functions with one shared frame object avoid the per-frame closures entirely. EdgeWrath chose closures to keep its Playground diff small; in a fresh project, top-level functions are the cleaner choice.
+
+## Pitfalls
+
+<Aside type="caution" title="Splitting by line count instead of by job">
+A step should do one thing with clear inputs and outputs. Cutting a function at line 300 because it's long, with half a calculation on each side, makes the order impossible to reason about. Split along the jobs, as the numbered sections were.
+</Aside>
+
+<Aside type="caution" title="Guessing instead of measuring">
+Whether a function is optimised isn't visible from the source. Measure: a heap allocation profile (in Chrome DevTools, Memory → Allocation sampling, or over CDP with `HeapProfiler.startSampling` including objects collected by major and minor GC) shows where garbage comes from, and launching Chrome with `--js-flags="--trace-opt --trace-deopt"` logs what gets optimised and why things fall back. See [Profiling with DevTools and the perf overlay](/edgewrath-arena/performance/profiling/).
+</Aside>
+
+<Aside type="caution" title="Order bugs look like jitter">
+If the camera step ran before movement, the camera would always show the hero's previous position. At a steady frame rate that's a constant offset you won't notice; when frame times vary, it becomes a shimmer. When something wobbles by one frame, check the step order first.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Open `Game.tsx` and find all ten `step…();` calls. For each pair of neighbours, write one sentence on what would break if they swapped places.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Write a function that sums `0.1` into an object field a million times inside a 2,000-line function (generate the padding with a script), and the same in a 20-line one. Run both in Chrome with `--js-flags="--trace-opt"` and compare the allocation profiles.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it code, move `stepCamera` before `stepHero` and draw the hero's offset from the screen centre each frame. Make the frame time vary (for example by busy-waiting a random 0-10 ms each frame) and describe what you see.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why did the thousand-line frame callback never get optimised?',
+      options: ['It used too many closures', 'Its bytecode was over the size limit V8’s optimising compilers accept', 'React blocked it', 'It ran too rarely'],
+      answer: 1,
+      why: 'V8 refuses to optimise functions past a bytecode size threshold, so the callback stayed in the interpreter and baseline tiers however hot it was.',
+    },
+    {
+      q: 'Why does unoptimised code make so much garbage in a game loop?',
+      options: ['It copies arrays', 'Floating-point numbers it stores are boxed in small heap objects', 'It leaks closures', 'It re-parses the source each frame'],
+      answer: 1,
+      why: 'Only small integers fit in a pointer. Unoptimised code stores doubles as HeapNumbers; optimised code keeps them unboxed.',
+    },
+    {
+      q: 'Why does stepCamera run after stepHeroMovement?',
+      options: ['Alphabetical order', 'So the camera follows where the hero is this frame, not last frame', 'The camera is slower', 'Physics requires it'],
+      answer: 1,
+      why: 'Running the camera first would always show the previous frame’s position, which turns into a shimmer when frame times vary.',
+    },
+    {
+      q: 'Why was collectGem moved out of updateGems?',
+      options: ['To share it with the shop', 'A rarely-run branch inline kept making the browser re-optimise the whole crystal loop', 'It was too short', 'Sound can’t play inside loops'],
+      answer: 1,
+      why: 'Rare, heavy branches break the assumptions optimised code is built on. Moving them into their own function keeps the hot loop stable.',
+    },
+    {
+      q: 'What was the garbage rate before and after batch 56?',
+      options: ['14.5 MB/s → 7.6 MB/s', '60 MB/s → 30 MB/s', '7.6 MB/s → 0', '1 MB/s → 0.5 MB/s'],
+      answer: 0,
+      why: 'Measured on the same stage, class and window. What remained was mostly three.js uniform uploads and the physics library.',
+    },
+  ]}
+/>
+
+## Recap
+
+- The frame is an ordered pipeline: movement, hands, ally, foes, shots, bees, effects, stage progress, camera, HUD, with cinematics as early returns.
+- V8 won't optimise a function past a bytecode size limit, and unoptimised code boxes floating-point numbers, so a giant game loop makes garbage on almost every line.
+- Splitting it into step functions let each one be optimised, and cut garbage from 14.5 to 7.6 MB/s.
+- Rule of thumb: keep each per-frame function to a few hundred lines, and move rare, heavy branches out of hot loops.
+
+**Further reading:** [V8 blog: Sparkplug, a non-optimizing compiler](https://v8.dev/blog/sparkplug) · [V8 blog: Maglev](https://v8.dev/blog/maglev) · [V8 blog: Pointer compression (Smis and heap numbers)](https://v8.dev/blog/pointer-compression) · [Garbage-free frames](/edgewrath-arena/performance/garbage-free-frames/)
+
+<MarkComplete client:load />

@@ -1,0 +1,204 @@
+---
+title: 'Pacing: stages, rushes and champions'
+description: How one stage builds from a trickle to a flood, where the tunnel rushes and the finale fall on the timer, and how a champion's arrival resets the tension.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ProgressionLab from '../../../components/demos/design/ProgressionLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['The core loop and the player fantasy', 'Progression: XP, levels, cards and the shop']} files={['survivor.ts', 'enemyKinds.ts', 'bossIntro.ts', 'constants.ts']} />
+
+<Objectives>
+- Sketch the shape of a stage: ramp, rushes, finale, champion, scatter.
+- Read the spawner's tuning block and predict a stage's length and crowd size.
+- Explain why the finale has two triggers (time and knockouts).
+- Describe how enrage phases and a thinned horde keep a champion fight readable.
+</Objectives>
+
+## Why it matters
+
+A stage that's equally busy from start to finish is tiring and forgettable. Good pacing has a **shape**: a calm opening while you find your feet, pressure that builds as you get stronger, spikes that force a decision, and a climax that changes the rules. Survivor games get most of this from one line, a spawn rate that rises across the timer, plus a few set pieces placed on that timer.
+
+Pacing is also where difficulty across a run lives. Ten stages can't all be hand-tuned, so EdgeWrath writes each pacing number as a small formula of the stage number. Raise one constant and every stage shifts together.
+
+## The concept
+
+### The shape of a stage
+
+<Steps>
+1. **Opening.** Two foes spawn at once so the fight starts busy, plus the stage's first hand-placed wave. The spawn rate starts at 1.4 + 0.09 × stage foes a second.
+2. **The ramp.** The rate climbs in a straight line, ending 2.8 times higher (`SPAWN_RAMP` is 1.8, meaning +180%) when the timer runs out. Horde foes also get up to 70% tougher, and brutes get more common.
+3. **Rushes.** At 25 seconds, then every 24 seconds, four nearby tunnels empty out at once: 10 + stage foes. The banner says it: keep moving.
+4. **The finale.** At 65% of the timer, or as soon as you've knocked out 140 + 20 × stage foes, the last wave arrives. On champion stages, it brings the rival or the dragon.
+5. **The champion.** The action freezes for a short entrance. The timer stops. The horde runs back down its tunnels, then trickles back at a quarter of its rate so it can't screen the duel. At set health fractions the champion enrages.
+6. **The scatter.** When the champion falls (or, on stages without one, when the timer ends), every horde foe runs home. The stage is over.
+</Steps>
+
+### Every number is a formula of the stage
+
+The timer is 72 + 4 × stage seconds (76 on stage 1, 112 on stage 10). The cap on horde foes alive at once is 60 + 6 × stage (66 to 120). New kinds join from fixed stages: archers from 3, bats from 4, bombers from 5 and shield bearers from 6. The lab draws the spawn line for any stage, with the rushes and the finale on it.
+
+<ProgressionLab client:visible view="pacing" />
+
+<Aside type="tip" title="Try it">
+Compare stage 1 with stage 10. Stage 1 has three rushes (25, 49 and 73 s) and its finale at 49 s; stage 10 fits four rushes into 112 s and its finale comes at 73 s. Drag the timer slider and watch where the rate crosses 3 foes a second on each.
+</Aside>
+
+## In the game
+
+### The tuning block
+
+All of the stage's pacing is in one block at the top of `survivor.ts`:
+
+<SourceExcerpt file="survivor.ts" start="/** Horde survival timer in seconds" end="const enrageAt" title="survivor.ts · pacing constants" />
+
+Each comment says what the number does in play, not just what it is. That's the difference between a constant you can tune and a magic number.
+
+### The ramp
+
+<SourceExcerpt file="survivor.ts" start="const progress = Math.min(1, state.elapsed / surviveSeconds" end="state.spawnAcc += rate * dt;" title="survivor.ts · updateSpawner, the rate" />
+
+`spawnAcc` is an **accumulator**: it collects fractional foes each frame, and the loop just below spawns a whole foe (in clumps of 2 to 4 from one tunnel) whenever it passes 1. That makes the spawn rate exact whatever the frame rate. Without it, a rate of 1.5 a second would round to 0 or 1 every frame.
+
+### Rushes
+
+<SourceExcerpt file="survivor.ts" start="// Now and then several nearby tunnels empty out" end="sim.bannerTimer = 1.6;" title="survivor.ts · a tunnel rush" />
+
+The rush is capped at the alive limit plus 12, so it can push past the cap a little but never flood the arena. The banner only shows if nothing more important is already showing.
+
+### The finale's two triggers
+
+<SourceExcerpt file="survivor.ts" start="export function survivorWaveDue" title="survivor.ts · survivorWaveDue" />
+
+Earlier hand-placed waves are spread evenly before the finale. The finale itself comes on time *or* on knockouts. The knockout trigger rewards a strong player with an earlier champion instead of making them wait out the clock, and the time trigger stops a weak run from never seeing one.
+
+### Champions and enrage
+
+<SourceExcerpt file="survivor.ts" start="const thresholds = enrageAt(stage.level);" end="if (state.bossPhase > 0) boss.attackCd" title="survivor.ts · enrage phases" />
+
+Champions up to stage 3 (that is, Sir Grog on stage 2) enrage once, at half health; later champions enrage at two thirds and one third. Each enrage makes the champion 18% faster, clears any stun, calls in a ring of adds and shortens its attack cooldowns. Three beats in one fight, each announced by a banner and a sound.
+
+The entrance itself is a fixed timeline, documented at the top of `bossIntro.ts`:
+
+<SourceExcerpt file="bossIntro.ts" start="* Timeline (seconds): cut and letterbox" end="* camera returns from RETURN_AT" title="bossIntro.ts · the entrance timeline" />
+
+Five seconds of everyone stopping to look is a long time in a fast game, and that's the point: it marks the turn from surviving to duelling.
+
+### New foes as a schedule
+
+<SourceExcerpt file="enemyKinds.ts" start="export const NEW_KIND_STATS" title="enemyKinds.ts · when each kind joins" />
+
+`fromLevel` and `share` make the roster a schedule. Each new kind shows up on its own stage, so the player meets one new problem at a time.
+
+## Build it
+
+A pacing schedule as pure data plus one function that answers "what's happening at time *t*?". It's handy for a debug overlay, a progress bar with markers (the game's HUD draws the rushes and finale on its stage bar from `stageMilestones`), or tests:
+
+```ts
+export interface Pace {
+  seconds: number;
+  rateStart: number;
+  ramp: number; // 1.8 means the rate ends 2.8 times higher
+  rushFirst: number;
+  rushEvery: number;
+  finaleAt: number; // fraction of the timer
+}
+
+/** The same formulas as survivor.ts for stage `s`. */
+export const paceFor = (s: number): Pace => ({seconds: 72 + s * 4, rateStart: 1.4 + s * 0.09, ramp: 1.8, rushFirst: 25, rushEvery: 24, finaleAt: 0.65});
+
+export function paceAt(p: Pace, t: number) {
+  const progress = Math.min(1, t / p.seconds);
+  const rushes: number[] = [];
+  for (let r = p.rushFirst; r < p.seconds - 2; r += p.rushEvery) rushes.push(r);
+  return {
+    rate: p.rateStart * (1 + p.ramp * progress),
+    nextRush: rushes.find((r) => r > t) ?? null,
+    finaleIn: Math.max(0, p.seconds * p.finaleAt - t),
+    milestones: {rushes: rushes.map((r) => r / p.seconds), finale: p.finaleAt},
+  };
+}
+
+/** Spawns whole foes from a fractional rate, frame-rate independent. */
+export function makeSpawner() {
+  let acc = 0;
+  return (rate: number, dt: number, spawn: () => void) => {
+    acc += rate * dt;
+    while (acc >= 1) {
+      acc -= 1;
+      spawn();
+    }
+  };
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Spikes need a warning">
+A rush that arrives with no tell feels unfair. The game announces rushes with a banner and spawns them from off-screen tunnels, so there's a beat between the warning and the crowd reaching you. If you add a spike, add a tell.
+</Aside>
+
+<Aside type="caution" title="A cap changes the curve">
+Once the alive cap is reached, the spawn rate stops mattering: new foes only appear as old ones go down. A strong player meets the cap early and sees a flatter stage than the formula suggests. When you tune the rate, check the cap too, or the change won't show up for the players you're tuning it for.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+For stage 6, work out the timer, the alive cap, the start and end spawn rates, the rush times and the finale time. Check them in the lab.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a "breather" to the Build it schedule: for 4 seconds after each rush, the rate drops to half. Plot the new rate across stage 1. Does the stage feel better on paper?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In a local copy, set `BOSS_SPAWN_MULT` to 1, so the horde keeps its full rate during a champion fight. Play stage 2. Can you still read Sir Grog's telegraphs through the crowd?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'How long is the horde timer on stage 5?',
+      options: ['72 s', '88 s', '92 s', '100 s'],
+      answer: 2,
+      why: '72 + 4 × 5 = 92 seconds.',
+    },
+    {
+      q: 'Why use an accumulator (spawnAcc) for spawning?',
+      options: ['To spawn in exact clumps of 3', 'So a fractional rate spawns the right number of foes whatever the frame rate', 'To save memory', 'To make rushes bigger'],
+      answer: 1,
+      why: 'Fractions carry over between frames, so 1.5 foes a second really spawns 1.5 foes a second.',
+    },
+    {
+      q: 'What brings the finale in early?',
+      options: ['Low hero health', 'Knocking out 140 + 20 × stage foes', 'Picking an Epic card', 'Breaking every prop'],
+      answer: 1,
+      why: 'survivorWaveDue lets the last wave in at 65% of the timer or after finaleKills knockouts.',
+    },
+    {
+      q: 'What happens to the horde when a champion arrives?',
+      options: ['It doubles', 'It vanishes for good', 'It runs back to its tunnels, then trickles back at a quarter of its rate', 'Nothing changes'],
+      answer: 2,
+      why: 'sendHordeHome clears the floor, and BOSS_SPAWN_MULT (0.25) thins it while the champion is up.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A stage has a shape: opening, a linear ramp to 2.8 times the rate, rushes every 24 s, a finale at 65% (or on knockouts), a champion, a scatter.
+- Every pacing number is a small formula of the stage, in one commented block in `survivor.ts`.
+- Champions stop the timer, thin the horde and enrage at set health fractions, so the duel stays readable.
+
+**Further reading:** [Tunnels that spawn off screen](/edgewrath-arena/crowds/tunnels/) · [Champions: telegraphs, rest and enrage](/edgewrath-arena/crowds/champions/) · [A HUD that scales](/edgewrath-arena/shipping/hud/) · [Game Developer: design articles](https://www.gamedeveloper.com/design)
+
+<MarkComplete client:load />

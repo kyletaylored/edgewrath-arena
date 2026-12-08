@@ -1,0 +1,49 @@
+---
+title: How to use this course
+description: What each lesson contains, how the demos and quizzes work, and how to follow along with the real code.
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+
+EdgeWrath Academy teaches game development by taking a finished game apart. [EdgeWrath Arena](https://github.com/kyletaylored/edgewrath-arena) is a 3D survivor-style horde game for desktop and phone browsers: you pick one of six heroes and hold out against crowds of skeletons and goblins across ten arena stages, with rival champions and a final dragon. It's written in TypeScript with React, three.js and React Three Fiber, and every lesson shows you the code that actually runs in it.
+
+## What's in a lesson
+
+Every lesson has the same parts, in the same order, so you always know where you are:
+
+| Part | What it's for |
+| --- | --- |
+| Header | How long it takes, how hard it is, what to read first, and the game files it covers. |
+| Objectives | What you'll be able to do by the end. |
+| Why it matters | The problem the technique solves in a real game. |
+| The concept | The idea in plain words, with a live demo you can poke at. |
+| In the game | Excerpts of the real source, cut from the files when the site is built, so they can't go out of date. |
+| Build it | A small, self-contained version you can paste into your own project. |
+| Pitfalls | What went wrong while building EdgeWrath, so it doesn't go wrong for you. |
+| Exercises | One required, one stretch, and one where you break something on purpose to see why it's there. |
+| Quiz | Three to five questions, marked as you answer. |
+| Recap | The key points, and links to the best outside reading. |
+
+## The demos
+
+Demos load only when you scroll to them, and pause when you scroll away, so long pages stay light. Each has a **Reset** button and a **fullscreen** button, and works with a mouse, a trackpad or a finger. Two kinds are marked on their title bar:
+
+- **standalone**: a small teaching copy of a game system, using the game's own numbers. Easy to read and safe to experiment with.
+- **real game code**: the demo imports the game's own modules, so you're looking at exactly what players see.
+
+## Following along with the code
+
+<Steps>
+1. Clone the repo and install: `git clone https://github.com/kyletaylored/edgewrath-arena && cd edgewrath-arena && npm ci`.
+2. Run the game: `npm run dev`, then open `http://localhost:5199/`.
+3. Open the preview pages the lessons mention, such as `http://localhost:5199/models.html?hero=monk&cam=front` or `http://localhost:5199/fire.html`.
+4. Run this course locally: `npm run docs`, then open `http://localhost:5310/edgewrath-arena/`.
+</Steps>
+
+## Progress
+
+Use **Mark lesson complete** at the foot of each lesson. Finished lessons get a tick in the sidebar, and the course home shows how far you've got. Quiz scores are saved too. Progress is kept in this browser only (in `localStorage`); there's no account, and clearing site data resets it.
+
+<Aside type="tip" title="Where to start">
+New to 3D on the web? Go in order. Already comfortable with three.js? Skim modules 2 and 3 and start at [The game loop](/edgewrath-arena/game-loop/delta-time/). Here for one topic? The [syllabus](/edgewrath-arena/syllabus/) lists every lesson with a one-line summary.
+</Aside>

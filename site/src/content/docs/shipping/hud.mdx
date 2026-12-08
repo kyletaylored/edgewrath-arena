@@ -1,0 +1,184 @@
+---
+title: A HUD that scales
+description: Size a whole game HUD from one clamp() rule so it reads on a phone and a 4K monitor alike, and give announcements a queue so the player can actually read them.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import BannerQueueLab from '../../../components/demos/shipping/BannerQueueLab.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['useFrame, refs and state', 'Profiling with DevTools and the perf overlay']} files={['components/hudStyles.ts', 'components/HudBanner.tsx', 'components/GameHud.tsx']} />
+
+<Objectives>
+- Size every HUD element in `em` from one root font size, so the whole HUD scales together.
+- Write a `clamp()` rule that grows with the screen but stays inside sensible limits.
+- Separate what the simulation says from what the HUD shows, with a minimum hold time and a short queue.
+- Keep fast-changing HUD numbers off React's render path.
+</Objectives>
+
+## Why it matters
+
+A survivor game asks the player to watch a crowd, not a menu, so the HUD has to be readable at a glance from the edge of their vision. On a phone held at arm's length that means big, chunky shapes in a small space; on a 27-inch monitor the same pixel sizes look like postage stamps. Writing separate layouts for every screen size is slow and they drift apart.
+
+Announcements have a different problem. The simulation raises a banner like "THE TUNNELS RUMBLE! KEEP MOVING!" for a second or two, and sometimes three things happen at once: a champion enters, the crowd cheers, a rush begins. If the HUD just shows whatever the sim says this frame, messages flash past faster than anyone can read them.
+
+## The concept
+
+**One root size, everything in em.** If the HUD's container has `font-size: 20px` and a bar is `2.15em` tall, the bar is 43 px. Change the container to 13 px and the bar is 28 px, and so is every gap, border, icon and label in proportion. You design the HUD once, then choose one number per screen.
+
+**Pick the number with `clamp()`.** CSS `clamp(min, preferred, max)` uses the preferred value but never goes below `min` or above `max`. EdgeWrath's preferred value adds a little of the viewport's width and a little of its height to a fixed base, so it grows with either dimension:
+
+```css
+.ew-hud { font-size: clamp(13px, calc(.5vw + .5vh + 6px), 24px); }
+```
+
+On a 375 × 812 phone that's 1.9 + 4.1 + 6 = 12 px, so the 13 px floor applies; on 1920 × 1080 it's 9.6 + 5.4 + 6 = 21 px; on 2560 × 1440 it would be 26 px, so the 24 px ceiling applies. Using both width and height keeps a phone turned sideways from blowing the HUD up just because it's wide.
+
+**Hold and queue announcements.** Treat the sim's banner text as an *event*, not a display value. When new text appears, put it in a small queue. Show the first item for a minimum time, play a short exit animation, then show the next. Keep the queue short and drop the oldest when it overflows, so the player never reads stale news.
+
+<BannerQueueLab client:visible />
+
+<Aside type="tip" title="Try it">
+Press "Tunnel rush" then "Champion enters" quickly. The sim's own text (shown in the readout) changes and clears within two seconds, but the HUD holds the rush for 3 s, then the champion for 3.5 s. Now press the burst: five messages in one second, a queue of three, so the oldest are dropped. Then drag the screen width from 375 to 2560 and watch the badge, bar, tag and ribbon all scale together.
+</Aside>
+
+## In the game
+
+The HUD's stylesheet is one template string, injected once as a `<style>` tag, and its first rule is the root size:
+
+<SourceExcerpt file="components/hudStyles.ts" start="const HUD_CSS = `" end=".ew-hud-cinzel" title="components/hudStyles.ts · the one sizing rule" />
+
+Every other rule in the file is in `em`: the level shield is `3.3em` wide, bars are `2.15em` tall, counter tags `2em`. The top bar in `GameHud.tsx` only has to put the class on its root, and gaps and padding use `em` too:
+
+<SourceExcerpt file="components/GameHud.tsx" start='className="ew-hud absolute inset-x-0 top-0' end="<LevelShield level={s.level} />" title="components/GameHud.tsx · the HUD root" />
+
+Note `env(safe-area-inset-top)`: on phones with a notch, that keeps the bar below the camera cut-out.
+
+The banner's timing lives in `HudBanner.tsx`. Champion news gets an extra half second, chosen by matching the words the sim uses for it:
+
+<SourceExcerpt file="components/HudBanner.tsx" start="const HOLD_MS = 3000;" end="const holdFor" title="components/HudBanner.tsx · hold times" />
+
+And three effects do the queueing:
+
+<SourceExcerpt file="components/HudBanner.tsx" start="// Queue each new message the sim raises" end="}, [leaving]);" title="components/HudBanner.tsx · queue, hold, exit" />
+
+<Steps>
+1. The first effect runs when `text` changes. `lastSeen` makes the same text held over many frames count once; the next two checks skip text that's already showing or already waiting. New text joins the queue, and the queue is trimmed to `QUEUE_MAX` from the front.
+2. The second effect starts the hold timer whenever a new message is shown.
+3. The third plays the 380 ms exit, then takes the next message from the queue (or nothing).
+</Steps>
+
+Two more details from the component: it hides entirely while the level-up cards are open, and its wrapper has `role="status"` and `aria-live="polite"`, so screen readers announce each message once.
+
+### Keeping numbers off the render path
+
+The HUD shows numbers that change constantly: health, the foe count, the special's charge. The game pushes them to React about 12 times a second, not every frame (see `pushHud` in [Profiling](/edgewrath-arena/performance/profiling/)). The hero's health bar goes further: `pushHud` writes its width and a `data-hp` attribute straight onto the DOM node through a ref, so the most-watched number doesn't render anything at all.
+
+## Build it
+
+A minimal version of both ideas, framework-free. The CSS:
+
+```css
+.hud { font-size: clamp(13px, calc(.5vw + .5vh + 6px), 24px); position: fixed; inset: 0 0 auto 0; padding: .5em .6em; pointer-events: none; }
+.hud-bar { height: 2em; border-radius: .5em; border: .15em solid #e0b24a; background: #24150c; }
+.hud-banner { margin: 4em auto 0; width: fit-content; padding: .5em 2em; font-size: 1.4em; background: #5b1a12; color: var(--a, #fbbf24); }
+```
+
+And a banner queue you can feed from any game loop:
+
+```ts
+export function createBannerQueue(show: (text: string | null) => void, {holdMs = 3000, exitMs = 380, max = 3, holdFor = (t: string) => holdMs} = {}) {
+  const queue: string[] = [];
+  let current: string | null = null;
+  let lastSeen: string | null = null;
+  const next = () => {
+    current = queue.shift() ?? null;
+    show(current);
+    if (current) setTimeout(() => (show(null), setTimeout(next, exitMs)), holdFor(current));
+  };
+  /** Call every frame (or whenever it changes) with the sim's current banner text. */
+  return function feed(text: string | null) {
+    if (text === lastSeen) return;
+    lastSeen = text;
+    if (!text || text === current || queue.includes(text)) return;
+    queue.push(text);
+    if (queue.length > max) queue.shift();
+    if (!current) next();
+  };
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Mixing px into an em HUD">
+One `border: 2px` or `width: 48px` in an em-sized HUD won't scale with the rest, and will look heavy on a phone and hairline-thin on a big screen. Keep pixel values for the clamp limits and 1 px hairlines only.
+</Aside>
+
+<Aside type="caution" title="Showing the sim's text directly">
+If the HUD renders `bannerText` as it is, messages last only as long as the sim's timer (as short as 1.6 s for a tunnel rush) and a second event overwrites the first before anyone reads it. Treat the text as an event and hold it.
+</Aside>
+
+<Aside type="caution" title="Viewport units inside a frame">
+`vw` and `vh` measure the window (or iframe) the page is in. For a game that fills its page, like EdgeWrath, that's exactly the screen you want; for a HUD inside a resizable box on a normal page, it isn't (the demo above calculates the rule for its pretend screen instead). Container query units (`cqw`, `cqh`) solve that case.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out the HUD font size on an 820 × 1180 tablet and a 1366 × 768 laptop using the clamp rule, then check your answers with the demo's sliders.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Change `createBannerQueue` so a champion message jumps to the front of the queue instead of waiting, but never interrupts a message that's already showing. When would a player prefer that?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it queue, delete the `lastSeen` check and feed it the same text every frame for two seconds. What does the player see, and why does the real component need that check even though it also checks `queue.includes`?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What font size does `.ew-hud` get on a 375 × 812 phone?',
+      options: ['12 px', '13 px', '18 px', '24 px'],
+      answer: 1,
+      why: '0.5vw + 0.5vh + 6px ≈ 12 px, which is below the 13 px minimum, so clamp() uses 13 px.',
+    },
+    {
+      q: 'Why is everything else in the HUD sized in em?',
+      options: ['em is faster to render', 'So every element scales together from the one root font size', 'Because px is not allowed in CSS-in-JS', 'To support right-to-left text'],
+      answer: 1,
+      why: 'em is relative to the element’s font size, so changing the root size scales the whole HUD in proportion.',
+    },
+    {
+      q: 'The sim shows "THE TUNNELS RUMBLE! KEEP MOVING!" for 1.6 s. How long does HudBanner keep it on screen?',
+      options: ['1.6 s', 'At least 3 s', 'At least 3.5 s', 'Until the next message'],
+      answer: 1,
+      why: 'HOLD_MS is 3000 ms for ordinary messages; only champion news (ENTERS, ENRAGED, CHAMPION) gets 3500 ms.',
+    },
+    {
+      q: 'Five different messages arrive while one is showing. What does the queue keep?',
+      options: ['All five', 'The first three', 'The latest three', 'Only the latest one'],
+      answer: 2,
+      why: 'QUEUE_MAX is 3, and overflow drops from the front (queue.shift()), so the newest three remain.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Put one `clamp()` font size on the HUD root and size everything else in `em`.
+- Use both viewport width and height in the preferred value, with a floor for phones and a ceiling for big screens.
+- Treat banner text as events: hold each for a minimum time, keep a short queue, drop the oldest.
+- Push HUD numbers on a timer, and write the busiest ones straight to the DOM.
+
+**Further reading:** [MDN: clamp()](https://developer.mozilla.org/en-US/docs/Web/CSS/clamp) · [MDN: ARIA live regions](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions) · [MDN: env() and safe areas](https://developer.mozilla.org/en-US/docs/Web/CSS/env)
+
+<MarkComplete client:load />

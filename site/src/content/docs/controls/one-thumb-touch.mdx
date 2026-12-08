@@ -1,0 +1,234 @@
+---
+title: One-thumb touch controls
+description: A floating stick that appears under the thumb, a dead zone and response curve that make it precise, a double-tap for the special, and every way a touch can end without leaving the hero stuck.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import TouchStickLab from '../../../components/demos/controls/TouchStickLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Keyboard and mouse']} files={['components/OneHandControls.tsx', 'components/TouchControls.tsx', 'constants.ts']} />
+
+<Objectives>
+- Build a floating stick: origin where the thumb lands, offset clamped to a travel radius, output in -1 to 1.
+- Shape the stick with a dead zone and an expo curve, and read the response curve.
+- Tell a tap from a drag, and two taps from a double-tap, with time and distance thresholds.
+- List the ways a touch can end without a `pointerup`, and release the stick on all of them.
+</Objectives>
+
+## Why it matters
+
+Plenty of people open a Playground game on a phone, holding it in one hand. Survivor-style games suit that perfectly: weapons fire on their own, so the only things the player does are steer and, now and then, use a special. EdgeWrath's phone controls are exactly that: drag anywhere to move, double-tap anywhere for the special. There are no buttons to find and nothing under the thumb that you have to look at.
+
+It's also the input with the most ways to go wrong. A thumb never rests perfectly still. A drag can be interrupted by a notification, a rotation, a second finger, or the upgrade cards popping up under it. Each of those, handled carelessly, leaves the hero walking on its own.
+
+## The concept
+
+### A stick that comes to you
+
+A **fixed** on-screen stick sits in one place and you have to put your thumb on it. A **floating** stick appears wherever you press, so the press point is the centre. Each move reports the offset from that centre, clamped to the travel radius (56 px in EdgeWrath), and divided by the radius to give a vector from -1 to 1 on each axis.
+
+### Shaping the raw vector
+
+A raw stick vector is noisy near the centre and linear everywhere else. Two shaping steps fix that:
+
+- A **dead zone**: below a small radius (0.14 of the travel), the output is zero. A resting or trembling thumb doesn't creep the hero about. The trick is to rescale what's left, `(r - deadZone) / (1 - deadZone)`, so the output starts at zero at the edge of the dead zone instead of jumping to 0.14.
+- An **expo curve**: raise the rescaled distance to a power (1.5 in EdgeWrath). With a power above 1, the first part of the travel gives fine, slow control and the outer part reaches full speed. A power below 1 does the opposite.
+
+The direction is kept: the shaping scales the vector by `k = curve / r`, so only its length changes.
+
+<TouchStickLab client:visible />
+
+<Aside type="tip" title="Try it">
+Press and move just a few pixels: inside the red dashed ring, the shaped output stays at zero. Now move to halfway: with expo 1.5 the output is about 0.27, not 0.5. Drag the expo slider to 0.6 and do the same; the hero would already be at about 0.6 speed. Set the dead zone to 0 and wiggle a still thumb to see why it exists.
+</Aside>
+
+### A tap, a drag, a double-tap
+
+The same layer that steers also catches the special, so it has to tell gestures apart. A **tap** is a touch that ends quickly and hasn't moved far. A **double-tap** is two taps close together in time and space. Any touch that moves far enough becomes a drag and can't be a tap.
+
+## In the game
+
+### The settings
+
+Every touch number is a Playground config value, so it can be tuned with a slider in Playground's editor without a code change:
+
+<SourceExcerpt file="constants.ts" start="// --- Controls ---" end="// --- System ---" title="constants.ts · the controls settings" />
+
+### Pressing and dragging
+
+`OneHandTouchControls` covers the whole screen with one transparent layer (`touch-none`, so the browser doesn't scroll or zoom). Pressing puts the stick's base where the finger landed and starts steering:
+
+<SourceExcerpt file="components/OneHandControls.tsx" start="onPointerDown={(e) => {" end="if (!usedOnce) setUsedOnce(true);" title="components/OneHandControls.tsx · the stick appears under the thumb" />
+
+Two details: "a new touch always takes over", so if an earlier finger never reported its end, the new one simply replaces it; and pointer capture keeps the finger's moves coming to this layer even when it slides over the HUD. Each move clamps the offset to the radius and writes the raw stick into the shared touch state:
+
+<SourceExcerpt file="components/OneHandControls.tsx" start="onPointerMove={(e) => {" end="if (knobRef.current) knobRef.current.style.transform" title="components/OneHandControls.tsx · offset to stick vector" />
+
+The knob is moved with a CSS transform on a ref, not React state, so dragging re-renders nothing.
+
+### Shaping, in the frame
+
+The shaping happens in the frame loop, in `stepHeroMovement`, with `shapeStick` and the two config values. Here it is, and it's the function the demo copies:
+
+<SourceExcerpt file="components/TouchControls.tsx" start="export function shapeStick(" title="components/TouchControls.tsx · dead zone and expo" />
+
+### Taps and the double-tap
+
+When a finger lifts, `release` drops the stick and then checks for a tap: still (moved no more than 12 px, set in `onPointerMove`) and short (under 260 ms). Two taps within 340 ms and 70 px of each other count as a double-tap, which queues the special and plays a ring flash where you tapped:
+
+<SourceExcerpt file="components/OneHandControls.tsx" start="const release = (e: React.PointerEvent) => {" title="components/OneHandControls.tsx · taps and double-taps" />
+
+The special itself isn't fired here. The layer adds to `touch.current.taps.special`, and `stepHands` consumes it on the next frame, the same way it handles the keyboard's press edge.
+
+### Every way a touch can end
+
+A finger's end doesn't always arrive as a `pointerup` on the element that started it. EdgeWrath lets go of the stick on all of these:
+
+<SourceExcerpt file="components/OneHandControls.tsx" start="const onEnd = (e: PointerEvent) => {" end="document.addEventListener('visibilitychange', onHidden);" title="components/OneHandControls.tsx · letting go however the touch ends" />
+
+<Steps>
+1. `pointerup`, `pointercancel` and `lostpointercapture` on the layer itself (in the JSX).
+2. `pointerup` and `pointercancel` on the window, for an end that lands on another element.
+3. `blur`, when the window loses focus (a notification, an app switch).
+4. `orientationchange` and both full-screen change events, which can swallow a touch in progress.
+5. `visibilitychange`, when the page is hidden.
+6. The upgrade cards opening (`useEffect(() => drop(), [offer])`): the cards cover the layer, so a finger still down when they appear never reports its end here.
+</Steps>
+
+The project has a headless test for exactly this: `dev/bench/touch-lock.mjs` uses real touch events on a 390 px screen to end drags every awkward way (a touch cancel, a second finger, a touch from the HUD, rotation, lost focus, the cards opening mid-drag) and checks that a fresh drag still takes control and a double-tap still fires the special.
+
+## Build it
+
+A floating stick for any canvas game, with the game's shaping and tap rules. It writes into a plain object the frame loop reads:
+
+```ts
+export const stick = {x: 0, y: 0, active: false, specialTaps: 0};
+
+const RADIUS = 56, DEAD = 0.14, EXPO = 1.5;
+export function shapeStick(x: number, y: number, dead = DEAD, expo = EXPO) {
+  const r = Math.hypot(x, y);
+  if (r <= dead) return {x: 0, y: 0};
+  const k = Math.pow(Math.min(1, (r - dead) / (1 - dead)), expo) / r;
+  return {x: x * k, y: y * k};
+}
+
+export function attachStick(el: HTMLElement) {
+  el.style.touchAction = 'none';
+  let id: number | null = null;
+  let ox = 0, oy = 0;
+  let press = {t: 0, x: 0, y: 0, moved: false};
+  let lastTap = {t: 0, x: 0, y: 0};
+  const drop = () => ((id = null), (stick.x = 0), (stick.y = 0), (stick.active = false));
+
+  el.addEventListener('pointerdown', (e) => {
+    id = e.pointerId; // a new touch always takes over
+    el.setPointerCapture(e.pointerId);
+    ox = e.clientX;
+    oy = e.clientY;
+    press = {t: performance.now(), x: ox, y: oy, moved: false};
+    stick.active = true;
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    const dx = e.clientX - ox, dy = e.clientY - oy;
+    const len = Math.hypot(dx, dy);
+    if (len > 12) press.moved = true;
+    const k = len > RADIUS ? RADIUS / len : 1;
+    stick.x = (dx * k) / RADIUS;
+    stick.y = (dy * k) / RADIUS;
+  });
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    drop();
+    const now = performance.now();
+    if (!press.moved && now - press.t < 260) {
+      if (now - lastTap.t < 340 && Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < 70) {
+        stick.specialTaps++;
+        lastTap = {t: 0, x: 0, y: 0};
+      } else lastTap = {t: now, x: press.x, y: press.y};
+    }
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(type, end);
+  window.addEventListener('blur', drop);
+  window.addEventListener('orientationchange', drop);
+  document.addEventListener('visibilitychange', () => document.hidden && drop());
+}
+
+// In the frame: const m = stick.active ? shapeStick(stick.x, stick.y) : {x: 0, y: 0};
+```
+
+## Pitfalls
+
+<Aside type="caution" title="A dead zone without rescaling">
+`if (r < 0.14) return 0; else return r` makes the hero jump from standing to 14% speed the moment the thumb crosses the line. Rescale the remaining range so the output starts at zero.
+</Aside>
+
+<Aside type="caution" title="Trusting pointerup">
+If you release the stick only on `pointerup`, sooner or later a player rotates the phone or gets a notification mid-drag and the hero walks into the horde on its own. Release on cancel, lost capture, blur, rotation, visibility and anything that covers the layer.
+</Aside>
+
+<Aside type="caution" title="Letting the browser have the gesture">
+Without `touch-action: none` on the layer, the browser treats a drag as a scroll or a pinch, and a long press opens a text-selection or callout menu. EdgeWrath sets `touch-none`, `select-none`, `WebkitTouchCallout: 'none'`, and cancels the context menu.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Using the demo, find the raw stick distance at which the shaped output first reaches 0.5 with the game's settings. Then check it on paper: solve `((r - 0.14) / 0.86) ** 1.5 = 0.5`.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a "return to origin" behaviour to the Build it stick: when the thumb is dragged beyond the radius, move the origin along behind it so the stick stays under the thumb. Does it feel better or worse for kiting in circles?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Delete the `blur` and `orientationchange` listeners from the Build it code, open it on a phone, start a drag and rotate the screen. What does `stick.active` say afterwards?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'With dead zone 0.14 and expo 1.5, what is the output for a raw stick length of 0.1?',
+      options: ['0', '0.1', '0.14', '0.03'],
+      answer: 0,
+      why: '0.1 is inside the dead zone, so shapeStick returns (0, 0).',
+    },
+    {
+      q: 'Why does shapeStick divide by r at the end?',
+      options: ['To normalise the output to length 1', 'To turn the curved length into a scale factor, so the direction is kept', 'To apply the dead zone', 'To convert pixels to metres'],
+      answer: 1,
+      why: 'k = curve / r, and multiplying x and y by k gives a vector with the curved length pointing the same way.',
+    },
+    {
+      q: 'What counts as a tap in OneHandTouchControls?',
+      options: ['Any touch', 'A touch that ends within 260 ms and moved no more than 12 px', 'A touch longer than 340 ms', 'A touch near the stick'],
+      answer: 1,
+      why: 'Two such taps within 340 ms and 70 px make a double-tap.',
+    },
+    {
+      q: 'Why does the layer drop the stick when the upgrade cards open?',
+      options: ['To save battery', 'The cards cover the layer, so a finger still down never reports its end to it', 'The cards need the stick', 'To pause the music'],
+      answer: 1,
+      why: 'Without that, the hero would keep walking in the last direction while you choose a card, and after.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A floating stick centres where the thumb lands; the offset, clamped to 56 px and divided by it, is the raw stick.
+- `shapeStick` applies a rescaled dead zone (0.14) and an expo curve (1.5), changing only the length.
+- Taps are short and still; two close together are a double-tap, which queues the special for the frame loop.
+- Release the stick on every way a touch can end, not just `pointerup`, and test it.
+
+**Further reading:** [MDN: touch-action](https://developer.mozilla.org/en-US/docs/Web/CSS/touch-action) · [MDN: Element.setPointerCapture](https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture) · [Testing with bots](/edgewrath-arena/shipping/testing-with-bots/) · next: [Auto-aim and aim assist](/edgewrath-arena/controls/auto-aim/)
+
+<MarkComplete client:load />

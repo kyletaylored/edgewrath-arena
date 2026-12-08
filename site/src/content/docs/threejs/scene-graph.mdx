@@ -1,0 +1,192 @@
+---
+title: The scene graph and transforms
+description: How nested groups give every object a local position, rotation and scale, how three.js turns those into world positions, and how EdgeWrath's hero rig is built on one table of joint pivots.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import TransformPlayground from '../../../components/demos/threejs/TransformPlayground.tsx';
+
+<LessonHeader time="35 min" level="Beginner" prereqs={['Renderer, scene and camera']} files={['heroParts.ts', 'heroRig.tsx', 'fireFxView.tsx']} />
+
+<Objectives>
+- Explain local versus world coordinates, and how a parent's transform carries its children.
+- Predict the world position of a child from its parent's position and rotation.
+- Build a joint by putting a group's origin at the pivot.
+- Read the hero rig's `PIVOTS` table and its nested groups.
+</Objectives>
+
+## Why it matters
+
+When the Barbarian swings his axe, the axe moves with his hand, the hand with his forearm, the forearm with his upper arm, the upper arm with his torso, and the torso with his hips as he walks. Nobody computes the axe's position in the arena by hand. Each piece only knows how it sits relative to the piece it hangs from, and three.js does the rest.
+
+That's the **scene graph**: a tree of objects where every transform is relative to the parent. Get it right and an animation is a handful of angles per bone. Get it wrong (a pivot in the wrong place, an object parented to the wrong group) and arms rotate around the chest or weapons float off the hand.
+
+## The concept
+
+Every `Object3D` (meshes, groups, lights, cameras) has three **local** transform properties:
+
+- `position`: where its origin sits in the parent's space.
+- `rotation`: how it's turned around its own origin (Euler angles in radians, applied in the order given by `rotation.order`, `'XYZ'` by default).
+- `scale`: how much it's stretched along its own axes.
+
+From these, three.js builds a local matrix, and multiplies it by the parent's world matrix to get the object's **world matrix**: parent first, then child. So a child's world position is "start at the parent, turn with the parent, scale with the parent, then step by my local position".
+
+The consequence that matters for rigs: **an object rotates around its own origin.** To make an arm swing at the shoulder, the arm's group must have its origin *at the shoulder*, and the arm's meshes hang below that origin.
+
+In the playground below, the torso group sits at the waist pivot `(0, 0.85, 0)` and the arm group is its child at `(0.38, 0.53, 0)`, which is the game's shoulder at `(0.38, 1.38, 0)` measured from the waist.
+
+<TransformPlayground client:visible />
+
+<Aside type="tip" title="Try it">
+Turn the torso by about 1.57 (a quarter turn). The arm's local position stays `(0.38, 0.53, 0)`, but its world position swings round to roughly `(0, 1.38, -0.38)`. Now untick **arm is a child of the torso**: the same local numbers put the arm at `(0.38, 0.53, 0)` in the world, down by the hip. Finally, set the arm's scale to 2 and notice the hand moves twice as far from the shoulder: scale applies to the child's own children too.
+</Aside>
+
+## In the game
+
+### One table of pivots
+
+The hero rig's whole body plan is one table of joint positions in model space, plus one table of parents:
+
+<SourceExcerpt file="heroParts.ts" start="/** Model-space joint positions." end="return [a[0] - b[0]" title="heroParts.ts · PIVOTS, PARENT and offset" />
+
+`offset(bone)` is the key function. A bone's group is placed at *its pivot minus its parent's pivot*, which is exactly its local position. The right arm's offset from the torso is `(0.38, 1.38, 0) − (0, 0.85, 0) = (0.38, 0.53, 0)`, the number in the demo.
+
+### Nested groups
+
+The rig turns the table into nested groups, one per bone:
+
+<SourceExcerpt file="heroRig.tsx" start="<group ref={setBone('root')}>" end="{leg('right')}" title="heroRig.tsx · the root and torso" />
+
+<SourceExcerpt file="heroRig.tsx" start="const arm = (side: 'left' | 'right', weaponId: WeaponId) => {" title="heroRig.tsx · an arm" />
+
+Two details are worth noticing. The arms are children of the torso, so they twist when the torso does; the legs hang from the root, so they don't. And the weapon sits in a group that shifts it *back* by `offset(upper, fore)`: weapons are authored relative to the shoulder, so inside the forearm they need moving back to where the shoulder would be.
+
+### Animation is rotation
+
+Because every bone's origin is at its joint, a pose is just angles. Each frame the rig writes rotations straight onto the bone groups:
+
+<SourceExcerpt file="heroRig.tsx" start="if (b.torso) b.torso.rotation.set(sm.torsoPitch" end="wrists.current[side]?.rotation.set(" title="heroRig.tsx · applying a pose" />
+
+`rotation.set(x, y, z)` changes three numbers in place: no new objects, no React re-render. You'll build key poses like these in [Rigs and key-pose animation](/edgewrath-arena/models/rigs-and-poses/).
+
+### Reading world positions back
+
+Sometimes you need the answer the other way round: where in the arena is this thing that's nested three groups deep? The fire renderer draws every brazier's flame from one shared particle pool, so it asks each flame's anchor for its world position every frame:
+
+<SourceExcerpt file="fireFxView.tsx" start="// Steady flames: a stream of particles rising" end="s.obj.getWorldPosition(wp);" title="fireFxView.tsx · world position of a nested anchor" />
+
+`wp` is a vector created once and reused, so this costs no garbage however many flames there are.
+
+## Build it
+
+A self-contained rig builder from a pivot table, using plain three.js. It produces nested groups with each bone's origin at its joint:
+
+```ts
+import * as THREE from 'three';
+
+type Vec3 = [number, number, number];
+const PIVOTS = {root: [0, 0, 0], torso: [0, 0.85, 0], rightArm: [0.38, 1.38, 0], rightForearm: [0.39, 1.04, 0]} satisfies Record<string, Vec3>;
+type Bone = keyof typeof PIVOTS;
+const PARENT: Record<Exclude<Bone, 'root'>, Bone> = {torso: 'root', rightArm: 'torso', rightForearm: 'rightArm'};
+
+export function buildRig() {
+  const bones = {} as Record<Bone, THREE.Group>;
+  bones.root = new THREE.Group();
+  for (const bone of Object.keys(PARENT) as Exclude<Bone, 'root'>[]) {
+    const g = new THREE.Group();
+    const a = PIVOTS[bone];
+    const b = PIVOTS[PARENT[bone]];
+    g.position.set(a[0] - b[0], a[1] - b[1], a[2] - b[2]); // pivot minus parent pivot
+    bones[PARENT[bone]].add(g); // parents come first in PARENT's order
+    bones[bone] = g;
+  }
+  // An upper arm that hangs below the shoulder joint, so it swings from the top.
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.22), new THREE.MeshStandardMaterial({color: '#e0ad82'}));
+  upper.position.y = -0.17;
+  bones.rightArm.add(upper);
+  return bones;
+}
+
+const _hand = new THREE.Vector3();
+/** Where the forearm's joint is in the world after a pose, without allocating. */
+export function elbowWorld(bones: ReturnType<typeof buildRig>) {
+  return bones.rightForearm.getWorldPosition(_hand);
+}
+
+// Pose: lean the torso, raise the arm forward.
+const rig = buildRig();
+rig.torso.rotation.set(0, 0.4, 0);
+rig.rightArm.rotation.set(-1.2, 0, 0);
+console.log(elbowWorld(rig)); // getWorldPosition updates the parents' matrices first
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Rotating around the wrong point">
+If a mesh's geometry is centred on its own middle and you rotate it, it spins about its middle. For a limb, wrap it in a group whose origin is the joint and offset the mesh inside it, as the rig does. Moving the mesh is cheap; moving the pivot later means re-authoring every pose.
+</Aside>
+
+<Aside type="caution" title="Euler order and gimbal lock">
+Euler angles are applied one axis at a time, so the order changes the result. The champion entrance sets `rotation.order = 'YXZ'` so the champion turns to face (Y) before it leans (X). If a combined rotation looks wrong, check the order before the angles. For smooth rotations between arbitrary orientations, use quaternions instead.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+With the torso turned by 3.14 (half a turn), predict the arm's world position before you look. Then check it in the demo.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a forearm to the Build it rig at the game's elbow pivot `(0.39, 1.04, 0)` with a capsule hanging from it. Bend it with `rotation.x` and check the hand follows both the shoulder and the elbow.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it code, set the arm group's position to the *model-space* pivot `(0.38, 1.38, 0)` instead of the offset. Where does the arm end up, and why is it exactly 0.85 m too high?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'An arm group has local position (0.38, 0.53, 0) inside a torso at (0, 0.85, 0) with no rotation. Where is it in the world?',
+      options: ['(0.38, 0.53, 0)', '(0.38, 1.38, 0)', '(0, 0.85, 0)', '(0.38, 0.32, 0)'],
+      answer: 1,
+      why: 'With no rotation or scale, world position is the parent’s position plus the local one.',
+    },
+    {
+      q: 'Why does each bone group sit at its joint?',
+      options: ['To make the model smaller', 'Because objects rotate around their own origin', 'To share materials', 'So shadows work'],
+      answer: 1,
+      why: 'Rotation happens about the origin, so the origin must be the joint for the limb to swing there.',
+    },
+    {
+      q: 'In heroRig.tsx, why don’t the legs twist when the torso turns?',
+      options: ['They’re static meshes', 'They’re children of the root, not the torso', 'Their rotation is locked', 'They use a different material'],
+      answer: 1,
+      why: 'Only children inherit a parent’s transform. The legs hang from the root bone.',
+    },
+    {
+      q: 'What does offset(bone) in heroParts.ts return?',
+      options: ['The bone’s world position', 'Its pivot minus its parent’s pivot', 'Its rotation', 'The size of its mesh'],
+      answer: 1,
+      why: 'That difference is the bone’s local position inside its parent’s group.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Every object has a local position, rotation and scale; its world transform is its parent's world transform times its own.
+- Objects rotate around their origin, so a joint is a group placed at the pivot with the limb hanging inside it.
+- EdgeWrath's rig is one `PIVOTS` table and one `PARENT` table; `offset` turns them into nested groups, and a pose is a set of rotations.
+
+**Further reading:** [three.js manual: scene graph](https://threejs.org/manual/#en/scenegraph) · [three.js docs: Object3D](https://threejs.org/docs/#api/en/core/Object3D) · [three.js docs: Euler](https://threejs.org/docs/#api/en/math/Euler) · [Primitives and parts](/edgewrath-arena/models/primitives/)
+
+<MarkComplete client:load />

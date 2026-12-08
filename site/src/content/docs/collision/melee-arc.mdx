@@ -1,0 +1,153 @@
+---
+title: The melee arc as a dot product
+description: How a sword swing decides which foes it hits, with one dot product and one distance check, and how the arc became a balance lever.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ArcLab from '../../../components/demos/collision/ArcLab.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['Circles and radii']} files={['Game.tsx', 'weaponShots.ts']} />
+
+<Objectives>
+- Decide whether a point is "in front of" a character using a dot product.
+- Turn a swing angle into an `arc` threshold and back again.
+- Combine an angle test with a distance test into one cheap hit check.
+- Use a single number as a balance lever, the way the Monk was toned down.
+</Objectives>
+
+## Why it matters
+
+A melee swing in EdgeWrath has no physics body and no animation-driven hitbox. When the hero swings, the game asks one question of every foe: *is it close enough, and is it in front of me?* That question costs two multiplications, an addition, a division and a comparison, so it's cheap enough to run against 150 foes many times a second, on a phone.
+
+It also turned out to be the game's most powerful balance lever. When playtesting found the Monk could clear a stage without moving, the cause wasn't his damage numbers: it was that his punches hit everything around him. Narrowing one number did most of the work: standing still, he went from finishing stage 1 with half his health to barely scraping through.
+
+## The concept
+
+The **dot product** of two unit vectors is the cosine of the angle between them: `1` when they point the same way, `0` at right angles, `-1` when they point opposite ways. So for the hero's aim direction `a` and the direction to a foe `d`:
+
+- `dot(a, d) > 0` means the foe is somewhere in the front half.
+- `dot(a, d) > 0.42` means it's within about 65° of straight ahead (a 130° jab).
+- `dot(a, d) > -0.15` means it's within about 99° either side (a swing a little wider than a half circle).
+- `dot(a, d) > -1.01` is always true: a spin that hits all round.
+
+You don't need the angle itself, so there's no `Math.acos` in the game's loop. You pick the threshold once, and every check is a comparison.
+
+<ArcLab client:visible />
+
+<Aside type="tip" title="Try it">
+Set the arc to `-0.15` (the Mace) and count how many foes one swing reaches, then set it to `0.42` (the Monk's jab). Now turn the 1.8 m ring off and on: that ring is why a wide swing also clips foes standing right beside or behind the hero.
+</Aside>
+
+## In the game
+
+Each weapon's shot style says how far round its swing reaches. The default is `-0.15`, and the Monk's Chi Knuckles override it:
+
+<SourceExcerpt file="weaponShots.ts" start="/** Melee only: how far round the swing reaches" end="arc: number;" title="weaponShots.ts · the arc field" />
+
+<SourceExcerpt file="weaponShots.ts" start="// A jab, not a sweep" end="chi_glove:" title="weaponShots.ts · the Monk's jab" />
+
+When the hero swings, the melee branch in `Game.tsx` runs the test against every foe that's still standing:
+
+<SourceExcerpt file="Game.tsx" start="if (w.kind === 'melee') {" end="hitBreakablesInArc(" />
+
+Read the condition from the inside out:
+
+<Steps>
+1. `dist <= w.range + e.radius`: close enough. Adding the foe's radius means a big brute is reached sooner than a small goblin, so the check is "circle touches the swing", not "centre point inside it".
+2. `dist > 0.01 ? … : 1`: a foe standing exactly on the hero would make the division blow up, so it counts as straight ahead.
+3. `dot > shot.arc`: in front, by the weapon's own definition of "in front".
+4. `|| (dist < 1.8 && shot.arc < 0.5)`: any wide swing also hits whatever is pressed right up against the hero, so foes can't hide at its elbow. A jab (arc 0.5 or more) doesn't get this.
+</Steps>
+
+## Build it
+
+Here's the whole test on its own, ready to drop into any top-down game:
+
+```ts
+/** True if a swing aimed along (ax, az) from (hx, hz) reaches a foe at (fx, fz). (ax, az) must be unit length. */
+export function swingHits(hx: number, hz: number, ax: number, az: number, fx: number, fz: number, foeRadius: number, range: number, arc: number) {
+  const dx = fx - hx;
+  const dz = fz - hz;
+  const dist = Math.hypot(dx, dz);
+  if (dist > range + foeRadius) return false;
+  const dot = dist > 0.01 ? (dx * ax + dz * az) / dist : 1;
+  return dot > arc || (dist < 1.8 && arc < 0.5);
+}
+
+/** Convert a full swing angle in degrees to the arc threshold, and back. */
+export const arcFromDegrees = (deg: number) => Math.cos(((deg / 2) * Math.PI) / 180);
+export const degreesFromArc = (arc: number) => (Math.acos(Math.max(-1, arc)) * 360) / Math.PI;
+```
+
+`arcFromDegrees(130)` is about `0.42`, the Monk's jab; `degreesFromArc(-0.15)` is about `197°`, the default swing.
+
+## Pitfalls
+
+<Aside type="caution" title="Normalise the aim">
+The dot product is only a cosine when both vectors have length 1. The game divides by `dist` for the foe direction, and `aim.dirX`/`aim.dirZ` are already unit length. Feed in an aim of length 2 and every foe looks twice as "in front".
+</Aside>
+
+<Aside type="caution" title="Knockback alone won't save a stand-still build">
+When the Monk was too strong, cutting his knockback first changed almost nothing in the stand-still test. The engine was coverage: a wide arc three times a second meant nothing could reach him. Measure before you tune (see [Testing with bots](/edgewrath-arena/shipping/testing-with-bots/)).
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Write `degreesFromArc` yourself without looking, then check it against the slider readout in the demo for `-0.15`, `0` and `0.42`.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Give each foe a different radius (0.6 for goblins, 1.15 for brutes) in the demo code. Find a spot where a brute is hit and a goblin at the same distance isn't, and explain why.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Remove the `dist > 0.01` guard and put a foe exactly at the hero's position. What does `dot` become, and does the swing hit it?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'The aim and the direction to a foe have a dot product of 0. Where is the foe?',
+      options: ['Straight ahead', 'Directly to the side', 'Directly behind', 'Out of range'],
+      answer: 1,
+      why: 'A dot product of 0 means the two directions are at right angles. Range is a separate check.',
+    },
+    {
+      q: 'Which arc value gives the narrowest swing?',
+      options: ['-1.01', '-0.15', '0', '0.42'],
+      answer: 3,
+      why: 'The higher the threshold, the closer to straight ahead a foe must be. 0.42 is about 130° wide.',
+    },
+    {
+      q: 'Why does the range check add the foe’s radius?',
+      options: ['To make swings feel stronger', 'So the swing hits when it touches the foe’s circle, not only its centre', 'Because foes move during the swing', 'To avoid dividing by zero'],
+      answer: 1,
+      why: 'Foes are circles. Comparing against range + radius tests whether the swing reaches the edge of the circle.',
+    },
+    {
+      q: 'What was the real cause of the Monk clearing a stage standing still?',
+      options: ['His punch damage', 'His knockback', 'His punches hit all the way round him', 'His health'],
+      answer: 2,
+      why: 'Lowering knockback alone barely changed the stand-still result. Narrowing the arc to 0.42 is what made the difference.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A dot product of unit vectors is the cosine of the angle between them, so "in front" is a single comparison.
+- A swing is two tests: within `range + radius`, and `dot > arc`.
+- One number, `arc`, sets a weapon's character: sweep, cleave or jab.
+
+**Further reading:** [MDN: 3D collision detection](https://developer.mozilla.org/en-US/docs/Games/Techniques/3D_collision_detection) · [Red Blob Games: vectors and angles](https://www.redblobgames.com/) · [Game Programming Patterns: Update Method](https://gameprogrammingpatterns.com/update-method.html)
+
+<MarkComplete client:load />

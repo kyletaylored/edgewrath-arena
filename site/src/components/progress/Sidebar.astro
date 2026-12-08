@@ -1,0 +1,22 @@
+---
+// Starlight's own sidebar, plus a tick on every lesson this browser has marked complete.
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+  import {loadProgress, lessonId, PROGRESS_EVENT} from './progressStore';
+
+  function tick() {
+    const {done} = loadProgress();
+    for (const a of document.querySelectorAll<HTMLAnchorElement>('.sidebar-content a[href]')) {
+      const id = lessonId(new URL(a.href).pathname);
+      if (id && done[id]) a.setAttribute('data-ew-done', '');
+      else a.removeAttribute('data-ew-done');
+    }
+  }
+  tick();
+  window.addEventListener(PROGRESS_EVENT, tick);
+  window.addEventListener('storage', tick);
+</script>

@@ -1,0 +1,184 @@
+---
+title: Post-processing
+description: How EdgeWrath adds ambient occlusion, bloom, a vignette and ACES tone mapping after the scene is drawn, why only colours above 1.0 glow, and how the whole stack drops away on the Potato tier.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import LightRigLab from '../../../components/demos/lighting/LightRigLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Image-based light']} files={['lookdev.tsx', 'quality.ts', 'crowd.tsx']} />
+
+<Objectives>
+- Describe what an effect composer does: draw the scene into an off-screen buffer, then run full-screen passes over it.
+- Explain why bloom uses a threshold above 1.0 and how a material opts in by being "brighter than white".
+- Order the effects correctly, with tone mapping last, and say why the renderer's own tone mapping is turned off.
+- Keep the stack affordable: halve the ambient occlusion, skip its transparency pass, and drop everything on Potato.
+</Objectives>
+
+## Why it matters
+
+Post-processing is the cheapest way to make a scene look finished. Soft contact shadows under feet and in the folds of armour, a glow round eyes, gems and flames, darker corners that pull the eye to the middle of the screen: none of these need new models or new lights, just a few passes over the finished picture.
+
+It's also the easiest way to lose a phone's frame rate. Each pass touches every pixel on the screen, and some draw the scene again. EdgeWrath uses exactly four effects, tuned so each one earns its cost, and turns them all off on the Potato tier.
+
+## The concept
+
+Normally the renderer draws straight to the screen. With an **effect composer** it draws into an off-screen buffer first, and the effects read that buffer and write a new one, in order, until the last writes to the screen.
+
+The buffer is the clever bit. `@react-three/postprocessing` uses a half-float buffer, so colours don't stop at 1.0: a gem lit at 2.6 stays 2.6 until the end. That's what makes a threshold possible.
+
+<Steps>
+1. **Ambient occlusion (N8AO)** darkens places light can't easily reach: where a foot meets the sand, under a helmet's brim, between ribs. It works from the depth of each pixel, so it needs no extra lights.
+2. **Bloom** finds pixels brighter than its threshold, blurs them and adds them back, so bright things glow. The game's threshold is **1.15**: only colours *above white* bloom. The idea is that ordinary lit surfaces, even sunny sand, stay under it, and the things that should glow are pushed past it on purpose.
+3. **Vignette** darkens the corners a little.
+4. **Tone mapping (ACES Filmic)** squeezes the whole high-range picture into what a screen can show, rolling bright colours off smoothly instead of clipping them to flat white. It must come last, after bloom has seen the true brightness.
+</Steps>
+
+So how does a material get above 1.0? It asks for a colour bigger than 1 where lighting can't dim it. The crowd's glow material is an unlit `MeshBasicMaterial` whose vertex colours are multiplied by 1.7; the fire shader pushes its hottest particles up to 1.7 times their colour. Inside the composer nothing is tone mapped until the last pass, so those values reach the bloom intact. (The glow material also sets `toneMapped: false`, which matters on Potato, where there's no composer and the renderer tone maps everything directly: it keeps the eyes at full strength.)
+
+<LightRigLab client:visible />
+
+<Aside type="tip" title="Try it">
+Turn bloom off and on and watch the gem: it's the only thing that glows, because its colour is `[2.6, 1.3, 0.35]` with tone mapping off. Then turn ambient occlusion off and look where the hero's feet meet the sand and under the arms. Finally switch post-processing off altogether: the renderer's own ACES takes over, so the colours barely change, but the glow and the contact shadows go.
+</Aside>
+
+## In the game
+
+The whole stack is one component:
+
+<SourceExcerpt file="lookdev.tsx" start="export function PostEffects() {" title="lookdev.tsx · PostEffects" />
+
+Read it top to bottom:
+
+- `if (!preset.bloom) return null;` On Potato there's no composer at all, so the scene draws straight to the screen with the renderer's own tone mapping.
+- `key={...}` rebuilds the composer's render targets when the tier or its anti-aliasing changes.
+- **N8AO** runs at `'medium'` quality on High and `'performance'` otherwise, at half resolution except on High. Its colour is `#2a1608`, a warm dark brown, so occlusion on sand looks like shade rather than soot.
+- **Bloom**: `luminanceThreshold={1.15}`, a soft knee (`luminanceSmoothing={0.85}`), a gentle `intensity={0.42}` and `mipmapBlur`, which blurs through a chain of smaller and smaller copies of the image (cheap, and wide).
+- **ToneMapping** with mode `ACES_FILMIC` (6) is last. The file's header explains why it's there at all: the composer turns the renderer's own tone mapping off (it would otherwise squash colours to 0-1 before bloom saw them), so it has to be applied again as the final effect.
+
+One line of setup saves a lot of work. N8AO notices see-through materials in the scene and switches on a mode that draws the whole scene twice more. The game's glows, flames and particles don't need it, so it's turned off through a `ref`:
+
+<SourceExcerpt file="lookdev.tsx" start="function skipTransparencyPass(pass: unknown) {" title="lookdev.tsx · skipping N8AO's transparency pass" />
+
+Here's how a material opts in to bloom. The glow material that every foe's eyes use is unlit, ignores tone mapping and is scaled past the threshold:
+
+<SourceExcerpt file="crowd.tsx" start="const glow = new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false});" end="glow.color.setScalar(1.7);" title="crowd.tsx · eyes that bloom" />
+
+The skeleton's eyes are `#ff2a14`. Times 1.7, the red channel becomes 1.7 and the others stay small, so the eyes bloom red without "clipping their hue to white", as the comment in it says.
+
+Which tier gets what is data in `quality.ts`:
+
+<SourceExcerpt file="quality.ts" start="export const QUALITY_PRESETS" title="quality.ts · the three tiers" />
+
+Potato has `bloom: false` (and with it no composer, no AO, no vignette), no shadows and a lower pixel ratio. Balanced keeps everything at 2× multisampling; High gets 4×, full-resolution AO and a bigger shadow map. [Quality tiers](/edgewrath-arena/performance/quality-tiers/) covers how Auto picks one.
+
+Without bloom, glows would vanish on Potato, so the braziers and torches also carry an additive billboard halo, `FlameGlow` in `lookdev.tsx`, that "reads as glow even when bloom is off". Fake glow for the cheap tier, real bloom on top for the others.
+
+## Build it
+
+A minimal stack in the same order, with a glowing object to prove the threshold:
+
+```tsx
+import {Canvas} from '@react-three/fiber';
+import {Bloom, EffectComposer, N8AO, ToneMapping, Vignette} from '@react-three/postprocessing';
+import {ToneMappingMode} from 'postprocessing';
+import * as THREE from 'three';
+
+export function GlowScene({cheap = false}: {cheap?: boolean}) {
+  return (
+    <Canvas gl={{toneMapping: THREE.ACESFilmicToneMapping}}>
+      <ambientLight intensity={0.4} />
+      <directionalLight position={[3, 6, 4]} intensity={2} />
+      {/* Below 1.0 after lighting: never blooms. */}
+      <mesh position={[-1, 0, 0]}><sphereGeometry args={[0.6]} /><meshStandardMaterial color="#d8b083" /></mesh>
+      {/* Brighter than white and not tone mapped: blooms. */}
+      <mesh position={[1, 0, 0]}><octahedronGeometry args={[0.5]} /><meshBasicMaterial color={[2.6, 1.3, 0.35]} toneMapped={false} /></mesh>
+      {!cheap && (
+        <EffectComposer multisampling={2}>
+          <N8AO halfRes aoRadius={1.4} distanceFalloff={0.6} intensity={2} color="#2a1608" />
+          <Bloom luminanceThreshold={1.15} luminanceSmoothing={0.85} intensity={0.42} mipmapBlur />
+          <Vignette offset={0.32} darkness={0.55} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        </EffectComposer>
+      )}
+    </Canvas>
+  );
+}
+```
+
+`lookdev.tsx` writes the mode as the number `6` with a comment saying it's postprocessing's `ToneMappingMode.ACES_FILMIC`; either works.
+
+## Pitfalls
+
+<Aside type="caution" title="Tone map once, and last">
+If the renderer tone maps and the composer tone maps too, colours are squashed twice and look grey. If tone mapping runs before bloom, nothing is above 1.0 any more and bloom has nothing to find. The composer turns the renderer's tone mapping off for you; make sure a `ToneMapping` effect is the final one.
+</Aside>
+
+<Aside type="caution" title="A low threshold blooms the whole arena">
+Drop the threshold below 1.0 and sunlit sand, white bones and pale skin all start to glow, and the picture goes soft and milky. Keep the threshold above white and make glowing things bright on purpose.
+</Aside>
+
+<Aside type="caution" title="Every effect is a full-screen pass">
+AO at full resolution on a phone's 3× screen is millions of samples a frame. Halve it, or drop it on low tiers. Measure before adding a fifth effect.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, switch to "Use lookdev.tsx's own…" and compare it with the editable copy with every effect on. They should match; if your browser picked the Balanced tier, AO will be at half resolution in the game's version.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+In the "Build it" scene, add a third sphere with `MeshStandardMaterial`, `emissive="#ff8800"` and `emissiveIntensity={3}`. Does it bloom? Lower `emissiveIntensity` step by step and find where it stops. What's left of the glow when the sun moves off it, compared with the basic material?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Move `<ToneMapping />` to the top of the composer's children. What happens to the glow, and why?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why is the bloom threshold 1.15 rather than, say, 0.8?',
+      options: ['Higher thresholds are faster', 'So only colours brighter than white glow, and the sunny sand never does', 'Bloom needs values above 1 to work at all', 'To match the vignette'],
+      answer: 1,
+      why: 'Ordinary lit surfaces are meant to stay under it; glows are pushed above it on purpose. A lower threshold would bloom the whole bright arena.',
+    },
+    {
+      q: 'Why does PostEffects end with a ToneMapping effect?',
+      options: ['It makes the picture brighter', 'The composer turns off the renderer’s tone mapping so bloom sees true brightness; it has to be applied again last', 'N8AO needs it', 'It replaces the vignette'],
+      answer: 1,
+      why: 'Tone mapping before bloom would squash everything to 0-1. The composer switches it off and the last effect puts it back.',
+    },
+    {
+      q: 'How do a skeleton’s eyes get above the threshold?',
+      options: ['A point light in each eye', 'An unlit glow material with toneMapped off and its colour multiplied by 1.7', 'A texture', 'They don’t; the vignette makes them glow'],
+      answer: 1,
+      why: 'createMaterials makes glow an unlit MeshBasicMaterial (toneMapped: false) and calls color.setScalar(1.7).',
+    },
+    {
+      q: 'What happens to post-processing on the Potato tier?',
+      options: ['AO only', 'Bloom only', 'No composer at all: PostEffects returns null', 'Everything at half resolution'],
+      answer: 2,
+      why: 'Potato has bloom: false, and PostEffects returns null, so there are no extra passes. FlameGlow keeps flames looking bright.',
+    },
+  ]}
+/>
+
+## Recap
+
+- The composer draws into a high-range buffer and runs full-screen passes: AO, bloom, vignette, then ACES tone mapping last.
+- Bloom's 1.15 threshold means only deliberately over-bright, un-tone-mapped colours glow.
+- The stack is tuned for cost (half-res AO, no transparency pass) and disappears on Potato, with fake glow sprites to cover.
+
+**Further reading:** [@react-three/postprocessing docs](https://react-postprocessing.docs.pmnd.rs/) · [N8AO](https://github.com/N8python/n8ao) · [Next: arena themes and the four-light rule](/edgewrath-arena/lighting/themes-and-four-lights/)
+
+<MarkComplete client:load />

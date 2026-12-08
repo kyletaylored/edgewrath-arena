@@ -1,0 +1,57 @@
+---
+/**
+ * Shows a piece of the real game source, cut at build time so it always matches the code.
+ *   file   path from the repo root, e.g. "crowd.tsx"
+ *   start  text on the first line to show, e.g. "export class SpatialGrid"
+ *   end    optional text on the last line to show; without it the excerpt runs to the end of the
+ *          block that opens on the start line (matching braces), or `lines` lines if it opens none
+ *   lines  optional cap on the number of lines (default 60)
+ * A marker that isn't found fails the build, so an excerpt can't silently go stale.
+ */
+import {Code} from '@astrojs/starlight/components';
+import fs from 'node:fs';
+import path from 'node:path';
+
+interface Props {
+  file: string;
+  start: string;
+  end?: string;
+  lines?: number;
+  title?: string;
+}
+const {file, start, end, lines = 60, title} = Astro.props;
+const root = path.resolve(process.cwd(), process.cwd().endsWith('site') ? '..' : '.');
+const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+const all = text.split('\n');
+const from = all.findIndex((l) => l.includes(start));
+if (from < 0) throw new Error(`SourceExcerpt: "${start}" not found in ${file}`);
+let to = -1;
+if (end) {
+  to = all.findIndex((l, i) => i > from && l.includes(end));
+  if (to < 0) throw new Error(`SourceExcerpt: end "${end}" not found after "${start}" in ${file}`);
+} else {
+  let depth = 0;
+  let opened = false;
+  for (let i = from; i < all.length && i < from + 400; i++) {
+    for (const ch of all[i].replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '').replace(/\/\/.*$/, '')) {
+      if (ch === '{') (depth++, (opened = true));
+      else if (ch === '}') depth--;
+    }
+    if (opened && depth <= 0) {
+      to = i;
+      break;
+    }
+  }
+  if (to < 0) to = from + lines - 1;
+}
+const cut = Math.min(to, from + lines - 1);
+const body = all.slice(from, cut + 1);
+// Drop the shared indentation so deep excerpts read cleanly.
+const indent = Math.min(...body.filter((l) => l.trim()).map((l) => l.match(/^ */)![0].length));
+const code = body.map((l) => l.slice(indent)).join('\n') + (cut < to ? '\n// …' : '');
+const lang = file.endsWith('.py') ? 'python' : file.endsWith('.mjs') || file.endsWith('.js') ? 'js' : file.endsWith('.json') ? 'json' : 'tsx';
+const href = `https://github.com/kyletaylored/edgewrath-arena/blob/main/${file}#L${from + 1}-L${cut + 1}`;
+---
+
+<Code code={code} lang={lang} title={title ?? `${file} · lines ${from + 1}–${cut + 1}`} />
+<p class="ew-demo-note" style="padding:0;margin-top:-0.6rem"><a href={href}>Open {file} on GitHub</a></p>

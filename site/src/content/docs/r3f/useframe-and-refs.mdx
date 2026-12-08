@@ -1,0 +1,222 @@
+---
+title: useFrame, refs and state
+description: Why EdgeWrath keeps everything that changes every frame in refs and mutable objects, and lets React see only the few things that change rarely.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import StateVsRefs from '../../../components/demos/r3f/StateVsRefs.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Canvas, JSX scenes and drei']} files={['Game.tsx', 'survivor.ts']} />
+
+<Objectives>
+- Use `useFrame` to run code every frame inside an R3F Canvas.
+- Sort game data into "React should know" (rare changes) and "the frame loop owns it" (every frame).
+- Move objects by writing to refs and instance matrices instead of setting state.
+- Spot the three re-render traps the game fell into, and the fixes it used.
+</Objectives>
+
+## Why it matters
+
+React is very good at one job: when some state changes, work out what the screen should look like and change only what's different. That job has a cost. Every render calls your component functions, builds a new tree of JSX elements, and compares it with the last one. For a menu that changes when you click, the cost is invisible. For 150 foes, 320 sparks and a hero that all move 60 times a second, it would eat the frame.
+
+So EdgeWrath splits its data in two. Things that change rarely and change what's on screen in a structural way (which stage, which class, whether the upgrade cards are open, whether the game is paused) are React state. Things that change every frame (positions, velocities, cooldowns, health, timers) live in plain mutable objects that the frame loop reads and writes directly, and React never hears about them.
+
+## The concept
+
+`useFrame` registers a callback that R3F calls once per animation frame, just before it renders the scene. It receives R3F's state (camera, clock, size, renderer) and `delta`, the seconds since the last frame:
+
+```tsx
+useFrame((state, delta) => {
+  // runs about 60 times a second, inside the Canvas only
+});
+```
+
+What you do inside it decides how expensive the frame is. There are two ways to move a cube:
+
+- **State:** call `setState` in `useFrame` and compute the cube's `position` prop during render. React re-renders the component every frame, rebuilds its JSX, diffs it, and R3F applies the changed props.
+- **Refs:** take a `ref` to the three.js object and write `mesh.position.y = …` in `useFrame`. React renders once, when the component mounts, and never again; the frame loop changes the object directly, and three.js draws whatever values it finds.
+
+For many copies of the same thing there's a third step: one `InstancedMesh` holding a matrix per copy. The frame loop writes matrices with `setMatrixAt` and sets `instanceMatrix.needsUpdate = true`, and the GPU draws all of them in a single draw call.
+
+The demo drives 200 cubes all three ways. They look identical; watch the counters.
+
+<StateVsRefs client:visible />
+
+<Aside type="tip" title="Try it">
+On "React state" the render counter matches the frame rate: React is re-rendering the cube component once per frame. Switch to "Refs" and it drops to zero after the first second, though the cubes move exactly as before. Then try "Instanced" and watch the draw calls fall from about 200 to 1. On a slow laptop or a phone, the frame rate on the state mode is the one that suffers first.
+</Aside>
+
+## In the game
+
+### The simulation lives in one mutable object
+
+`Game.tsx` keeps the whole fight in one object: hero position and velocity, health, cooldowns, the shake timer, the banner, the HUD timer, and the pools of foes, shots, bees and particles.
+
+<SourceExcerpt file="Game.tsx" start="// Central Mutable Simulation State" end="hudTimer: 0," title="Game.tsx · the sim object (start)" />
+
+Two details are worth copying. First, the object is built inside `useState(() => ({...}))`, whose initialiser runs only on the first render. The comment says why: as a `useRef({...})` argument, the object literal, with every pool in it, was built again on every render and thrown away, because JavaScript evaluates a function's arguments before the call even though `useRef` ignores them after the first time. Second, a few lines later it goes into a ref, `const simRef = useRef(simStart);`, so every frame-loop function reads `simRef.current` and mutates it freely. Nothing in it is React state.
+
+### Pools are moved by writing matrices
+
+The sparks from every hit are a fixed pool of `MAX_PARTICLES` (320) slots drawn by one instanced mesh. Each frame, `stepParticlesAndRings` ages every active particle, moves it, and writes its matrix; inactive slots are parked out of sight with zero scale:
+
+<SourceExcerpt file="Game.tsx" start="const stepParticlesAndRings = () => {" end="partMesh.instanceMatrix.needsUpdate = true;" title="Game.tsx · moving 320 sparks without React" />
+
+`_dummyObj` and `_sparkTarget` are module-level scratch objects created once at the top of `Game.tsx`, so this loop allocates nothing. `cachedColor` turns each colour string into a `THREE.Color` once and reuses it: parsing a colour string every frame was one of the garbage sources found in batch 56. Shots (`stepShots`) and bees (`stepBees`) work the same way.
+
+### The HUD gets a throttled copy
+
+The HUD is React, outside the Canvas, so the frame loop can't just mutate it. Instead `pushHud` counts up a timer and sends a snapshot about every 0.085 s (roughly 12 times a second), and writes the hero's health bar straight to the DOM through refs:
+
+<SourceExcerpt file="Game.tsx" start="const pushHud = () => {" end="heroHpFillRef.current.style.width" title="Game.tsx · the throttled HUD push" />
+
+Twelve React updates a second is plenty for numbers a player reads, and it's a fixed cost however many foes are on screen.
+
+### Three re-render traps the game fell into
+
+Batch 56 profiled stage 5 and found about 14.5 MB of garbage per second. Some of the fixes were exactly this lesson:
+
+<Steps>
+1. **Subscribing to a store that changes often.** The `Game` root used `useSurvivorUi()`, which re-renders whenever the survivor store publishes (level, XP, timers), about 10 times a second. Each time, the scene re-rendered, and the post-processing composer rebuilt its shader. The fix is a selector hook that re-renders only when the one value the root needs changes.
+2. **Animation flags as state.** The hero's and rivals' "is walking" flags were React state, so every start and stop re-rendered the rig. They became refs that the rig reads each frame (`playerMovingRef` for the hero, `rivalMovingRef` for a rival).
+3. **Building big objects in render.** The sim object described above, rebuilt on every render as a `useRef` argument.
+</Steps>
+
+Here's the selector that fixed the first one, and where the root uses it:
+
+<SourceExcerpt file="survivor.ts" start="const offerOpen = () => ui.offer !== null;" end="return useSyncExternalStore(subscribe, offerOpen, offerOpen);" title="survivor.ts · a selector hook" />
+
+<SourceExcerpt file="Game.tsx" start="// Only whether the cards are open: the whole survivor UI" end="const offerOpen = useSurvivorOfferOpen();" title="Game.tsx · the root subscribes to one boolean" />
+
+`useSyncExternalStore` compares the snapshot it gets back each time the store publishes. Because `offerOpen` returns a boolean, React re-renders only when the boolean flips, not every time any field changes. And here is a rival's walk flag after the change, a ref rather than state:
+
+<SourceExcerpt file="Game.tsx" start="// A rival walks only while it's actually covering ground" end="const rivalMotion = useRef(" title="Game.tsx · walk flags as refs" />
+
+The batch's measured result, with the other fixes covered in [Splitting the loop into step functions](/edgewrath-arena/game-loop/step-functions/) and [Garbage-free frames](/edgewrath-arena/performance/garbage-free-frames/): 14.5 MB/s down to 7.6 MB/s on the same stage.
+
+## Build it
+
+A pattern you can lift into any R3F game: a sim object owned by the frame loop, a pooled instanced mesh, and a HUD fed at a fixed rate.
+
+```tsx
+import {useFrame} from '@react-three/fiber';
+import {useRef, useState} from 'react';
+import * as THREE from 'three';
+
+const MAX = 200;
+const _dummy = new THREE.Object3D(); // module scope: reused every frame
+
+export function Swarm({onHud}: {onHud: (count: number) => void}) {
+  // Built once. Everything in here changes every frame and is never React state.
+  const [sim] = useState(() => ({
+    t: 0,
+    hudTimer: 0,
+    pos: Array.from({length: MAX}, (_, i) => ({x: (i % 20) - 10, z: Math.floor(i / 20) - 5, phase: i * 0.37})),
+  }));
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.08);
+    sim.t += dt;
+    const m = mesh.current;
+    if (!m) return;
+    for (let i = 0; i < MAX; i++) {
+      const p = sim.pos[i];
+      _dummy.position.set(p.x, 0.5 + Math.sin(sim.t * 2 + p.phase) * 0.4, p.z);
+      _dummy.rotation.y = sim.t + p.phase;
+      _dummy.updateMatrix();
+      m.setMatrixAt(i, _dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+    // Tell React about it about 12 times a second, not 60.
+    sim.hudTimer += dt;
+    if (sim.hudTimer >= 0.085) {
+      sim.hudTimer = 0;
+      onHud(MAX);
+    }
+  });
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, MAX]} frustumCulled={false}>
+      <boxGeometry args={[0.6, 0.6, 0.6]} />
+      <meshStandardMaterial color="#f59e0b" />
+    </instancedMesh>
+  );
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="setState inside useFrame">
+If a `setState` call is inside `useFrame`, ask whether React really needs to know this frame. Almost always, a ref plus a throttled update (as `pushHud` does) gives the same result for a fraction of the cost.
+</Aside>
+
+<Aside type="caution" title="Refs don't re-render, so the screen must not depend on them in JSX">
+`{simRef.current.hp}` in JSX shows the value from the last render and then goes stale. A value read by JSX must be state (or be written straight to the DOM through a ref, as the health bar is). A value read only by the frame loop belongs in the ref.
+</Aside>
+
+<Aside type="caution" title="Forgetting needsUpdate">
+`setMatrixAt` only writes into a typed array. Without `instanceMatrix.needsUpdate = true` (and `instanceColor.needsUpdate` after `setColorAt`), three.js never uploads it, and the instances sit still.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the Build it code, add a `speed` slider to the parent and pass it as a prop. Read it inside `useFrame` through a ref (`speedRef.current = speed` during render) so that changing the slider doesn't rebuild `sim`. Confirm with the React DevTools profiler that `Swarm` renders once per slider change, not once per frame.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Give each instance its own colour with `setColorAt`, cached the way `cachedColor` does in `Game.tsx`. Then make the colour change when an instance is "hit" (pick a random one each second), without allocating a new `THREE.Color` in the loop.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Replace `useState(() => ({...}))` with `useRef({...})` and add a `console.count('built')` inside an IIFE that builds the pool. Make the parent re-render once a second. How many pools are built, and how many are used?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Which of these belongs in React state in a game like EdgeWrath?',
+      options: ['The hero’s position', 'A shot’s remaining lifetime', 'Whether the upgrade cards are open', 'The camera shake timer'],
+      answer: 2,
+      why: 'Opening the cards changes what’s on screen structurally and happens rarely. The others change every frame and live in the sim object.',
+    },
+    {
+      q: 'Why is the sim object built with useState(() => ({...})) and not useRef({...})?',
+      options: ['useRef can’t hold objects', 'The argument to useRef is evaluated on every render, rebuilding all the pools and throwing them away', 'useState is faster to read', 'useRef objects are frozen'],
+      answer: 1,
+      why: 'useRef ignores its argument after the first render, but JavaScript still evaluates it. A lazy useState initialiser runs once.',
+    },
+    {
+      q: 'The Game root used to subscribe to the whole survivor UI store. What did that cost?',
+      options: ['Nothing; React skips identical renders', 'The scene re-rendered about 10 times a second, and post-processing rebuilt its shader each time', 'The HUD stopped updating', 'It leaked WebGL contexts'],
+      answer: 1,
+      why: 'The store publishes about 10 times a second. A selector hook (useSurvivorOfferOpen) re-renders only when the one boolean changes.',
+    },
+    {
+      q: 'How often does pushHud send the HUD a new snapshot?',
+      options: ['Every frame', 'About every 0.085 s', 'Once a second', 'Only when health changes'],
+      answer: 1,
+      why: 'sim.hudTimer counts up and the snapshot goes out when it passes 0.085 s, roughly 12 times a second.',
+    },
+  ]}
+/>
+
+## Recap
+
+- `useFrame` runs every frame inside the Canvas; what you do in it is the frame's cost.
+- Rare, structural changes are React state. Per-frame values live in a mutable sim object in a ref.
+- Move things by writing to refs or instance matrices; one instanced mesh draws a whole pool in one call.
+- Tell React about per-frame values at a fixed, low rate, and subscribe only to the slice of a store you need.
+
+**Further reading:** [R3F: performance pitfalls](https://r3f.docs.pmnd.rs/advanced/pitfalls) · [R3F: useFrame](https://r3f.docs.pmnd.rs/api/hooks#useframe) · [React: useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) · next: [requestAnimationFrame and delta time](/edgewrath-arena/game-loop/delta-time/)
+
+<MarkComplete client:load />

@@ -1,0 +1,202 @@
+---
+title: Materials and lights
+description: What a material decides, how standard, basic and toon materials respond to light, why EdgeWrath paints its models with vertex colours, and how it keeps its light count fixed.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import MaterialLab from '../../../components/demos/threejs/MaterialLab.tsx';
+
+<LessonHeader time="35 min" level="Beginner" prereqs={['Renderer, scene and camera', 'The scene graph and transforms']} files={['crowd.tsx', 'codeModelKit.tsx', 'Game.tsx', 'arenaFire.tsx', 'lookdev.tsx']} />
+
+<Objectives>
+- Explain what a material is and how the standard, basic and toon materials differ.
+- Use vertex colours to paint a whole model with one material.
+- Name the light types the game uses and what each contributes.
+- Explain why changing the number of lights is expensive, and how the game avoids it.
+</Objectives>
+
+## Why it matters
+
+A mesh is geometry plus a **material**, and the material is a small GPU program (a shader) that decides the colour of every pixel the geometry covers. Pick the wrong material and a cheerful toy-like hero looks like wet plastic, or a glowing crystal looks like painted cardboard. Pick too many different materials and the GPU spends its time switching programs instead of drawing.
+
+Lights matter for the same two reasons, looks and cost. EdgeWrath's colosseum is lit by a warm sun, a soft sky light and four flickering braziers, and it keeps exactly that count of real lights in every arena. That rule exists because of how three.js builds its shaders, and knowing it will save you from frame hitches you'd otherwise never explain.
+
+## The concept
+
+### Three materials
+
+- **`MeshStandardMaterial`** is physically based: it uses `roughness` (0 is a mirror, 1 is chalk) and `metalness` to work out how each light, and the environment map, reflects off the surface. It's the default for anything that should look lit.
+- **`MeshBasicMaterial`** ignores lights completely. Every pixel is its colour, full stop. That sounds useless until you need something that *emits* light: eyes, glows, flames, the auras round a hero.
+- **`MeshToonMaterial`** lights the surface, then snaps the result to a few bands using a small gradient texture. It's the quickest route to a cel-shaded look. EdgeWrath doesn't use it: its toy-like style comes from bold vertex colours, soft standard shading and post-processing. Comparing the two is a good way to see what each one buys.
+
+### Vertex colours
+
+A geometry can carry a `color` attribute: one RGB value per vertex. With `vertexColors: true`, the material multiplies its own `color` by the vertex colour. Set the material's colour to white and the vertices do all the painting. That's how the game draws a whole hero, skin, cloth and boots, with one material: every part is baked into one geometry with its colour stored per vertex.
+
+### Lights
+
+- **Ambient light** adds the same amount everywhere. Cheap and flat.
+- **Hemisphere light** fades from a sky colour above to a ground colour below, which gives shapes a sense of up and down for almost nothing.
+- **Directional light** is the sun: parallel rays from one direction, and the only light here that casts the game's shadows.
+- **Point light** shines in all directions from a point and fades with distance. `distance` is where it reaches zero, `decay` how quickly it falls off.
+- **Image-based light** (an environment map) lights and reflects from a whole surrounding image. The game renders a tiny procedural "studio" for it once at start-up.
+
+<MaterialLab client:visible />
+
+<Aside type="tip" title="Try it">
+Tick **orbit the light** and watch the three spheres. The standard sphere shades smoothly and shows a soft highlight; the basic one doesn't change at all; the toon one jumps between three bands. Now turn off **ambient + hemisphere light**: the dark side of the standard sphere goes black. Then turn off **vertex colours**: the spheres fall back to the material's own sandstone colour.
+</Aside>
+
+## In the game
+
+### The crowd's three materials
+
+The whole horde uses three materials, shared by every rig:
+
+<SourceExcerpt file="crowd.tsx" start="export function createMaterials()" title="crowd.tsx · createMaterials" />
+
+`body` and `metal` are standard materials with vertex colours; only roughness and metalness differ ("painted-vinyl steel" rather than chrome). `glow` is a basic material with `toneMapped: false`, and its colour is pushed to 1.7 so the eyes cross the bloom threshold and shine. Sharing three materials across every foe keeps the number of shaders tiny, and lets each bone of a rig be drawn for the whole horde as one instanced mesh per material.
+
+Models converted from real 3D files use one material too, with `flatShading` for a faceted, hand-made look:
+
+<SourceExcerpt file="codeModelKit.tsx" start="export function makeModelMaterial" title="codeModelKit.tsx · makeModelMaterial" />
+
+### The light rig
+
+<SourceExcerpt file="Game.tsx" start="{/* Physically Bright 3-Point Lighting Rig" end="<SceneEnvironment />" title="Game.tsx · lights in the Canvas" />
+
+Ambient, sun and hemisphere come from the theme's lighting table (the colosseum's from the Game Editor settings: ambient `#ffe7c4` at 0.3, sun `#fff3d6` at 2.4, hemisphere `#ffd8a8` over `#7c5233` at 0.45). `SceneEnvironment` adds the image-based light:
+
+<SourceExcerpt file="lookdev.tsx" start="export function SceneEnvironment()" title="lookdev.tsx · a procedural environment map" />
+
+Four glowing panels, a warm key, a cool rim, an ember ring and a sandstone bounce, are rendered into a cube map once (`frames={1}`), so metal and lacquer have something to reflect without downloading an HDR image.
+
+### Exactly four point lights
+
+<SourceExcerpt file="arenaFire.tsx" start="* A themed fire for the themed arenas" end="* lights (and the same shaders)" title="arenaFire.tsx · the rule" />
+
+<SourceExcerpt file="arenaFire.tsx" start="<pointLight ref={lightRef}" title="arenaFire.tsx · one fire's light" />
+
+three.js compiles each lit material's shader for a specific number of each light type. Add a fifth point light, or remove one, and every lit material in the scene is recompiled, which can freeze the game for a moment. So every arena has the same four point lights, and the flicker is done by changing `intensity`, which is just a number sent to the existing shader.
+
+## Build it
+
+A small kit for painting geometry with vertex colours and setting up a game-style light rig, in plain three.js:
+
+```ts
+import * as THREE from 'three';
+
+/** Paints every vertex of `geo` with `color`. Merge several painted parts and draw them with one material. */
+export function paint(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation) {
+  const c = new THREE.Color(color);
+  const n = geo.attributes.position.count;
+  const colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
+/** The crowd's material set (crowd.tsx createMaterials). */
+export function gameMaterials() {
+  const glow = new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false});
+  glow.color.setScalar(1.7); // brighter than white, so bloom picks it up
+  return {
+    body: new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.72, metalness: 0}),
+    metal: new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.5, metalness: 0.35}),
+    glow,
+  };
+}
+
+/** Sun, sky and a fixed number of flickering fires. Flicker changes intensity only, never the light count. */
+export function lightRig(scene: THREE.Scene, firePositions: THREE.Vector3[]) {
+  scene.add(new THREE.AmbientLight('#ffe7c4', 0.3), new THREE.HemisphereLight('#ffd8a8', '#7c5233', 0.45));
+  const sun = new THREE.DirectionalLight('#fff3d6', 2.4);
+  sun.position.set(8, 14, 6);
+  scene.add(sun);
+  const fires = firePositions.map((p) => {
+    const light = new THREE.PointLight('#ffb36b', 18, 13, 1.4);
+    light.position.copy(p);
+    scene.add(light);
+    return light;
+  });
+  return (time: number) => {
+    fires.forEach((l, i) => {
+      const t = time + i * 1.7;
+      l.intensity = 18 + Math.sin(t * 15) * 18 * 0.22 + Math.sin(t * 27) * 18 * 0.1; // arenaFire.tsx's flicker
+    });
+  };
+}
+```
+
+Use it like the game: `paint` each part, merge them with `mergeGeometries` from `three/examples/jsm/utils/BufferGeometryUtils.js`, and draw the result with `gameMaterials().body`.
+
+## Pitfalls
+
+<Aside type="caution" title="Toggling a material option can recompile it">
+Changing `vertexColors`, `flatShading`, `fog` or the number of lights changes which shader a material needs. three.js only notices some of these changes if you set `material.needsUpdate = true`, and then it compiles a new program. Set them once at creation. (The demo remounts its materials when you flip those toggles, for exactly this reason.)
+</Aside>
+
+<Aside type="caution" title="Glows that skip tone mapping can look pasted on">
+A glow material with `toneMapped: false` keeps its colour above white so bloom can catch it, but it also skips the tone curve the rest of the scene goes through. Use it only for things that should look like light sources, or they'll look pasted on.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, set the light's height to 0.3 and move it close to the left sphere. At what distance does the light stop affecting the floor? Compare it with the light's `distance` of 13.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Using `paint` and `mergeGeometries`, build a two-colour mushroom (a cap and a stalk) drawn with a single `MeshStandardMaterial`. Check in `renderer.info.render.calls` that it's one draw call.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In a scratch scene with a few lit meshes, add a new `PointLight` every two seconds. Watch the frame time in DevTools' Performance panel. What happens at each addition, and why doesn't it happen when you change `intensity` instead?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Which material ignores all lights?',
+      options: ['MeshStandardMaterial', 'MeshBasicMaterial', 'MeshToonMaterial', 'MeshLambertMaterial'],
+      answer: 1,
+      why: 'MeshBasicMaterial draws its colour as is, which is why the game uses it for glows and eyes.',
+    },
+    {
+      q: 'With vertexColors on and the material colour white, where does a pixel’s base colour come from?',
+      options: ['The texture', 'The geometry’s per-vertex color attribute', 'The light’s colour', 'The fog'],
+      answer: 1,
+      why: 'The material multiplies its colour by the vertex colour. White times anything is that thing.',
+    },
+    {
+      q: 'Why does every arena keep exactly four point lights?',
+      options: ['Four looks best', 'Changing the light count recompiles every lit shader', 'WebGL allows only four', 'Shadows need four'],
+      answer: 1,
+      why: 'Shaders are compiled for a light count. Keeping it fixed means switching arenas never triggers a recompile.',
+    },
+    {
+      q: 'What does the glow material’s color.setScalar(1.7) do?',
+      options: ['Makes it transparent', 'Pushes it brighter than white so bloom catches it', 'Darkens it', 'Turns on shadows'],
+      answer: 1,
+      why: 'With tone mapping off, values above 1 survive to the bloom pass, which picks out the brightest pixels.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Standard materials respond to lights and the environment, basic ones ignore light, toon ones band it.
+- Vertex colours let one material paint a whole model, which is how the crowd fits in three materials.
+- The game's lights are ambient, hemisphere, one shadow-casting sun, an environment map rendered once, and exactly four point lights whose flicker only changes intensity.
+
+**Further reading:** [three.js manual: materials](https://threejs.org/manual/#en/materials) · [three.js manual: lights](https://threejs.org/manual/#en/lights) · [three.js docs: MeshStandardMaterial](https://threejs.org/docs/#api/en/materials/MeshStandardMaterial) · [Image-based light](/edgewrath-arena/lighting/image-based-light/) · [Arena themes and the four-light rule](/edgewrath-arena/lighting/themes-and-four-lights/)
+
+<MarkComplete client:load />

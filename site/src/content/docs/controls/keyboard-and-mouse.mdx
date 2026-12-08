@@ -1,0 +1,222 @@
+---
+title: Keyboard and mouse
+description: How EdgeWrath turns key and mouse events into held actions, reads them once per frame, and avoids stuck keys, fast diagonals and double-fired specials.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import KeyboardLab from '../../../components/demos/controls/KeyboardLab.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['requestAnimationFrame and delta time']} files={['input.ts', 'Game.tsx', 'components/TouchControls.tsx']} />
+
+<Objectives>
+- Separate input *events* from input *state*: events set held flags, the frame loop reads them.
+- Map keys by `event.key` and `event.code` so WASD works on more keyboard layouts.
+- Build a move direction from four keys without making diagonals faster.
+- Detect a key's press edge, so one tap fires a special once, and clear everything when the window loses focus.
+</Objectives>
+
+## Why it matters
+
+Keyboard and mouse look like the easy input. They have buttons, the browser tells you when they go down and up, and that's that. In practice almost every web game ships at least one of the same four bugs: the hero walks faster diagonally, a key stays "held" after you alt-tab away, holding a key fires an action thirty times a second, or pressing Space to use a special scrolls the page. Each is a one-line fix once you see the pattern, and the pattern is the same one the rest of the game uses: events write state, and the frame reads it.
+
+## The concept
+
+### Events set state, the frame reads it
+
+`keydown` and `keyup` arrive whenever the browser gets them, not on your frame. They also repeat: hold a key and `keydown` fires again and again after a short delay. So the input layer doesn't *act* on events. It keeps a record of which actions are held right now, a plain object of booleans, and the frame loop reads that record once per frame. The loop then decides what "held" means for each action:
+
+- **Movement** wants the held state: keep walking while the key is down.
+- **A weapon** wants the held state too, because holding the button keeps firing whenever the cooldown allows.
+- **A special** wants the *edge*: the frame where the key went from up to down. Comparing this frame's flag with last frame's gives you that.
+
+### Keys, codes and layouts
+
+`event.key` is the character the key types (`"a"`, `"A"`, `"ArrowLeft"`, `" "`), so it follows the keyboard layout. `event.code` is the physical key position (`"KeyA"`, `"Space"`), the same on every layout. Looking up `key` first and `code` second means the letter A and the key where QWERTY's A sits both move left, which covers players on AZERTY and other layouts better than either alone.
+
+### Four keys to one direction
+
+Add `+1` or `-1` per held key on each axis. Holding W and D gives `(1, -1)`, whose length is about 1.41, so the hero would move 41% faster diagonally. The fix is to normalise, but only when the length is **over** 1: a touch stick pushed halfway gives a vector of length 0.5 that must stay 0.5, and the same code serves both.
+
+<KeyboardLab client:visible />
+
+<Aside type="tip" title="Try it">
+Hold W and D and read the speed: 5.8 m/s with normalising on, 8.2 m/s with it off. Then hold a key, click somewhere else on the page, and let go: the hero stops, because losing focus cleared every key. Without that, the keyup would go to another element and the hero would walk for ever.
+</Aside>
+
+## In the game
+
+### The key map
+
+All of the game's keyboard and mouse input lives in `input.ts`. The map lists each key by its `key` (both cases) and its `code`:
+
+<SourceExcerpt file="input.ts" start="const ACTION_KEYS" title="input.ts · keys to actions" />
+
+### Events write held flags
+
+The key handlers look the key up and set or clear one flag. Keys typed into a text field are ignored, so typing a name for the leaderboard doesn't walk the hero:
+
+<SourceExcerpt file="input.ts" start="const handleKeyDown = " end="inputRef.current.actions[action] = true;" title="input.ts · keydown sets a held flag" />
+
+The mouse is handled the same way, through pointer events on the game's container. The left button is the left hand's weapon and the right button the right hand's; the pointer's position is also kept in normalised device coordinates (-1 to 1) for raycasting:
+
+<SourceExcerpt file="input.ts" start="const handlePointerDown = (event: PointerEvent) => {" title="input.ts · mouse buttons are hands" />
+
+A `contextmenu` handler calls `preventDefault()`, so a right click fires the right hand instead of opening the browser's menu.
+
+### Losing focus releases everything
+
+If you hold D and switch tabs, the `keyup` never reaches the page. So on `blur`, and when the page becomes hidden, `input.ts` throws away the whole snapshot and starts again with every flag off:
+
+<SourceExcerpt file="input.ts" start="const handleBlur = () => {" end="document.addEventListener('visibilitychange'" title="input.ts · clearing stuck keys" />
+
+### The frame reads the flags
+
+In `stepHeroMovement`, the four direction flags become `_moveDir`, the touch stick adds its shaped vector, and the result is normalised only when it's longer than 1:
+
+<SourceExcerpt file="Game.tsx" start="_moveDir.set(0, 0, 0);" end="if (moveLenSq > 0.04) _lastMoveDir" title="Game.tsx · keys and stick to one direction" />
+
+`_moveDir` is a module-level `THREE.Vector3` reused every frame. `_lastMoveDir` remembers the last real direction, which Shadow Blink jumps towards even when you've let go of the keys.
+
+In `stepHands`, the special uses an edge. `lastSpecialKeyRef` holds last frame's state, and the special fires only when the key is down now and wasn't then; a double-tap on touch arrives as a counted tap and is consumed the same frame:
+
+<SourceExcerpt file="Game.tsx" start="const specialKeyNow = Boolean(actions?.special);" end="if ((touch.taps.special ?? 0) > 0) touch.taps.special = 0;" title="Game.tsx · press edge for the special" />
+
+The pause key works the same way at the top of the frame loop (`lastCancelRef`), so holding Escape doesn't flicker the pause menu open and shut.
+
+### Which device is in use
+
+EdgeWrath doesn't decide "phone or computer" once. Every pointer press reports its `pointerType`, and the touch module flips `usingTouch` to match, so a laptop with a touch screen gets touch aiming while you use the screen and mouse aiming when you go back to the trackpad:
+
+<SourceExcerpt file="components/TouchControls.tsx" start="const onPointerDown = (e: PointerEvent) => {" end="if (!isTouch) clearActiveTouches();" title="components/TouchControls.tsx · the last pointer decides" />
+
+That flag matters later: the [aim-assist cone](/edgewrath-arena/controls/auto-aim/) is 28° with a mouse and 52° on touch.
+
+## Build it
+
+A small input module with held flags, edges, focus clearing and layout-friendly keys:
+
+```ts
+type Action = 'left' | 'right' | 'up' | 'down' | 'special';
+const KEYS: Record<string, Action> = {
+  ArrowLeft: 'left', a: 'left', A: 'left', KeyA: 'left',
+  ArrowRight: 'right', d: 'right', D: 'right', KeyD: 'right',
+  ArrowUp: 'up', w: 'up', W: 'up', KeyW: 'up',
+  ArrowDown: 'down', s: 'down', S: 'down', KeyS: 'down',
+  ' ': 'special', Space: 'special', e: 'special', E: 'special', KeyE: 'special',
+};
+
+export function createInput(target: Window = window) {
+  const held: Record<Action, boolean> = {left: false, right: false, up: false, down: false, special: false};
+  const prev = {...held};
+  const set = (e: KeyboardEvent, v: boolean) => {
+    if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
+    const a = KEYS[e.key] ?? KEYS[e.code];
+    if (!a) return;
+    if (a === 'special') e.preventDefault(); // Space would scroll the page
+    held[a] = v;
+  };
+  const clear = () => (Object.keys(held) as Action[]).forEach((k) => (held[k] = false));
+  target.addEventListener('keydown', (e) => set(e, true));
+  target.addEventListener('keyup', (e) => set(e, false));
+  target.addEventListener('blur', clear);
+  document.addEventListener('visibilitychange', () => document.hidden && clear());
+
+  const dir = {x: 0, z: 0}; // reused: no allocation per frame
+  return {
+    /** Call once per frame. */
+    move() {
+      dir.x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+      dir.z = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+      const lenSq = dir.x * dir.x + dir.z * dir.z;
+      if (lenSq > 1) {
+        const len = Math.sqrt(lenSq);
+        dir.x /= len;
+        dir.z /= len;
+      }
+      return dir;
+    },
+    /** True only on the frame the action went down. Call once per frame per action, after move(). */
+    pressed(a: Action) {
+      const edge = held[a] && !prev[a];
+      prev[a] = held[a];
+      return edge;
+    },
+  };
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Acting in the event handler">
+Firing a weapon or moving the hero inside `keydown` ties the game to the keyboard's repeat rate and to the order events arrive in. Set a flag in the handler and act in the frame.
+</Aside>
+
+<Aside type="caution" title="Normalising every vector">
+`_moveDir.normalize()` without the `lenSq > 1` check turns a gently pushed stick into a full-speed one, and throws away the dead zone and curve from [One-thumb touch controls](/edgewrath-arena/controls/one-thumb-touch/). Only shrink vectors that are too long.
+</Aside>
+
+<Aside type="caution" title="Swallowing keys the page needs">
+`preventDefault()` on every key breaks Tab, browser shortcuts and screen readers. Prevent only the keys your game uses, and only while the game has focus, as the demo above does.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Add a "dash" action on Shift to the Build it module that fires on the press edge only. Log each dash and check that holding Shift logs exactly one.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Read the [Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API) docs and add the left stick to `move()`. Gamepads are polled, not evented: where in the frame should you read them?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Remove the `blur` listener from the Build it module. Hold D, press Alt+Tab (or Cmd+Tab) and come back. What does the hero do, and which key makes it stop?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Holding W and D without normalising gives a direction of length about…',
+      options: ['0.71', '1', '1.41', '2'],
+      answer: 2,
+      why: 'The vector (1, -1) has length √2 ≈ 1.41, so the hero would move 41% faster diagonally.',
+    },
+    {
+      q: 'Why does the game normalise only when the length is over 1?',
+      options: ['It’s faster', 'So a half-pushed touch stick keeps its smaller length', 'Because keys can’t be diagonal', 'To avoid dividing by zero'],
+      answer: 1,
+      why: 'The stick and the keys share _moveDir. Shrinking only long vectors fixes diagonals without making a gentle stick push full speed.',
+    },
+    {
+      q: 'How does the special avoid firing every frame while E is held?',
+      options: ['It ignores key repeat', 'It compares this frame’s flag with last frame’s and fires only on the press edge', 'It has a long cooldown', 'It listens for keyup'],
+      answer: 1,
+      why: 'lastSpecialKeyRef stores the previous frame’s state, so only the up-to-down change counts.',
+    },
+    {
+      q: 'What does input.ts do when the window loses focus?',
+      options: ['Pauses the game', 'Resets the whole input snapshot, releasing every key and button', 'Nothing', 'Saves the keys for later'],
+      answer: 1,
+      why: 'The keyup would go elsewhere, so handleBlur clears everything to stop keys sticking.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Events set held flags; the frame reads them once and decides between held state and press edges.
+- Look keys up by `key`, then `code`, so the map works across layouts.
+- Add the direction keys, then normalise only vectors longer than 1, so diagonals aren't faster and sticks keep their range.
+- Clear everything on blur and when the page is hidden; prevent defaults only for the keys you use.
+
+**Further reading:** [MDN: KeyboardEvent.code](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code) · [MDN: Pointer events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events) · [MDN: Using the Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API) · next: [One-thumb touch controls](/edgewrath-arena/controls/one-thumb-touch/)
+
+<MarkComplete client:load />

@@ -1,0 +1,191 @@
+---
+title: Piercing, knockback and falloff
+description: How a shot passes through a line of foes without hitting any of them twice, why it gets weaker with each one, and how a hit pushes a foe back with a push that fades on its own.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import PierceLab from '../../../components/demos/collision/PierceLab.tsx';
+
+<LessonHeader time="25 min" level="Intermediate" prereqs={['Circles and radii', 'The melee arc as a dot product']} files={['Game.tsx', 'weaponShots.ts']} />
+
+<Objectives>
+- Let a shot pass through several foes with a `pierceLeft` counter.
+- Stop a piercing shot hitting the same foe on every frame it overlaps, with a list of who it already hit.
+- Weaken a shot after each foe with a falloff multiplier.
+- Push a foe back with a velocity that decays by `exp(-k * dt)`, and scale that push per kind of foe.
+</Objectives>
+
+## Why it matters
+
+A horde game is about lines and clumps of foes. A shot that stops at the first foe is a pea-shooter; one that passes through a whole column feels heroic. But piercing is also the easiest way to break a game's balance. In stand-still tests on stage 1, the Bard's lute chords passed through two foes each, swept wide, and kept the whole crowd away without the Bard taking a step. Cutting the lute to `pierceFoes: 1` fixed it, where trimming knockback and healing alone barely moved the results.
+
+Knockback is the other half of a good hit. A foe that rocks back when struck tells the player the hit landed, buys a moment of space, and lets heavy foes feel heavy. Done naively it's jittery or unbounded; done with a decaying velocity it's smooth and frame-rate independent.
+
+## The concept
+
+A piercing shot carries three extra pieces of state:
+
+- `pierceLeft`: how many more foes it may pass through. When it hits a foe with nothing left, it stops.
+- `hitIds`: the ids of foes it has already hit. Shots and foes are circles, and a shot overlaps a foe for several frames as it flies through it. Without this list, it would hit the same foe on each of those frames and spend all its pierces on the first one.
+- a falloff: after each foe, the shot keeps `PIERCE_FALLOFF` of its power. At 0.8, a shot of 20 hits for 20, then 16, then 12.8.
+
+Knockback is a velocity added to the foe, along the shot's direction, scaled by how resistant that kind of foe is. Every frame the foe moves by that velocity and the velocity shrinks by a factor of `exp(-9 * dt)`. That's exponential decay: about 14% is left after 0.2 s, 1% after half a second, whatever the frame rate.
+
+<PierceLab client:visible />
+
+<Aside type="tip" title="Try it">
+Set `pierceFoes` to 1 (the lute since batch 68) and then 2 (the game's default for piercing shots). Then turn **remember hitIds** off: the shot's pierces all go on the first skeleton it overlaps, which shows `×3` or more. Finally push knockback up to 13 (the palms of the Monk's Chi Hurricane special) and compare how far the skeletons and the brutes travel.
+</Aside>
+
+## In the game
+
+The defaults live next to the shot type. Each shot style can override `pierceFoes`; the falloff is the same for every shot:
+
+<SourceExcerpt file="Game.tsx" start="/** How many more foes a piercing shot can pass through. */" end="const PIERCE_FALLOFF = 0.8;" title="Game.tsx · pierce state and defaults" />
+
+When a shot is spawned from the pool, its counter is set from the style and its list of hits is emptied in place (`length = 0`), so a reused shot never remembers the foes its last life hit:
+
+<SourceExcerpt file="Game.tsx" start="const spawnProjectile = useCallback(" title="Game.tsx · spawnProjectile" />
+
+The hit loop runs the three steps in order: skip foes already hit, hit this one, then either stop or spend a pierce, weaken and remember:
+
+<SourceExcerpt file="Game.tsx" start="if (dist <= e.radius + p.radius) {" end="p.hitIds.push(e.id);" title="Game.tsx · stepShots, piercing" />
+
+Notice the order at the bottom. The check `p.pierceLeft <= 0` comes before the decrement, so `pierceFoes: 2` means the shot hits the first foe, passes through it and the next, and stops on the third: three foes in all. A non-piercing shot (`!p.pierce`) always stops on its first.
+
+Knockback is applied inside `damageEnemy`. The push direction is normalised, then scaled by the shot's strength and the foe's resistance: the dragon takes 0.12 of it, a brute 0.45, everyone else all of it:
+
+<SourceExcerpt file="Game.tsx" start="const kbResistance" end="e.vz += (knockZ / len)" title="Game.tsx · damageEnemy, knockback" />
+
+The push then plays out in the enemy step. Each frame the foe moves by its knockback velocity and the velocity decays:
+
+<SourceExcerpt file="Game.tsx" start="// Knockback velocity decay" end="e.vz *= Math.exp(-9 * dt);" title="Game.tsx · stepEnemies, knockback decay" />
+
+Because the knockback lives in `vx`/`vz` and the walking step is added separately, a foe can be pushed back while it keeps trying to walk forward. Strong pushes win for a moment, then the decay hands control back to the chase.
+
+<Steps>
+1. A hit adds `knock * resistance` to the foe's velocity, along the shot's direction.
+2. Every frame: `x += vx * dt`, then `vx *= exp(-9 * dt)`.
+3. Over a whole push the foe travels `v / 9` metres: 2.4 knockback moves a skeleton about 0.27 m and a brute about 0.12 m.
+</Steps>
+
+## Build it
+
+A self-contained piercing shot and knockback, using numbers for ids so the hit list never allocates strings:
+
+```ts
+export const PIERCE_FALLOFF = 0.8;
+
+export interface Shot {
+  x: number; z: number; vx: number; vz: number; radius: number;
+  damage: number; knockback: number; pierce: boolean; pierceLeft: number;
+  /** Foes already hit by this shot. Cleared in place when the shot is reused. */
+  hitIds: number[];
+  active: boolean;
+}
+export interface Foe { id: number; x: number; z: number; vx: number; vz: number; radius: number; hp: number; resistance: number }
+
+/** Runs one shot against every foe for this frame. */
+export function hitFoes(p: Shot, foes: Foe[]) {
+  for (const e of foes) {
+    if (e.hp <= 0) continue;
+    if (Math.hypot(e.x - p.x, e.z - p.z) > e.radius + p.radius) continue;
+    if (p.pierce && p.hitIds.includes(e.id)) continue;
+    e.hp -= p.damage;
+    const len = Math.hypot(p.vx, p.vz) || 1;
+    e.vx += (p.vx / len) * p.knockback * e.resistance;
+    e.vz += (p.vz / len) * p.knockback * e.resistance;
+    if (!p.pierce || p.pierceLeft <= 0) {
+      p.active = false;
+      return;
+    }
+    p.pierceLeft -= 1;
+    p.damage *= PIERCE_FALLOFF;
+    p.hitIds.push(e.id);
+  }
+}
+
+/** Moves a foe by its knockback and lets the push fade, the same at any frame rate. */
+export function stepKnockback(e: Foe, dt: number) {
+  e.x += e.vx * dt;
+  e.z += e.vz * dt;
+  const keep = Math.exp(-9 * dt);
+  e.vx *= keep;
+  e.vz *= keep;
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Decay by a fixed factor per frame">
+`vx *= 0.85` every frame looks the same as `exp(-9 * dt)` at one frame rate and different at every other: at 120 fps the push dies twice as fast as at 60. Always build the factor from `dt`. `Math.exp(-k * dt)` is exact for any `dt`; `1 - k * dt` is a fair approximation for small `dt` but goes negative (and flips the push) when `dt` is large.
+</Aside>
+
+<Aside type="caution" title="Reset pooled lists in place">
+When a shot comes back out of the pool, `hitIds.length = 0` empties the old list without making a new array. Forget it and a reused shot skips foes that its previous life hit. Replacing it with `hitIds = []` works but makes garbage on every shot (see [Object pools](/edgewrath-arena/weapons/object-pools/)).
+</Aside>
+
+<Aside type="caution" title="Piercing multiplies coverage">
+Damage numbers on a piercing weapon understate its strength: with `pierceFoes: 2` and a falloff of 0.8, one shot deals 2.44 times its listed damage to a tight line. Balance piercing by the count first. That's the lever that fixed the Bard.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out the total power a shot of 20 deals to a line of foes with `pierceFoes` 0, 1, 2 and 3 at a falloff of 0.8. Check your answers by adding up the numbers the demo shows.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Prove that a foe pushed with velocity `v` and decayed by `exp(-9 * dt)` travels `v / 9` metres in total. Then change the decay rate in the demo's code to 4 and 18 and describe how each one feels.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it code, move `p.hitIds.push(e.id)` above the `if (!p.pierce …)` check, and use a non-piercing shot. Nothing seems to break. Now think about what happens to that array over a long stage if the shot is never returned to a pool, and why the game pushes only for piercing shots.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'A piercing shot has pierceFoes: 2. How many foes in a tight line does it hit?',
+      options: ['1', '2', '3', 'All of them'],
+      answer: 2,
+      why: 'The shot checks pierceLeft before decrementing: it passes through two foes (pierceLeft 2 → 1 → 0) and stops on the third.',
+    },
+    {
+      q: 'What goes wrong without hitIds?',
+      options: ['Nothing, it just runs faster', 'The shot hits the same foe on every frame it overlaps it, spending its pierces there', 'The shot can never pierce', 'Knockback stops working'],
+      answer: 1,
+      why: 'A shot overlaps a foe for several frames as it passes through. The list makes each foe count once.',
+    },
+    {
+      q: 'Why is the knockback decay written as Math.exp(-9 * dt)?',
+      options: ['It is faster than multiplying', 'It gives the same fade at any frame rate', 'It makes brutes heavier', 'It stops foes leaving the arena'],
+      answer: 1,
+      why: 'Multiplying by exp(-k·dt) each frame is exact exponential decay, so two half-frames fade exactly as much as one whole frame.',
+    },
+    {
+      q: 'A brute and a skeleton take the same hit. How far is the brute pushed compared with the skeleton?',
+      options: ['The same', 'About half (0.45 as far)', 'About an eighth (0.12)', 'Twice as far'],
+      answer: 1,
+      why: 'kbResistance is 0.45 for brutes, 1.0 for most foes and 0.12 for the dragon, and distance travelled is proportional to the starting velocity.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A piercing shot counts its remaining passes in `pierceLeft`, remembers who it hit in `hitIds`, and keeps `PIERCE_FALLOFF` (0.8) of its power after each foe.
+- `pierceFoes` is a strong balance lever: the Bard's lute went from 2 to 1 to stop it holding a spot.
+- Knockback is a velocity: added along the shot's direction, scaled by the foe's resistance, decayed by `exp(-9 * dt)` every frame.
+
+**Further reading:** [Game Programming Patterns: Object Pool](https://gameprogrammingpatterns.com/object-pool.html) · [Game Programming Patterns: Game Loop](https://gameprogrammingpatterns.com/game-loop.html) · [Feel: hit-stop and smoothing](/edgewrath-arena/game-loop/game-feel/)
+
+<MarkComplete client:load />

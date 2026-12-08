@@ -1,0 +1,32 @@
+---
+// The syllabus: every module and lesson, with each lesson's description, built from the lesson files.
+import {getCollection} from 'astro:content';
+import {MODULES} from '../data/modules.mjs';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const docs = await getCollection('docs');
+---
+
+{
+  MODULES.map((m) => {
+    const lessons = docs
+      .filter((d) => d.id.startsWith(m.dir + '/'))
+      .sort((a, b) => (a.data.sidebar?.order ?? 99) - (b.data.sidebar?.order ?? 99));
+    return (
+      <section>
+        <h2 id={m.dir}>
+          Module {m.n}: {m.label}
+        </h2>
+        <p>{m.blurb}</p>
+        <ol>
+          {lessons.map((l) => (
+            <li>
+              <a href={`${base}/${l.id}/`}>{l.data.title}</a>
+              {l.data.description && <>: {l.data.description}</>}
+            </li>
+          ))}
+        </ol>
+      </section>
+    );
+  })
+}

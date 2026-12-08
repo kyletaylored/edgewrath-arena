@@ -1,0 +1,198 @@
+---
+title: The core loop and the player fantasy
+description: The six design pillars of a survivor-style game, how EdgeWrath turns each one into a few lines of code, and why the whole loop is built to punish standing still.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ProgressionLab from '../../../components/demos/design/ProgressionLab.tsx';
+
+<LessonHeader time="30 min" level="Beginner" prereqs={['Meet EdgeWrath']} files={['survivor.ts', 'components/OneHandControls.tsx', 'tunnels.ts', 'survivorUpgrades.ts']} />
+
+**Welcome to Designing the game.** This module is about the decisions that come before rendering: what the player does every second, what they're working towards every minute, and how the numbers behind it all are laid out so you can tune them. You'll read four lessons: the core loop (this one), classes and balance as data, progression, and pacing. There's very little three.js here. What you'll get instead is a habit that makes every later module easier: treat the design as data you can see, measure and change.
+
+<Objectives>
+- Name the six pillars of EdgeWrath's survivor-style design and the code that implements each.
+- Explain the "player fantasy" the pillars serve, and what each one takes away from the player on purpose.
+- Trace one second of play through the survivor loop's hooks.
+- Recognise design choices whose job is to make standing still a losing strategy.
+</Objectives>
+
+## Why it matters
+
+A survivor-style game asks the player to do very little, and that's exactly why it's hard to design. Take away aiming and firing, and every remaining choice has to carry weight: where you walk, which crystal you go for, which of three cards you take. If any one of those stops mattering, the game plays itself, and players notice within a minute.
+
+EdgeWrath's reference is *Deep Rock Galactic: Survivor*, and the user who designed it compared every change against screenshots of that game. Its fantasy is simple to say: **you are one hero in a flood of foes, and you're getting stronger faster than they are, as long as you keep moving.** Every pillar below serves that sentence.
+
+## The concept
+
+### The six pillars
+
+<Steps>
+1. **One-thumb movement.** The only continuous input is a direction. On a phone, you drag anywhere and a joystick appears under your thumb; double-tap fires the class special.
+2. **Auto-fire.** Both weapons fire on their own at the nearest foe in range. Your skill is positioning, not aim.
+3. **XP crystals.** Foes drop crystals that you have to walk over (a magnet helps). Collecting is a reason to go towards danger.
+4. **Pick one of three cards.** Filling the XP bar pauses the fight and offers three upgrades. Choosing builds your hero for this stage.
+5. **Tunnel spawns.** The horde climbs out of burrows near the wall, always off screen, so foes arrive from every side without popping into view.
+6. **Champions.** Most stages end with a finale wave, and the even ones (plus 9 and 10) bring a rival champion or the dragon: a real fight with telegraphed attacks and enrage phases.
+</Steps>
+
+Each pillar removes something: aiming, firing, a free choice of when to upgrade, knowing where foes come from. What's left is movement under pressure, which is the fantasy.
+
+### The loop in numbers
+
+The pillars connect through numbers. Knockouts give XP, XP buys cards, cards make knockouts faster, and the horde's spawn rate climbs to keep up. The lab below plots all three from formulas copied out of the game. Change the stage and watch them move together.
+
+<ProgressionLab client:visible />
+
+<Aside type="tip" title="Try it">
+Set the stage to 1 and the level to 5, then to stage 10. The XP needed per level goes up about 2.1 times, and the spawn rate at the end of the timer goes from about 4.2 to 6.4 foes a second. Later stages drop more XP because there are more foes, so the XP curve rises to match and the cards you earn per stage stay roughly in step with the foes you face.
+</Aside>
+
+## In the game
+
+### One thumb
+
+The phone controls are a whole file, but the design is in its comment:
+
+<SourceExcerpt file="components/OneHandControls.tsx" start="* One-hand touch controls. Both weapons fire" end="* and every way a touch can end" title="components/OneHandControls.tsx · the whole input scheme" />
+
+### Auto-fire
+
+Every time a hand is ready to fire, the game asks `survivorAutoAim` whether there's anything to shoot. It also takes care of two design problems you might not think of: the horde screening a champion, and props stealing shots from foes.
+
+<SourceExcerpt file="survivor.ts" start="export function survivorAutoAim" title="survivor.ts · survivorAutoAim" />
+
+Two details are worth stealing. The boss gets every other shot (`state.aimAtBoss` flips each call), so a wall of goblins can't protect it. And the hero's facing eases towards the target (`sim.aimRotY`) instead of snapping, so the auto-aim feels like the hero's choice rather than a twitch.
+
+### Crystals, cards and the spawner
+
+All the survivor rules run from one call at the top of each frame:
+
+<SourceExcerpt file="survivor.ts" start="export function updateSurvivor" title="survivor.ts · updateSurvivor" />
+
+Read the order: crystals first (so a crystal you walked over this frame counts), then the boss, then the spawner, then the level-up check. When a level is pending, it opens the card offer and returns `true`, and `Game.tsx` stops the frame. That one boolean is what pauses the whole fight while you choose.
+
+### Tunnels that hide the spawn
+
+<SourceExcerpt file="tunnels.ts" start="export function pickTunnels" title="tunnels.ts · pickTunnels" />
+
+Only tunnels outside the camera's view are used, nearest first so foes don't walk for ages, with a little random noise (`Math.random() * 4`) so the same hole isn't used every time.
+
+## Build it
+
+Here's the loop's skeleton as a self-contained module. It has crystals, levels and a three-card offer, with the same XP formula as stage 1 of the game:
+
+```ts
+type Card = {name: string; apply: (s: Stats) => void};
+type Stats = {damage: number; speed: number; magnet: number};
+
+const CARDS: Card[] = [
+  {name: '+12% damage', apply: (s) => void (s.damage *= 1.12)},
+  {name: '+7% move speed', apply: (s) => void (s.speed *= 1.07)},
+  {name: '+35% pickup radius', apply: (s) => void (s.magnet *= 1.35)},
+  {name: '+10% attack speed', apply: () => {}},
+];
+
+const xpToNext = (level: number) => 16 + level * 11; // survivor.ts on stage 1
+
+export const run = {level: 1, xp: 0, pending: 0, offer: null as Card[] | null};
+
+export function collect(xp: number) {
+  run.xp += xp;
+  while (run.xp >= xpToNext(run.level)) {
+    run.xp -= xpToNext(run.level);
+    run.level++;
+    run.pending++;
+  }
+}
+
+/** Call once per frame. Returns true while the cards are up, so the caller skips the rest of the frame. */
+export function update(): boolean {
+  if (run.offer) return true;
+  if (run.pending > 0) {
+    run.pending--;
+    run.offer = [...CARDS].sort(() => Math.random() - 0.5).slice(0, 3);
+    return true;
+  }
+  return false;
+}
+
+export function choose(i: number, stats: Stats) {
+  run.offer?.[i]?.apply(stats);
+  run.offer = null;
+}
+```
+
+Notice that `collect` can bank several levels at once (`pending`), and `update` hands them out one offer at a time. That's how the game copes with a brute dropping five crystals into a nearly full bar.
+
+## Pitfalls
+
+<Aside type="caution" title="If standing still works, the game is broken">
+The fantasy depends on movement. Several mechanics exist only to make standing still lose: tunnel rushes pour out of four nearby tunnels at once (the banner literally says `THE TUNNELS RUMBLE! KEEP MOVING!`), crystals have to be walked over, and the spawner picks tunnels near the hero. When playtests found that two classes could clear stage 1 without moving, it was treated as a bug, not a strong build. The next lesson tells that story.
+</Aside>
+
+<Aside type="caution" title="Pauses must be total">
+The card offer stops the frame with an early `return`, and the physics world is paused alongside it. If anything keeps running (a timer, a projectile, a champion's telegraph), the player gets hit while reading cards. Gate every system on the same flag.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+For each of the six pillars, write one sentence on what the game would feel like without it. Which removal changes the game the most?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+In the Build it module, make the offer never show the same card twice in a row across two consecutive level-ups. Does that make choices more or less interesting?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In a local copy of `survivor.ts`, change `RUSH_TUNNELS` to 1 and set `RING_EVERY` to 999. Play stage 1 standing in one spot near the middle. How long do you last compared with before?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What is the player’s main skill in a survivor-style game?',
+      options: ['Aiming', 'Timing each shot', 'Positioning and movement', 'Memorising spawn points'],
+      answer: 2,
+      why: 'Aim and fire are automatic. Where you walk is the decision that matters.',
+    },
+    {
+      q: 'Why does survivorAutoAim alternate shots to the champion?',
+      options: ['To make the champion fight shorter', 'So the horde can’t screen the champion from every shot', 'Because the champion is always nearest', 'To save CPU time'],
+      answer: 1,
+      why: 'Nearest-target aim alone would spend every shot on the goblins standing between you and the champion.',
+    },
+    {
+      q: 'What makes updateSurvivor stop the whole fight?',
+      options: ['It throws an error', 'It returns true, and Game.tsx returns early from the frame', 'It sets the game status to PAUSED', 'It unmounts the scene'],
+      answer: 1,
+      why: 'One boolean: true while the card offer is open.',
+    },
+    {
+      q: 'Which tunnels can the horde spawn from?',
+      options: ['Any tunnel', 'Only the nearest one', 'Off-screen tunnels, nearest first with some noise', 'A random tunnel on the far side'],
+      answer: 2,
+      why: 'pickTunnels filters to off-screen tunnels and sorts by distance plus a little randomness.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Six pillars: one-thumb movement, auto-fire, XP crystals, one of three cards, tunnel spawns, champions.
+- Each pillar takes something away so that movement under pressure is the whole game.
+- `updateSurvivor` runs crystals, boss, spawner and level-ups each frame, and its return value pauses the fight.
+- A strategy that wins without moving is a design bug.
+
+**Further reading:** [Classes and balance as data](/edgewrath-arena/design/classes-as-data/) · [One-thumb touch controls](/edgewrath-arena/controls/one-thumb-touch/) · [Auto-aim and aim assist](/edgewrath-arena/controls/auto-aim/) · [Tunnels that spawn off screen](/edgewrath-arena/crowds/tunnels/) · [Game Programming Patterns: Update Method](https://gameprogrammingpatterns.com/update-method.html)
+
+<MarkComplete client:load />

@@ -1,0 +1,44 @@
+---
+title: EdgeWrath Academy
+description: A hands-on course in building a 3D browser horde game with React, three.js and React Three Fiber, using EdgeWrath Arena as the worked example.
+template: splash
+hero:
+  tagline: Learn to build a 3D browser game from first idea to shipped build, by taking a real one apart. Every lesson shows the actual code from EdgeWrath Arena and lets you play with the idea in a live demo.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: Start the course
+      link: /edgewrath-arena/orientation/meet-edgewrath/
+      icon: right-arrow
+    - text: See the syllabus
+      link: /edgewrath-arena/syllabus/
+      variant: minimal
+---
+
+import {Card, CardGrid} from '@astrojs/starlight/components';
+import CourseHome from '../../components/CourseHome.astro';
+
+## Your progress
+
+<CourseHome />
+
+## What you'll build an understanding of
+
+<CardGrid>
+  <Card title="Design" icon="puzzle">
+    How a survivor game's loop works: move, auto-fire, pick up crystals, choose one of three cards, survive the champion. Balance lives in data you can tune.
+  </Card>
+  <Card title="Technology" icon="seti:react">
+    How three.js, React Three Fiber, TypeScript and Vite fit together, and why the fast-moving game state stays out of React.
+  </Card>
+  <Card title="Gameplay systems" icon="rocket">
+    Controls for keyboard and one thumb, hit areas from circles and dot products, crowds that don't overlap, foes that spawn out of sight.
+  </Card>
+  <Card title="Art and performance" icon="star">
+    Models built from code, lighting without many lights, particle fire in one draw call, and 150 foes on a phone.
+  </Card>
+</CardGrid>
+
+## How this course works
+
+Each lesson follows the same shape: what you'll learn, why it matters, the concept with a live demo, the real code from the game, a step-by-step build, the pitfalls, exercises, and a short quiz. Mark a lesson complete when you're done; your progress is saved in this browser. Read [how to use this course](/edgewrath-arena/how-to-use/) for more.

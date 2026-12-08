@@ -1,0 +1,213 @@
+---
+title: Renderer, scene and camera
+description: The three objects every three.js frame needs, how EdgeWrath creates its WebGL renderer, and how its follow camera keeps the hero centred on any screen shape.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import CameraLab from '../../../components/demos/threejs/CameraLab.tsx';
+
+<LessonHeader time="30 min" level="Beginner" prereqs={['Meet EdgeWrath']} files={['Game.tsx', 'quality.ts', 'constants.ts']} />
+
+**Welcome to three.js fundamentals.** three.js is the library that turns EdgeWrath's numbers into pixels. This module covers the three ideas you need before anything else makes sense: the renderer, scene and camera that make up every frame (this lesson), the scene graph of nested transforms that lets a hero's arm swing with its torso, and the materials and lights that decide how each surface looks. The next module, React Three Fiber, writes the same things as JSX; here you'll see them as plain three.js objects first, so you know what the JSX is creating.
+
+<Objectives>
+- Name the three objects a three.js frame needs and what each one does.
+- Configure a `WebGLRenderer` the way the game does, and know why each option is set.
+- Explain field of view, near and far planes, and aspect ratio for a `PerspectiveCamera`.
+- Build a follow camera that holds a fixed angle, smooths its motion and pulls back on portrait screens.
+</Objectives>
+
+## Why it matters
+
+Everything you see in EdgeWrath, from a crystal to the colosseum wall, goes through the same three objects sixty times a second. If the renderer is set up badly, a phone can spend its whole budget on pixels nobody can see. If the camera is wrong, players can't see the foes coming for them, and no amount of good art fixes that.
+
+The camera is also a design decision. A survivor game lives or dies on how much of the crowd you can see around the hero, and EdgeWrath's camera is tuned for exactly that: high enough to see a ring of foes, low enough to read the heroes as characters, and pulled back on phones held upright.
+
+## The concept
+
+A three.js frame is one call: `renderer.render(scene, camera)`.
+
+- **The scene** is a tree of objects: meshes, lights, groups. It describes *what exists*.
+- **The camera** says *where you're looking from*. A `PerspectiveCamera` has a position, a direction, a vertical **field of view** in degrees, an **aspect** ratio (width ÷ height), and **near** and **far** planes. Anything closer than near or further than far isn't drawn.
+- **The renderer** turns the two into pixels on a `<canvas>`, using WebGL. It owns the drawing buffer, the pixel ratio, colour management and tone mapping.
+
+The field of view is vertical, so on a wide screen you see more to the sides, and on a tall phone held upright you see *less* to the sides. That's the problem the game's portrait pull-back solves. Try it below: the defaults are the game's own (`fov` 52, the camera 11.6 m up and 12.4 m behind the hero).
+
+<CameraLab client:visible />
+
+<Aside type="tip" title="Try it">
+Tick **portrait phone**. The canvas becomes as narrow as an upright phone, the field of view widens from 52° to about 72°, and the camera moves back by about 1.47 times. Untick **smoothed follow** and watch how the camera jitters as the hero changes direction; smoothing is what makes the view feel calm.
+</Aside>
+
+## In the game
+
+### The renderer
+
+React Three Fiber creates the renderer for you, but the game passes its own factory so it can choose the options:
+
+<SourceExcerpt file="Game.tsx" start="const renderer = new THREE.WebGLRenderer({" end="return renderer;" title="Game.tsx · the renderer" />
+
+<Steps>
+1. `alpha: false`: the canvas is opaque, which is cheaper to composite with the page.
+2. `antialias: false`: the browser's built-in antialiasing costs a lot on phones. The game uses post-processing instead when the quality tier allows.
+3. `powerPreference: 'high-performance'`: ask laptops with two GPUs for the faster one.
+4. `preserveDrawingBuffer: false`: let the GPU throw the last frame away, which is faster.
+5. `ACESFilmicToneMapping` at exposure `1.05`: bright lights roll off smoothly instead of clipping to white, which suits the glowing fire and crystals.
+</Steps>
+
+The game first checks that it can get a WebGL2 context at all, and shows a message instead of a blank page when it can't.
+
+### The canvas, scene and camera
+
+<SourceExcerpt file="Game.tsx" start="<CanvasErrorBoundary>" end="<SceneEnvironment />" title="Game.tsx · the Canvas" />
+
+`dpr={quality.dpr}` is the **pixel ratio** range. A phone with a 3× screen would otherwise render nine times as many pixels as a 1× screen. The quality tiers in `quality.ts` cap it: Potato draws at 0.6 to 0.8, Balanced at 0.85 to 1.1 and High at 1 to 1.5. Fog is set to the sky colour, so the far edge of the arena fades into the background instead of ending at a hard line.
+
+The camera's starting values live outside the component:
+
+<SourceExcerpt file="Game.tsx" start="const INITIAL_CAMERA_CONFIG" title="Game.tsx · camera config" />
+
+The comment above it in the source says why: an object created inside the render function would be a new object every render, and R3F would reset the camera each time.
+
+### The follow camera
+
+Where the camera sits is a pure function of the hero's position:
+
+<SourceExcerpt file="Game.tsx" start="function followCameraTarget(" title="Game.tsx · followCameraTarget" />
+
+A **fixed offset** means the view angle never changes and the hero is always in the same place on screen. On portrait screens both the height and the distance are multiplied by up to 1.5, and every frame the field of view is widened too:
+
+<SourceExcerpt file="Game.tsx" start="// Responsive Portrait Camera FOV" end="camera.updateProjectionMatrix();" title="Game.tsx · portrait field of view" />
+
+Changing `fov` does nothing until you call `updateProjectionMatrix()`; the check against 0.2° keeps it from rebuilding the matrix every frame.
+
+## Build it
+
+A minimal three.js page with the game's renderer settings and follow camera, in plain JavaScript modules, no React:
+
+```ts
+import * as THREE from 'three';
+
+const renderer = new THREE.WebGLRenderer({antialias: false, alpha: false, powerPreference: 'high-performance'});
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#e3b886');
+scene.fog = new THREE.Fog('#e3b886', 30, 80);
+scene.add(new THREE.HemisphereLight('#ffd8a8', '#7c5233', 0.45), new THREE.AmbientLight('#ffe7c4', 0.3));
+const sun = new THREE.DirectionalLight('#fff3d6', 2.4);
+sun.position.set(8, 14, 6);
+scene.add(sun);
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({color: '#d8b480'}));
+floor.rotation.x = -Math.PI / 2;
+const hero = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1), new THREE.MeshStandardMaterial({color: '#fbbf24'}));
+scene.add(floor, hero);
+
+const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 200);
+const focus = new THREE.Vector3();
+const look = new THREE.Vector3();
+
+function resize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const aspect = w / h;
+  renderer.setSize(w, h);
+  camera.aspect = aspect;
+  camera.fov = aspect < 1 ? Math.min(80, 52 / Math.pow(Math.max(aspect, 0.45), 0.42)) : 52;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+let last = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min((now - last) / 1000, 0.08);
+  last = now;
+  hero.position.set(Math.sin(now / 3000) * 12, 0.9, Math.sin(now / 1500) * 7);
+  const pull = camera.aspect < 1 ? Math.min(1.5, 1 / Math.sqrt(Math.max(camera.aspect, 0.45))) : 1;
+  const k = 1 - Math.exp(-9 * dt); // CAMERA_FOLLOW_RATE = 9
+  focus.x += (hero.position.x - focus.x) * k;
+  focus.z += (hero.position.z - focus.z) * k;
+  camera.position.set(focus.x, 11.6 * pull, focus.z + 12.4 * pull);
+  look.set(focus.x, 1.2, focus.z - 1.2);
+  camera.lookAt(look);
+  renderer.render(scene, camera);
+});
+```
+
+The smoothing factor `1 - Math.exp(-rate * dt)` is the frame-rate independent version of "move 15% of the way each frame": at 30 fps and at 120 fps the camera covers the same distance per second.
+
+## Pitfalls
+
+<Aside type="caution" title="Aspect and projection go together">
+When the canvas changes size, set `camera.aspect` *and* call `camera.updateProjectionMatrix()`, or the scene will look stretched. R3F does this for you on resize, but any code that changes `fov`, `near`, `far` or `aspect` itself must call it too.
+</Aside>
+
+<Aside type="caution" title="Don't set the far plane to a million">
+The depth buffer has limited precision, spread between near and far. A huge far plane (or a tiny near one) makes distant surfaces flicker through each other (z-fighting). The game uses 0.1 to 200 for a 40 m arena, with fog hiding the edge.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, find the lowest camera height at which you can still see foes on all four sides of the hero at the default field of view. Why do you think the game settled on 11.6?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a "lead" to the Build it camera: offset the focus a short way in the direction the hero is moving, so you see more of what's ahead. The game's version is `cameraLead` in `feel.tsx`.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it code, replace `1 - Math.exp(-9 * dt)` with a fixed `0.15`, then throttle the page to 30 fps in DevTools (Performance panel, CPU throttling). How does the camera's lag change compared with 60 fps?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What does renderer.render(scene, camera) need the camera for?',
+      options: ['To store the meshes', 'To decide the point of view and projection', 'To pick the materials', 'To run the game loop'],
+      answer: 1,
+      why: 'The scene says what exists, the camera says where it’s seen from and how it’s projected.',
+    },
+    {
+      q: 'A phone held upright has an aspect of 0.46. What does the game do?',
+      options: ['Nothing', 'Narrows the field of view', 'Widens the field of view and pulls the camera back', 'Switches to an orthographic camera'],
+      answer: 2,
+      why: 'A vertical FOV shows less to the sides on a tall screen, so the game widens it and multiplies the camera offset by up to 1.5.',
+    },
+    {
+      q: 'Why does the game cap the pixel ratio with dpr?',
+      options: ['To make the image sharper', 'Because high-density phone screens would otherwise render many times as many pixels', 'Because WebGL requires it', 'To enable shadows'],
+      answer: 1,
+      why: 'A 3× screen has nine times the pixels of a 1× screen. Capping the ratio saves most of that cost.',
+    },
+    {
+      q: 'What must you call after changing camera.fov?',
+      options: ['camera.lookAt()', 'renderer.setSize()', 'camera.updateProjectionMatrix()', 'scene.updateMatrixWorld()'],
+      answer: 2,
+      why: 'The projection matrix is cached. It only picks up a new fov, aspect, near or far when you rebuild it.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A frame is `renderer.render(scene, camera)`: what exists, where it's seen from, and how it becomes pixels.
+- The game's renderer turns off costly defaults, caps the pixel ratio per quality tier and uses ACES tone mapping.
+- The follow camera is a fixed offset from a smoothed focus, with a wider field of view and a pull-back on portrait screens.
+
+**Further reading:** [three.js manual: fundamentals](https://threejs.org/manual/#en/fundamentals) · [three.js manual: cameras](https://threejs.org/manual/#en/cameras) · [three.js manual: responsive design](https://threejs.org/manual/#en/responsive) · [Canvas, JSX scenes and drei](/edgewrath-arena/r3f/canvas-and-jsx/) · [Quality tiers](/edgewrath-arena/performance/quality-tiers/)
+
+<MarkComplete client:load />

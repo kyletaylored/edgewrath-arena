@@ -1,0 +1,184 @@
+---
+title: Classes and balance as data
+description: How EdgeWrath describes its six classes and their weapons as plain tables, why "paper" numbers mislead, and how a stand-still bot test found the real balance problems.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ClassCompare from '../../../components/demos/design/ClassCompare.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['The core loop and the player fantasy']} files={['constants.ts', 'weaponShots.ts', 'Game.tsx', 'playground_config.json', 'dev/bench/stage-run.mjs']} />
+
+<Objectives>
+- Read a class definition and a weapon definition and say what each field does in play.
+- Work out derived numbers (effective health, damage per second) the way the game does.
+- Explain why paper numbers miss the things that actually decide balance.
+- Use a repeatable bot test as the measure for a balance change.
+</Objectives>
+
+## Why it matters
+
+If a class's health lives in a `class Barbarian extends Hero` constructor and its swing width is buried in a function, every balance change is a code change, and comparing two classes means reading two files. EdgeWrath keeps every class and weapon as a row in a table. Rebalancing is editing numbers, comparing is sorting a table, and a test bot can try a change on all six classes in a few minutes.
+
+Tables also make it obvious what you *haven't* measured. The table below knows each class's health and damage, but nothing in it says how many foes one shot reaches. That missing column is where the game's two worst balance bugs hid.
+
+## The concept
+
+A **data-driven** design splits the game into two parts: tables that say *what* things are, and systems that say *how* things behave. A class is a row: base health, a speed multiplier, a damage multiplier, defence, crit chance, attack speed, two starting weapons. A system, such as `computeHeroStats` in `Game.tsx`, turns the row into the live numbers for a stage.
+
+From the row you can derive comparison numbers:
+
+- **Effective health** = health ÷ (1 − defence). Every hit on the hero is multiplied by `(1 − defence)`, so a Paladin's 25% defence makes 178 health last like 237.
+- **Paper DPS** (damage per second) = the sum, over both weapons, of damage ÷ cooldown, times attack speed, times the damage multiplier, times the average crit bonus. A crit multiplies a hit by 1.6, so a 35% crit chance adds 21% on average.
+
+The table reads `constants.ts` live:
+
+<ClassCompare client:visible />
+
+<Aside type="tip" title="Try it">
+Sort by **Paper DPS**. The Rogue leads (about 77) and the Bard is last (about 34). Now sort by **Effective HP**: the Paladin is far ahead. On paper the Bard is the weakest class in the game. Yet before batch 68, a Bard who never moved could clear stage 1. Keep that in mind as you read on.
+</Aside>
+
+## In the game
+
+### A class is a row
+
+<SourceExcerpt file="constants.ts" start="  monk: {" title="constants.ts · the Monk" />
+
+The `passiveDesc` and `specialDesc` strings are shown in the class preview, but they're just text: the behaviour behind them lives in the systems. That's a trade-off worth knowing. Data tables are great for numbers and poor at describing behaviour, so the Monk's knockback and the Bard's healing combos are code that checks `loadout.classId`.
+
+### From row to live stats
+
+<SourceExcerpt file="Game.tsx" start="function computeHeroStats" end="let magnetBonus = 0;" title="Game.tsx · computeHeroStats (start)" />
+
+Health is scaled by the `playerBaseHealth` setting over 140, and speed is the `playerMoveSpeed` setting times the class multiplier. Those two settings come from `constants.ts`'s `CONFIG`, which Playground shows as sliders in its Game Editor:
+
+<SourceExcerpt file="constants.ts" start="playerBaseHealth: {" title="constants.ts · one Game Editor setting" />
+
+That's balance as data taken one step further: someone who never opens the code can still tune the game.
+
+### How far a hit reaches is data too
+
+Each weapon has a second table in `weaponShots.ts` describing its shots: radius, whether they pierce, how many foes they pass through (`pierceFoes`, default 2) and, for melee, the swing's `arc`. These are the numbers that changed when the stand-still test came in:
+
+<SourceExcerpt file="weaponShots.ts" start="// Wide chords that pass through one foe" end="chi_glove: {sound" title="weaponShots.ts · the two fixes" />
+
+### The stand-still test
+
+The harness's stage bot, `dev/bench/stage-run.mjs`, plays a whole stage and prints a summary: outcome, time, lowest health, level reached. Batch 67 gave it one more mode:
+
+<SourceExcerpt file="dev/bench/stage-run.mjs" start="// STILL=1 stands in one spot" end="const ks = process.env.STILL" title="dev/bench/stage-run.mjs · STILL=1" />
+
+The question it asks is blunt: *can this class win stage 1 without moving?* In a survivor game the answer should be no. Here's what it found:
+
+<Steps>
+1. **The Monk** cleared stage 1 standing still with 70 of 145 health left, while the Wizard, Rogue and Barbarian went down. The cause was coverage: Chi Knuckles used the default swing (`arc: -0.15`, about 197° wide out to its full 3 m range), more than twice a second at his attack speed, so the whole front half of the crowd was knocked back on every punch. Batch 67 narrowed it to a jab (`arc: 0.42`, about 130° wide) along with smaller cuts to knockback, attack speed, health and armour. (Foes pressed within 1.8 m are still hit all round, because the melee check keeps that close ring for any arc below 0.5.) Standing still, he now scrapes through with 29 and 55 health left in two runs, and kiting he still clears stage 3.
+2. **The Bard** also held his spot. His lute's chords are wide and pierced two foes each, so every chord swept the front of the crowd while his combo passive healed him. Cutting knockback and the heals alone barely changed the stand-still result. What fixed it was the reach: `pierceFoes: 1`.
+</Steps>
+
+In both cases the paper numbers weren't the problem. The Bard has the *lowest* paper damage in the game. What the table couldn't see was **how many foes each hit reaches**, and that's what decides whether a crowd can ever touch you.
+
+## Build it
+
+A tiny balance harness you can point at any data table. It runs the same scripted test for every row and reports one number, so a change is judged by a measurement instead of a feeling:
+
+```ts
+type Row = {id: string; hp: number; defense: number; dps: number; reach: number};
+
+/** A crude stand-still model: foes arrive at `arrive` per second and each one in contact deals `touch` per second. */
+function standStill(r: Row, seconds = 90, arrive = 1.5, touch = 4) {
+  let hp = r.hp;
+  let crowd = 0; // foes in contact
+  let carry = 0; // damage dealt but not yet enough to knock a foe out
+  const foeHp = 25;
+  for (let t = 0; t < seconds; t += 0.1) {
+    crowd += arrive * 0.1;
+    // Damage spreads over at most `reach` foes per hit: one target wastes the overkill.
+    carry += r.dps * 0.1 * Math.min(r.reach, Math.max(1, crowd));
+    const knocked = Math.min(crowd, Math.floor(carry / foeHp));
+    crowd -= knocked;
+    carry -= knocked * foeHp;
+    hp -= crowd * touch * (1 - r.defense) * 0.1;
+    if (hp <= 0) return {id: r.id, survived: false, at: Math.round(t)};
+  }
+  return {id: r.id, survived: true, hpLeft: Math.round(hp)};
+}
+
+const rows: Row[] = [
+  {id: 'bard (pierce 2)', hp: 135, defense: 0.05, dps: 34, reach: 3},
+  {id: 'bard (pierce 1)', hp: 135, defense: 0.05, dps: 34, reach: 2},
+];
+console.table(rows.map((r) => standStill(r)));
+```
+
+It's a toy, but it shows the shape of the real thing: one function, many rows, a pass/fail you can repeat after every change. Try raising `dps` instead of `reach` and see how much more it takes to get the same result.
+
+## Pitfalls
+
+<Aside type="caution" title="Tune the cause, not the symptom">
+When a class is too strong, the tempting fix is a flat damage or health cut. Batch 68 showed why that can fail: the Bard's knockback and heal cuts made him weaker everywhere but barely changed the one result that mattered. Find the mechanic that produces the problem (here, reach), change that, and re-run the same test.
+</Aside>
+
+<Aside type="caution" title="A bot is a lower bound">
+The stage bot is much worse at dodging than a person. A class that the bot can't clear a stage with may be fine in human hands; a class that wins while the bot stands still is definitely too strong. Read bot results in that direction.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Using the table, work out the Paladin's paper DPS by hand from `sun_mace` (18 damage, 0.74 s) and `sun_shield` (13 damage, 0.8 s), his attack speed 0.95, damage 1.05 and crit 12%. Check your answer against the demo.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a "reach" column to your own copy of the table: 1 for single-target weapons, `pierceFoes + 1` for piercing shots, and an estimate for melee from the arc. Re-sort. Does the ranking now match how strong each class feels?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In a local copy, set `chi_glove` back to `arc: -1.01` (hits all round) and run `STILL=1 CLASS=Monk node dev/bench/stage-run.mjs <out> <url> 1`. Then set `knockback` on the glove to 0 and run it again. Which change mattered more?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'A class has 160 health and 20% defence. What is its effective health?',
+      options: ['128', '160', '192', '200'],
+      answer: 3,
+      why: 'Every hit is multiplied by (1 − 0.2), so 160 ÷ 0.8 = 200.',
+    },
+    {
+      q: 'What did the stand-still test ask?',
+      options: ['Which class deals the most damage', 'Whether a class can win stage 1 without moving', 'How long a stage takes', 'Which weapon is most popular'],
+      answer: 1,
+      why: 'STILL=1 stands in one spot. In a survivor game, that should lose.',
+    },
+    {
+      q: 'Why could the Bard hold a spot despite the lowest paper DPS?',
+      options: ['His health was highest', 'His chords pierced through two foes, sweeping the front of the crowd', 'His special had no cooldown', 'Foes ignored him'],
+      answer: 1,
+      why: 'Paper DPS counts one target per hit. Reach multiplies real damage against a crowd.',
+    },
+    {
+      q: 'Which change fixed the Monk?',
+      options: ['Doubling his cooldowns', 'Narrowing his punch to a jab (arc 0.42)', 'Removing his special', 'Halving his health'],
+      answer: 1,
+      why: 'The default swing reached about 197° out to full range. A jab at 0.42 reaches about 130° in front.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Classes and weapons are rows in `constants.ts` and `weaponShots.ts`; systems like `computeHeroStats` turn them into live numbers.
+- Derived numbers (effective health, paper DPS) make classes comparable, but they leave out reach.
+- A repeatable bot test (`STILL=1`) is the real measure. It found that reach, not damage, let the Monk and Bard win standing still.
+
+**Further reading:** [The melee arc as a dot product](/edgewrath-arena/collision/melee-arc/) · [Piercing, knockback and falloff](/edgewrath-arena/collision/piercing-and-knockback/) · [Testing with bots](/edgewrath-arena/shipping/testing-with-bots/) · [Game Programming Patterns: Type Object](https://gameprogrammingpatterns.com/type-object.html)
+
+<MarkComplete client:load />

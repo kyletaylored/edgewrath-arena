@@ -1,0 +1,173 @@
+---
+title: Image-based light
+description: How EdgeWrath lights metal and lacquer with an environment map it paints itself from four glowing panels, rendered once, with no HDR file to download.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import LightRigLab from '../../../components/demos/lighting/LightRigLab.tsx';
+
+<LessonHeader time="25 min" level="Intermediate" prereqs={['Materials and lights', 'Canvas, JSX scenes and drei']} files={['lookdev.tsx', 'Game.tsx', 'arenaThemes.ts']} />
+
+<Objectives>
+- Explain what an environment map adds that direct lights can't, especially for metal.
+- Build a procedural "studio" environment from a few Lightformers instead of loading an HDR image.
+- Render the environment once and size it by quality tier, so it costs memory and no frame time.
+- Combine image-based light with the arena's direct lights the way `Game.tsx` does.
+</Objectives>
+
+## Why it matters
+
+A physically based material like `MeshStandardMaterial` works out its colour from two kinds of light. **Direct light** comes from lights in the scene (a sun, a lamp): it gives clear shading and sharp highlights from a few directions. **Image-based light** comes from an *environment map*, a picture of everything around the object, and it gives the soft fill, the coloured bounce and, above all, the reflections.
+
+Metal is the giveaway. A metal surface has almost no colour of its own: what you see is what it reflects. With only direct lights, a steel helm shows one hot dot where the sun is and goes nearly black everywhere else. With an environment map it picks up a warm sky on top, a cool rim on its back edge and the sand's glow underneath, and suddenly it reads as painted steel. That's why EdgeWrath's helmets, blades, bowls and brass trim look like toys you could pick up.
+
+The usual way to get an environment map is to download an HDR photograph of a real place. That's a big file, and Playground's 3D games can't take files at all. EdgeWrath paints its own instead.
+
+## The concept
+
+drei's `<Environment>` can render its **children** into a cube map instead of loading a picture. Put a few `<Lightformer>`s inside (flat glowing rectangles and rings, like the softboxes in a photo studio) and it photographs them from the middle of the scene in six directions. Every lit material then uses that cube as its environment.
+
+The game's studio has four panels:
+
+- a **warm key** (`#ffd9a3`, intensity 4) up and to one side, roughly where the sun sits, so reflections agree with the shadows;
+- a **cool rim** (`#9db8ff`, 2.2) low and behind, so silhouettes separate from the warm floor;
+- an **ember ring** (`#ff9a4d`, 2.5) low on the horizon, echoing the braziers;
+- a **sandstone bounce** (`#a0703f`, 0.8) underneath, facing up, the light the sand throws back.
+
+`frames={1}` renders the cube once and never again, so the environment costs memory and nothing per frame. Its resolution follows the quality tier.
+
+<LightRigLab client:visible />
+
+<Aside type="tip" title="Try it">
+Turn the direct lights off and look at the chrome ball: everything you see is the environment. Now switch the Lightformers off one at a time. Without the warm key the top of every helmet goes flat; without the cool rim the hero's back merges with the sand; with all four off, the metal goes almost black even with the sun back on.
+</Aside>
+
+## In the game
+
+`SceneEnvironment` is the whole studio. It has no props: the values are tuned once for every arena.
+
+<SourceExcerpt file="lookdev.tsx" start="export function SceneEnvironment() {" title="lookdev.tsx · SceneEnvironment" />
+
+Two details matter. The `key={preset.tier}` remounts it when the player changes the graphics tier, so the cube is rebuilt at the new size (`ENV_RESOLUTION` is 32 on Potato, 64 on Balanced and 128 on High). And `environmentIntensity={0.85}` dims the whole environment a little, because the scene's direct lights do the main shading and the environment is there to fill and reflect.
+
+The game's canvas lights the scene in layers: an ambient light, a sun, a hemisphere light from sky to ground, and the environment on top. The colours come from the arena's theme:
+
+<SourceExcerpt file="Game.tsx" start="<color attach=" end="<SceneEnvironment />" title="Game.tsx · the light rig" />
+
+The hemisphere light is a cheap trick of its own: one colour from above (`hemiSky`) and one from below (`hemiGround`), blended by each surface's facing. Together with the environment's sandstone bounce, it's why the undersides of chins and arms are warm rather than grey.
+
+The sun is the only light that casts shadows, and it follows the camera so its shadow map always covers what's on screen:
+
+<SourceExcerpt file="Game.tsx" start="function SunLight({color, intensity}" end="light.target.updateMatrixWorld();" title="Game.tsx · a sun that follows the camera" />
+
+It sits at a fixed offset (`SUN_OFFSET`, `[14, 26, 16]`) from a point `SUN_FOCUS_DISTANCE` (10 m) in front of the camera on the ground. Because the offset never changes, the light always comes from the same direction, which keeps it agreeing with the warm key panel in the environment.
+
+What the environment does depends on the material. The horde's materials (from [Baking](/edgewrath-arena/models/baking/)) are set up for it:
+
+- `body` has `roughness: 0.72, metalness: 0`: mostly diffuse, so the environment mainly adds soft, coloured fill.
+- `metal` has `roughness: 0.5, metalness: 0.35`: blurry reflections over its own colour, "painted-vinyl steel" rather than mirror chrome, to match the concept art.
+- `glow` is a `MeshBasicMaterial`: unlit, so neither the lights nor the environment touch it.
+
+## Build it
+
+A procedural environment in a few lines of R3F, ready for any scene:
+
+```tsx
+import {Environment, Lightformer} from '@react-three/drei';
+
+/** A tiny studio: rendered once into a cube map that every MeshStandardMaterial reflects. */
+export function Studio({size = 64}: {size?: number}) {
+  return (
+    <Environment frames={1} resolution={size} environmentIntensity={0.85}>
+      {/* Warm key where the sun is, so reflections agree with the shadows. */}
+      <Lightformer form="rect" color="#ffd9a3" intensity={4} position={[8, 10, 6]} scale={[12, 8, 1]} target={[0, 0, 0]} />
+      {/* Cool rim from behind, for silhouettes. */}
+      <Lightformer form="rect" color="#9db8ff" intensity={2.2} position={[-10, 5, -8]} scale={[10, 6, 1]} target={[0, 0, 0]} />
+      {/* Floor bounce, facing up. */}
+      <Lightformer form="rect" color="#a0703f" intensity={0.8} position={[0, -4, 0]} rotation-x={Math.PI / 2} scale={[40, 40, 1]} />
+    </Environment>
+  );
+}
+
+// <Canvas>
+//   <hemisphereLight args={['#ffd8a8', '#7c5233', 0.45]} />
+//   <directionalLight position={[14, 26, 16]} intensity={2.4} castShadow />
+//   <Studio />
+//   <mesh><sphereGeometry /><meshStandardMaterial metalness={1} roughness={0.15} /></mesh>
+// </Canvas>
+```
+
+## Pitfalls
+
+<Aside type="caution" title="A one-frame environment won't notice changes">
+With `frames={1}`, editing the Lightformers after the first frame does nothing: the cube has already been taken. Remount the `Environment` with a new `key` when its contents change (the game keys it on the quality tier; the demo keys it on the toggles).
+</Aside>
+
+<Aside type="caution" title="Environment intensity adds up with everything else">
+Image-based light is added on top of the direct lights. Turn the panels up for shinier metal and the diffuse surfaces brighten too, washing out the shading. Tune the reflections with each material's `roughness` and `metalness` first, and the environment's overall strength last.
+</Aside>
+
+<Aside type="caution" title="Bigger isn't better here">
+A 128 px cube is plenty for blurry, painted reflections. A 1024 px one would cost 64 times the memory for reflections nobody can see at the game camera's distance.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, find the smallest set of Lightformers that still makes the chrome ball read as metal from the default camera. Which panel can you lose with the least change?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Using the "Build it" studio, add a fourth panel tinted to match a theme of your own (for example a cold `#9fd8ff` key for a snowy arena) and compare a metal sphere under both.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Set a metal material's `metalness` to 1 and `roughness` to 0 with no environment at all. What colour is the sphere, and why?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does metal look nearly black with only a sun and an ambient light?',
+      options: ['Metal absorbs light', 'Metal mostly shows what it reflects, and there’s nothing around it to reflect', 'The sun is too weak', 'Metal needs a texture'],
+      answer: 1,
+      why: 'A metallic surface has little diffuse colour. Its look comes from reflections, which need an environment map.',
+    },
+    {
+      q: 'How does EdgeWrath get an environment map without downloading an HDR image?',
+      options: ['It uses the sky colour', 'drei’s Environment renders four Lightformer panels into a cube map', 'It screenshots the arena', 'Three.js makes one automatically'],
+      answer: 1,
+      why: 'SceneEnvironment paints a little studio of glowing panels and photographs it once.',
+    },
+    {
+      q: 'What does frames={1} mean for the cost of the environment?',
+      options: ['It renders every frame at 1 fps', 'It renders once, so it costs memory but no frame time', 'It only lights one object', 'It disables reflections'],
+      answer: 1,
+      why: 'The cube map is taken on the first frame and reused. Only its resolution, which follows the tier, affects memory.',
+    },
+    {
+      q: 'Why does the warm key panel sit roughly where the sun is?',
+      options: ['To save a light', 'So reflections and shadows agree about where the light comes from', 'Because Lightformers must face down', 'To make the sky warmer'],
+      answer: 1,
+      why: 'If the brightest reflection came from a different direction than the shadows, the lighting would look subtly wrong.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Image-based light gives fill, bounce and reflections; metal depends on it.
+- The game paints its own environment from four Lightformers and renders it once, sized by tier.
+- The arena's ambient, hemisphere and sun lights do the shading, and the environment sits on top at 0.85.
+
+**Further reading:** [drei: Environment and Lightformer](https://drei.docs.pmnd.rs/staging/environment) · [three.js docs: MeshStandardMaterial](https://threejs.org/docs/#api/en/materials/MeshStandardMaterial) · [Next: post-processing](/edgewrath-arena/lighting/post-processing/)
+
+<MarkComplete client:load />

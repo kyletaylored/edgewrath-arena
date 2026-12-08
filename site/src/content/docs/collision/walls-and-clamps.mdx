@@ -1,0 +1,203 @@
+---
+title: Walls and clamps
+description: How the arena keeps everyone inside a circle, with a ring of box colliders for the physics engine and a one-line radial clamp that nothing can get past, and why the front wall is cut away but still solid.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import WallsLab from '../../../components/demos/collision/WallsLab.tsx';
+
+<LessonHeader time="25 min" level="Intermediate" prereqs={['Circles and radii', 'The scene graph and transforms']} files={['arenaShell.tsx', 'components/ColosseumEnvironment.tsx', 'Game.tsx', 'survivor.ts', 'championKit.ts']} />
+
+<Objectives>
+- Build a round wall out of straight box colliders placed around a ring.
+- Keep the wall solid where the camera needs it to be invisible.
+- Clamp any point back inside a circle with one division, and know when that's all you need.
+- Choose a clamp radius for each kind of thing so it stays clear of the wall.
+</Objectives>
+
+## Why it matters
+
+Every horde game needs an edge. Without one, the player runs off forever and the horde streams after them; with a leaky one, a single knockback or dash at a bad moment puts the hero outside the world, falling, with the round unwinnable. Players find those leaks quickly, usually on a phone during a hitch.
+
+EdgeWrath's arena is a circle 40 m in radius. It keeps things inside with two layers that fail in different ways: physical walls for the hero's physics body, and a plain radial clamp for everything. The clamp is so cheap and so reliable that most of the game's moving things (foes, Sir Bumbles, shots, champions' landing spots) never touch the physics engine at all.
+
+## The concept
+
+### A ring of boxes
+
+A physics engine is happiest with simple shapes, so a curved wall is made of straight boxes. EdgeWrath places one segment about every 11 m of wall: for a radius of 40 that's 22 segments. Each box sits just outside the arena edge, turned to face the centre, and is a little longer than its share of the ring (0.55 of the segment length either side of its centre, so 1.1 segment lengths in all). The overlap matters: boxes cut to exactly their share would leave thin wedge-shaped gaps at the inner corners where the ring bends.
+
+### Cut away, still solid
+
+The camera sits south of the hero, looking north. A tall wall between the camera and the hero would hide the fight, so the wall segments facing the camera (where `cos(angle) > 0.22`) are drawn as a low stone rim instead of tall stands. Their colliders are untouched. What you see and what blocks you are separate decisions.
+
+### The clamp
+
+The clamp is the bluntest tool in collision: after everything else has moved a thing this frame, if it's further than `max` from the centre, scale its position back to exactly `max`:
+
+```ts
+const d = Math.hypot(x, z);
+if (d > max) { x = (x / d) * max; z = (z / d) * max; }
+```
+
+It can't be tunnelled through, it doesn't care how fast the thing moved, and it costs one square root. It only works because the arena is a circle centred on the origin. That's a big part of why the arena is one.
+
+<WallsLab client:visible />
+
+<Aside type="tip" title="Try it">
+With both nets on, walk the hero to the edge: the green ring (the clamp, 39 m) stops it before it ever reaches the wall. Turn the clamp off and walk into the wall, including the dashed front segments. Now slide the collider length below 0.5 and look for gaps. Finally turn the clamp off, set the speed to 60 m/s and run at a wall: a step longer than the wall is thick can carry the hero straight through it in one frame.
+</Aside>
+
+## In the game
+
+The wall segments are laid out once per arena. This is the shared version used by the forest, frost and dungeon arenas; the colosseum's `ColosseumEnvironment.tsx` builds the same ring:
+
+<SourceExcerpt file="arenaShell.tsx" start="export function makeWallSegments" title="arenaShell.tsx · makeWallSegments" />
+
+Each segment becomes a fixed rigid body with one box collider. Rapier's `CuboidCollider` takes half-extents, so `segLen * 0.55` is the half-length along the wall, 4 the half-height and 0.85 the half-thickness:
+
+<SourceExcerpt file="arenaShell.tsx" start="export function ArenaColliders" title="arenaShell.tsx · ArenaColliders" />
+
+The colosseum shows the cutaway clearly: the collider is created for every segment, and only the meshes inside depend on `isFrontCutaway`:
+
+<SourceExcerpt file="components/ColosseumEnvironment.tsx" start="{wallSegments.map((seg) => (" end="<mesh position={[0, 0.35, 0.35]} receiveShadow>" title="ColosseumEnvironment.tsx · solid even when cut away" />
+
+The hero is the one thing with a physics body (a capsule of radius 0.4). Even so, after the physics step moves it, the movement code clamps it to `arenaR - 1.0` and writes the clamped position back into the body:
+
+<SourceExcerpt file="Game.tsx" start="// Keep cleanly within colosseum bounds" end="sim.playerPos.set(t.x, Math.max(0, t.y), t.z);" title="Game.tsx · stepHeroMovement, the hero's clamp" />
+
+That clamp ring, at 39 m, is inside the wall's inner face (about 39.85 m at the middle of each box), so in normal play the hero meets the clamp first and the wall is the backstop. Foes have no physics body at all. Their only edge is a clamp that allows for their size, so a 1.15 m brute stops further in than a 0.78 m skeleton:
+
+<SourceExcerpt file="Game.tsx" start="// Clamp enemy inside colosseum" end="e.z = (e.z / ed) * maxR;" title="Game.tsx · stepEnemies, the foes' clamp" />
+
+The same idea shows up wherever something is placed rather than moved. Shots simply end when they pass `arenaR + 0.5`. The horde's enrage adds and the spawn spots in `spawnWave` are clamped to `arenaR - 2.2`, and champions' leaps and marked zones are clamped before they're drawn, so a warning never appears outside the arena:
+
+<SourceExcerpt file="survivor.ts" start="/** Keeps a point inside the arena wall. */" title="survivor.ts · clampToArena" />
+
+<SourceExcerpt file="championKit.ts" start="export function inArena" title="championKit.ts · inArena" />
+
+<Steps>
+1. Hero: physics walls plus a clamp at `arenaR - 1.0`.
+2. Sir Bumbles: a clamp at `arenaR - 1.3`.
+3. Foes: a clamp at `arenaR - e.radius - 0.6`.
+4. Spawns and enrage adds: placed no further out than `arenaR - 2.2`.
+5. Shots: removed past `arenaR + 0.5`.
+</Steps>
+
+## Build it
+
+A pair of helpers for any round arena: a clamp, and a push-out from a box wall segment for things that should slide along a wall rather than stop dead:
+
+```ts
+/** Moves (p.x, p.z) back inside a circle of radius `max` round the origin. Returns true if it moved. */
+export function clampToCircle(p: {x: number; z: number}, max: number) {
+  const d = Math.hypot(p.x, p.z);
+  if (d <= max) return false;
+  p.x = (p.x / d) * max;
+  p.z = (p.z / d) * max;
+  return true;
+}
+
+/** Wall segments round an arena of radius `arenaR`, one about every 11 m, like makeWallSegments. */
+export function wallSegments(arenaR: number) {
+  const count = Math.max(16, Math.round(arenaR * 0.55));
+  const segLen = (2 * Math.PI * (arenaR + 0.6)) / count;
+  return Array.from({length: count}, (_, i) => {
+    const angle = (i / count) * Math.PI * 2;
+    return {angle, x: Math.sin(angle) * (arenaR + 0.7), z: Math.cos(angle) * (arenaR + 0.7), halfLen: segLen * 0.55, halfThick: 0.85};
+  });
+}
+
+/** Pushes a circle of radius r out of one segment's box, working in the box's own frame. */
+export function pushOutOfSegment(p: {x: number; z: number}, r: number, s: ReturnType<typeof wallSegments>[number]) {
+  const c = Math.cos(s.angle), sn = Math.sin(s.angle);
+  const dx = p.x - s.x, dz = p.z - s.z;
+  const lx = dx * c - dz * sn; // along the wall
+  const lz = dx * sn + dz * c; // outwards
+  const qx = Math.max(-s.halfLen, Math.min(s.halfLen, lx));
+  const qz = Math.max(-s.halfThick, Math.min(s.halfThick, lz));
+  const ox = lx - qx, oz = lz - qz;
+  const d = Math.hypot(ox, oz);
+  if (d >= r || d < 1e-6) return;
+  const nx = qx + (ox / d) * r, nz = qz + (oz / d) * r;
+  p.x = s.x + nx * c + nz * sn;
+  p.z = s.z - nx * sn + nz * c;
+}
+```
+
+Use `clampToCircle` last in your frame, after every other push, so nothing that runs later can undo it.
+
+## Pitfalls
+
+<Aside type="caution" title="Clamp last">
+A clamp only guarantees anything if it's the final word on a position this frame. Separation, knockback and prop push-outs in EdgeWrath all run before the foes' clamp. Put a push after the clamp and a crowd can shove its front row through the edge.
+</Aside>
+
+<Aside type="caution" title="Write the clamped position back to the physics body">
+The hero's clamp calls `body.setTranslation(...)` as well as updating `sim.playerPos`. Clamp only your own copy and the physics body stays outside; next frame it reports the outside position again, and the hero flickers on the wall.
+</Aside>
+
+<Aside type="caution" title="Hiding a wall is not removing it">
+It's tempting to skip whole wall segments that the camera can't see through. Keep the collider, change the mesh. A missing collider at the front is the one gap players will find, because that's where the camera lets them see the edge.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out the number of wall segments and their length for arena radii of 12, 30 and 48 (the slider's range in `constants.ts`). For which of those does `Math.max(16, …)` decide the count?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+The arena isn't always empty: props such as crates and pillars are circles too. Add a few fixed circles to the demo and push the hero out of them (`pushOutOfBreakables` in `breakables.ts` is the game's version). Run the arena clamp after them.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the demo, swap the order so the clamp runs before the wall push-out, turn both on, and walk the hero hard into a wall segment. Can the push-out ever put the hero outside the clamp ring? Explain why the order didn't matter for the hero in practice, and when it would.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why are the wall boxes 0.55 of a segment length either side, not 0.5?',
+      options: ['To make the wall thicker', 'So neighbouring boxes overlap and leave no gaps where the ring bends', 'So the camera can see through', 'To save draw calls'],
+      answer: 1,
+      why: 'Straight boxes round a curve meet at an angle. Making each slightly longer than its share closes the wedge-shaped gaps at the corners.',
+    },
+    {
+      q: 'The front segments are cut away. Can the hero walk out through them?',
+      options: ['Yes, that is what cut away means', 'No: only the meshes change, the colliders are still there, and the clamp still applies', 'Only on stages 3 to 8', 'Only when the camera zooms out'],
+      answer: 1,
+      why: 'Every segment gets its collider. The cutaway only swaps the tall stands for a low rim so the camera can see in.',
+    },
+    {
+      q: 'Why can a foe’s clamp be just a few lines while the hero needs physics walls as well?',
+      options: ['Foes are slower', 'Foes have no physics body; a clamp on a circular arena is all they need', 'Foes never reach the edge', 'The clamp only works on foes'],
+      answer: 1,
+      why: 'Only the hero has a Rapier body. Everything else moves by plain arithmetic, and a radial clamp keeps it inside a circle exactly.',
+    },
+    {
+      q: 'Where does a brute (radius 1.15) stop in an arena of radius 40?',
+      options: ['40 m', '39 m', '38.25 m', '37.8 m'],
+      answer: 2,
+      why: 'maxR = arenaR − e.radius − 0.6 = 40 − 1.15 − 0.6 = 38.25 m.',
+    },
+  ]}
+/>
+
+## Recap
+
+- The wall is 22 overlapping box colliders round a 40 m circle; the front ones are cut away visually but stay solid.
+- A radial clamp, applied last, keeps anything inside a circle in one step and can't be tunnelled.
+- Each kind of thing gets its own clamp radius: the hero 39 m, Sir Bumbles 38.7 m, foes `40 − radius − 0.6`, spawns 37.8 m.
+
+**Further reading:** [Rapier: colliders](https://rapier.rs/docs/user_guides/javascript/colliders) · [@react-three/rapier](https://github.com/pmndrs/react-three-rapier) · [Real-Time Collision Detection (Christer Ericson): closest point on a box](https://realtimecollisiondetection.net/)
+
+<MarkComplete client:load />

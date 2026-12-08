@@ -1,0 +1,202 @@
+---
+title: Testing with bots
+description: Drive the real game in headless Chrome with real input events, read its state from the HUD and React's fibre tree, and use simple bots to answer balance questions, treating what they find as a lower bound.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import BotRunViewer from '../../../components/demos/shipping/BotRunViewer.tsx';
+
+<LessonHeader time="35 min" level="Advanced" prereqs={['Profiling with DevTools and the perf overlay', 'Classes and balance as data']} files={['dev/bench/stage-run.mjs', 'dev/bench/playtest.mjs']} />
+
+<Objectives>
+- Launch headless Chrome and talk to it over the Chrome DevTools Protocol (CDP) with nothing but Node's built-in `fetch` and `WebSocket`.
+- Send real mouse, keyboard and touch events with `Input.dispatch*Event`, and know why synthetic `.click()` isn't enough.
+- Read game state from the HUD's `data-testid` hooks, and change React state by walking the fibre tree.
+- Design a bot experiment that answers one balance question, and read its result as a lower bound.
+</Objectives>
+
+## Why it matters
+
+Ten stages, six classes, a shop of weapons and gear: nobody can replay every combination by hand after every balance change. And some questions are almost impossible to answer by feel. *Can the Monk clear stage 1 without moving?* A human tester moves without thinking about it.
+
+A bot doesn't need to be clever to be useful. EdgeWrath's balance bot kites in a fixed pattern, takes the first upgrade card and fires the special whenever it's ready. That's a terrible player, which is exactly the point: if a terrible player can win, a real one certainly can, and if a terrible player can win *standing still*, something is wrong with the design.
+
+## The concept
+
+<Steps>
+1. **Launch Chrome with a debugging port.** `--headless=new` runs it without a window, `--remote-debugging-port` opens CDP, a fresh `--user-data-dir` keeps runs from sharing saves, and `--mute-audio` keeps the game silent. Always mute: the person at the machine is usually doing something else, and a headless game blasting sound effects is no fun.
+2. **Connect over WebSocket.** `http://127.0.0.1:<port>/json` lists the open pages; each has a `webSocketDebuggerUrl`. Every CDP command is a JSON message `{id, method, params}`, and the reply carries the same `id`.
+3. **Send real input.** `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent` and `Input.dispatchTouchEvent` go through the browser's real input pipeline, exactly like hardware. A synthetic `element.click()` or `dispatchEvent` from page script is marked untrusted, skips pointer events, and the game's menus ignore it.
+4. **Read the state.** `Runtime.evaluate` runs an expression in the page and returns its value. Read what a player sees from stable hooks (`data-testid="hud-level"`, `hud-foes`, `data-hero-hp`), so scripts don't break when the art changes.
+5. **Reach into React only when you must.** To jump straight to stage 5, the bot finds the `App` component in React's internal fibre tree and calls its state setter. It's a test-only trick, but it saves minutes per run.
+</Steps>
+
+The demo below shows what the stage-run bot actually does with the keyboard, in its two modes, and what the stand-still experiment in batches 67 and 68 found.
+
+<BotRunViewer client:visible />
+
+<Aside type="tip" title="Try it">
+Watch the kiting path for 20 seconds: eight directions, each held for two or three one-second steps (`floor(s / 2.5)`), which makes wide loops round the arena. Then switch to standing still. The bot still picks cards and fires its special; it just never presses a movement key. If a class wins like that, its weapons are doing all the work.
+</Aside>
+
+## In the game
+
+The bot is one file, `dev/bench/stage-run.mjs`. Its header says what it does and, importantly, what it doesn't:
+
+<SourceExcerpt file="dev/bench/stage-run.mjs" start="// Plays one stage start to finish" end="// when the champion appeared" title="dev/bench/stage-run.mjs · what the bot is" />
+
+It starts Chrome itself, muted, on its own port and profile:
+
+<SourceExcerpt file="dev/bench/stage-run.mjs" start="const chrome = spawn(" end="const sleep = (ms)" title="dev/bench/stage-run.mjs · launching headless Chrome" />
+
+Clicking a menu button means finding it in the page, then sending a real mouse move, press and release at its centre. Keys are held for 90 ms, because the game checks input once per frame and a key pressed and released between two frames would be missed:
+
+<SourceExcerpt file="dev/bench/stage-run.mjs" start="const click = async (re) =>" end="const tap = async" title="dev/bench/stage-run.mjs · real clicks and key taps" />
+
+To start on a later stage, the bot walks React's fibre tree. The root DOM node has a property starting `__reactContainer` that points at the root fibre; from there it searches `child` and `sibling` links for the component whose function is named `App`, then walks that component's hooks (`memoizedState`, then `.next`) for the `useState` whose value has the expected keys, and calls its `dispatch`:
+
+<SourceExcerpt file="dev/bench/stage-run.mjs" start="const setAppState = (keys, patch) => ev(`(() => {" end="return false; })()`);" title="dev/bench/stage-run.mjs · setting App state through the fibre tree" />
+
+This depends on the component keeping its name, which is why benchmark builds are made with `--minify false`, and why the script checks the stage number the HUD shows afterwards and reports `wrong stage` if the jump silently failed.
+
+The main loop runs once a second for up to `CAP` seconds. `STILL=1` is the whole stand-still experiment, one line:
+
+<SourceExcerpt file="dev/bench/stage-run.mjs" start="for (let s = 0; s < CAP; s++) {" end="await sleep(950);" title="dev/bench/stage-run.mjs · kiting, or standing still" />
+
+After each step it reads the HUD (health from `data-hero-hp`, level, foe count, the champion's bar) and the page text for "Choose an upgrade", "CLEARED" or "DEFEATED", and finally prints one JSON summary line.
+
+### The stand-still experiment
+
+In batches 67 and 68 the question was whether any class could win stage 1 without moving. Stand-still runs with `STILL=1` found two that could: the Monk, whose Chi Knuckles punched everything around him, and the Bard, whose battle lute's chords passed through two foes at a time. The obvious fixes came first, less knockback and smaller heals, and they barely changed the result. What worked was coverage: narrowing the Monk's punch to a jab (`arc: 0.42`, see [The melee arc as a dot product](/edgewrath-arena/collision/melee-arc/)) and letting the lute's chords pass through one foe (`pierceFoes: 1`). The lesson is to measure each change on its own instead of shipping all of them and guessing which one mattered.
+
+### A lower bound, not a verdict
+
+The bot starts every stage fresh: level 1, starting weapons, no gold or gear from earlier stages, unless you pass `GEAR=auto` or `WEAPONS=`. It doesn't dodge champion telegraphs and always takes the first card. So read its results one way only. "The bot cleared it" means a real player almost certainly can. "The bot lost" means very little on its own: compare it with the same bot on the last good build, and with other classes.
+
+## Build it
+
+The smallest useful CDP client: launch, connect, send real input, read a value. Save it as `bot.mjs` and run `node bot.mjs http://127.0.0.1:5300/`:
+
+```js
+import {spawn} from 'node:child_process';
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const PORT = 9450;
+const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ['--headless=new', '--mute-audio', `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'bot-'))}`, '--window-size=1280,800', 'about:blank'], {stdio: 'ignore'});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let pages;
+for (let i = 0; i < 50 && !pages; i++) { await sleep(200); try { pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch {} }
+const ws = new WebSocket(pages.find((p) => p.type === 'page').webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r, {once: true}));
+
+let id = 0;
+const waiting = new Map();
+ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id) { waiting.get(m.id)?.(m.result); waiting.delete(m.id); } });
+const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({id, method, params})); });
+const read = async (expression) => (await send('Runtime.evaluate', {expression, returnByValue: true}))?.result?.value;
+
+/** A real click at the centre of the first visible button whose text matches. */
+async function clickButton(pattern) {
+  const p = await read(`(() => { const b = [...document.querySelectorAll('button')].find((b) => ${pattern}.test(b.textContent) && b.offsetParent); const r = b?.getBoundingClientRect(); return r && {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
+  if (!p) return false;
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', clickCount: 1});
+  return true;
+}
+/** Hold a key long enough for a per-frame input check to see it. */
+async function hold(key, ms) {
+  const code = 'Key' + key.toUpperCase();
+  await send('Input.dispatchKeyEvent', {type: 'keyDown', key, code, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0)});
+  await sleep(ms);
+  await send('Input.dispatchKeyEvent', {type: 'keyUp', key, code, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0)});
+}
+
+await send('Page.enable');
+await send('Page.navigate', {url: process.argv[2]});
+await sleep(7000);
+await clickButton('/START/i');
+for (let s = 0; s < 30; s++) {
+  await hold('wasd'[Math.floor(s / 3) % 4], 900);
+  console.log(s, await read(`document.querySelector('[data-hero-hp]')?.dataset.hp`), await read(`document.querySelector('[data-testid=hud-foes]')?.textContent`));
+}
+ws.close();
+chrome.kill();
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Synthetic events">
+`button.click()` from `Runtime.evaluate` looks like it works in a plain page, but it never sends the pointer events the game's menus and touch controls listen for, so they ignore it. Always use `Input.dispatch*Event` so the browser treats it as real hardware.
+</Aside>
+
+<Aside type="caution" title="Sharing ports and machines">
+Two scripts on the same CDP port talk to each other's Chrome. Give every parallel run its own `CDP_PORT` (the touch test refuses a busy port), and raise `LOAD_MS` when several runs share the machine: a page that hasn't finished loading when the bot clicks START is a failed run, not a balance result.
+</Aside>
+
+<Aside type="caution" title="Minified builds hide component names">
+The fibre-tree trick finds `App` by its function name. A minified build renames it, the jump silently does nothing, and the bot plays stage 1 while you think it's on stage 5. Check what the HUD says, as `stage-run.mjs` does.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Run `CLASS=Monk STILL=1 node dev/bench/stage-run.mjs <scratch> http://127.0.0.1:5300/ 1` against a built copy. Note `outcome`, `seconds` and `hpMin`, then run it again without `STILL`. Which number tells you most about whether standing still is viable?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a third mode to the Build it bot that walks in a small circle (changing direction every 0.5 s instead of every 3). Is a tight circle closer to standing still or to kiting, for a melee class? Why?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it bot, change `hold(…, 900)` to `hold(…, 5)`. Watch the logged health and foe counts. Does the hero move at all? Explain what the game's per-frame input check sees.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does the bot use Input.dispatchMouseEvent instead of element.click()?',
+      options: ['It is faster', 'It goes through the real input pipeline, so the game sees trusted pointer events', 'click() does not exist in headless Chrome', 'To record a video'],
+      answer: 1,
+      why: 'Synthetic page-script events are untrusted and skip pointer events; the game’s menus ignore them.',
+    },
+    {
+      q: 'Why is every test launched with --mute-audio?',
+      options: ['Audio breaks headless mode', 'So the person at the machine doesn’t hear the game while working on other things', 'It makes the game faster', 'To pass autoplay rules'],
+      answer: 1,
+      why: 'Headless runs still play sound. Muting is a courtesy rule in AGENTS.md.',
+    },
+    {
+      q: 'The bot, standing still, clears stage 1 as the Monk. What does that tell you?',
+      options: ['Nothing; the bot is random', 'A real player can certainly do it too, so the class can win without moving', 'The Monk is too weak', 'The stage is bugged'],
+      answer: 1,
+      why: 'The bot is a weak player, so its wins are a lower bound on what players can do.',
+    },
+    {
+      q: 'What fixed the stand-still problem for the Monk and Bard?',
+      options: ['Cutting knockback', 'Cutting heals', 'Reducing coverage: a narrower punch and a lute that passes through one foe', 'More health for foes'],
+      answer: 2,
+      why: 'Knockback and heal cuts alone barely changed the results. Narrowing the arc to 0.42 and pierceFoes to 1 did.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Headless Chrome plus CDP gives you a scriptable, real browser: launch with a port, connect over WebSocket, send JSON commands.
+- Use `Input.dispatch*Event` for real input, hold keys across frames, and always `--mute-audio`.
+- Read state from stable `data-testid` hooks; reach into React's fibre tree only for test shortcuts, and verify they worked.
+- A simple bot answers sharp questions (can this class win standing still?) and its wins are a lower bound.
+
+**Further reading:** [Chrome DevTools Protocol: Input domain](https://chromedevtools.github.io/devtools-protocol/tot/Input/) · [Chrome for Developers: headless Chrome](https://developer.chrome.com/docs/chromium/headless) · [MDN: Event.isTrusted](https://developer.mozilla.org/en-US/docs/Web/API/Event/isTrusted)
+
+<MarkComplete client:load />
