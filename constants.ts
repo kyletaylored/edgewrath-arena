@@ -466,7 +466,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     passiveName: 'Quickstep Crit',
     passiveDesc: '+22% move speed and 35% double-damage critical strikes.',
     specialName: 'Shadow Blink',
-    specialDesc: 'Teleports out of danger & fans 5 piercing blades back at foes.',
+    specialDesc: 'Vanishes in a smoke blast, blinks the way you steer & fans 5 piercing blades back at foes.',
     baseHp: 130,
     speedMult: 1.22,
     damageMult: 1.05,

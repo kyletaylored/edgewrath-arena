@@ -42,6 +42,8 @@ varying vec4 vData;
 // Heat 1 is the hot core, 0 the cooling edge; jitter shifts each particle's tint a little.
 vec3 palette(float frost, float h, float j) {
   h = clamp(h + (j - 0.5) * 0.3, 0.0, 1.0);
+  // Smoke: pale grey when fresh, darkening as it thins, and never brighter than white.
+  if (frost > 1.5) return mix(vec3(0.16, 0.15, 0.19), vec3(0.62, 0.62, 0.66), h);
   vec3 a = frost > 0.5 ? vec3(0.02, 0.1, 0.6) : vec3(0.5, 0.03, 0.01);
   vec3 b = frost > 0.5 ? vec3(0.1, 0.45, 1.0) : vec3(0.95, 0.2, 0.02);
   vec3 c = frost > 0.5 ? vec3(0.7, 0.95, 1.0) : vec3(1.0, 0.62, 0.08);

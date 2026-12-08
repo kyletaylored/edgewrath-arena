@@ -2,7 +2,8 @@
  * Particle fire (and frost) for the whole game, drawn by fireFxView.tsx in a single draw call.
  * Like classic additive particle fire: hundreds of soft round sprites rise, drift in the wind and
  * fade, each tinted a little differently, and where they pile up they add up to a hot bright core.
- * The palette picks fire (yellow core, orange, red edges) or frost (white core, cyan, deep blue).
+ * The palette picks fire (yellow core, orange, red edges), frost (white core, cyan, deep blue) or
+ * smoke (soft greys, with no bright core).
  *
  * - Fire shots (the Wizard's fireballs, the Pocket Dragon Cannon, the dragon's breath) are found by
  *   colour, so the fight code needs no extra fields: each one streams particles behind it as it
@@ -24,7 +25,8 @@ const CANNON_RED = '#ef4444';
 
 export const FIRE = 0;
 export const FROST = 1;
-export type Palette = typeof FIRE | typeof FROST;
+export const SMOKE = 2;
+export type Palette = typeof FIRE | typeof FROST | typeof SMOKE;
 
 export interface FireShot {
   active: boolean;
@@ -156,6 +158,17 @@ export function fireBurst(x: number, y: number, z: number, r: number, count = 10
   for (let k = 0; k < n / 3; k++) spark(x, y, z, 2 + r * 2.5);
   piece(POOL, x, 0.03, z, 0, 0, 0, 0.5, r * 2.2, r * 3, 1, 0.3, 0);
   if (fireDetail.high) piece(HALO, x, y, z, 0, 0, 0, 0.25, r * 1.6, r * 2.6, 1, 0.5, 0);
+}
+
+/** A puff of grey smoke billowing out from (x, y, z) to about `r` away and drifting up as it fades. */
+export function smokePuff(x: number, y: number, z: number, r: number, count = 10) {
+  firePalette(SMOKE);
+  const n = Math.max(6, Math.round(count * 3 * fireDetail.rate));
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = r * rnd(0.5, 1.6);
+    piece(FLAME, x + Math.cos(a) * 0.3, y * rnd(0.3, 1.1), z + Math.sin(a) * 0.3, Math.cos(a) * s, rnd(0.2, 1.4), Math.sin(a) * s, rnd(0.55, 0.95), 0.5 + r * rnd(0.2, 0.35), 0.9 + r * rnd(0.3, 0.5), 1, 0, 0.8);
+  }
 }
 
 /** A puff of flame and sparks in place of the old fire-coloured spark cubes. */

@@ -82,12 +82,13 @@ import {CrowdGifts} from './crowdGiftsView';
 import {clearSpecialFx, heroSpecialFx, stepSpecialFx} from './specialFx';
 import {type ChampCtx, championHud, championOpenMult, championShortName, driveChampion, entranceGroup, poseChampion} from './championMoves';
 import {SpecialFxView} from './specialFxView';
-import {fireSparks, FIRE_ORANGE, isFireShot} from './fireFx';
+import {fireSparks, FIRE_ORANGE, isFireShot, smokePuff} from './fireFx';
 import {clearFireFx, stepFireFx} from './fireFxEffects';
 import {FireFxView} from './fireFxView';
 import {ChestFx, clearChestFx, openChest} from './chestFx';
 import {clearEnemyArrows, EnemyArrows, spawnEnemyArrow, stepEnemyArrows} from './enemyArrows';
 import {isTomahawkShot, TomahawkShots} from './tomahawkShots';
+import {BLINK_BLADE, isRogueShot, RogueShots} from './rogueShots';
 import {IgnisRexModel} from './ignisRex';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
@@ -110,6 +111,8 @@ import {playShotSound, shotStyle} from './weaponShots';
 // Module-scope allocation-free scratch variables for useFrame
 // ============================================================================
 const _moveDir = new THREE.Vector3();
+/** The way the hero last walked or was steered (unit length), which Shadow Blink jumps towards. */
+const _lastMoveDir = new THREE.Vector3(0, 0, -1);
 const _camDesired = new THREE.Vector3();
 const _camLookAt = new THREE.Vector3();
 /** The point the follow camera tracks: the hero plus a little lead, smoothed. */
@@ -379,21 +382,23 @@ function computeHeroStats(loadout: HeroLoadout) {
 }
 
 /**
- * Where Shadow Blink lands: of 32 spots up to 10 units away, the one with the least danger
- * close by. Big foes count three times, and a spot against the wall a little extra, since it
- * leaves nowhere to run.
+ * Where Shadow Blink lands: of the spots 7 to 10 units away within about 35 degrees of the way
+ * the hero is steering (dirX, dirZ), the one with the least danger close by. Big foes count three
+ * times, a spot against the wall a little extra, since it leaves nowhere to run, and turning away
+ * from the steered way a little too, so a clear path straight ahead wins.
  */
-function safestBlinkSpot(enemies: EnemyRuntime[], px: number, pz: number, maxR: number) {
+function safestBlinkSpot(enemies: EnemyRuntime[], px: number, pz: number, maxR: number, dirX: number, dirZ: number) {
   let bestX = px;
   let bestZ = pz;
   let best = Infinity;
-  for (const reach of [10, 7]) {
-    for (let i = 0; i < 16; i++) {
-      const a = ((i + (reach === 7 ? 0.5 : 0)) / 16) * Math.PI * 2;
+  const ahead = Math.atan2(dirX, dirZ);
+  for (const reach of [10, 8.5, 7]) {
+    for (let i = -3; i <= 3; i++) {
+      const a = ahead + i * 0.2;
       let x = px + Math.sin(a) * reach;
       let z = pz + Math.cos(a) * reach;
       const d = Math.hypot(x, z);
-      let danger = 0;
+      let danger = Math.abs(i) * 0.01 + (10 - reach) * 0.004;
       if (d > maxR) {
         x = (x / d) * maxR;
         z = (z / d) * maxR;
@@ -1503,18 +1508,31 @@ function Scene({
         }
       } else if (cls === 'rogue') {
         gameAudio.playSwordClash();
-        // Blink out of danger: jump to the quietest spot in reach, then throw the blades back at the crowd.
+        // Vanish in a puff of smoke with a small blast that shoves the nearest foes back.
+        smokePuff(px, 1.0, pz, 1.6, 12);
+        spawnRing(px, pz, 3.4, '#94a3b8', 0.3, false);
+        for (const e of sim.enemies) {
+          if (!e.alive) continue;
+          const dx = e.x - px;
+          const dz = e.z - pz;
+          if (Math.hypot(dx, dz) <= 3.4 + e.radius) {
+            damageEnemy(e, 16 * mult, dx, dz, 8, true);
+            e.stunTimer = Math.max(e.stunTimer, 0.5);
+          }
+        }
+        hitBreakablesInRadius(px, pz, 3.4, 16 * mult);
+        // Blink the way the player is steering, to the quietest spot that way, then throw the blades back at the crowd.
         const body = playerBodyRef.current;
         if (body && isBodyAlive(body)) {
-          const spot = safestBlinkSpot(sim.enemies, px, pz, arenaR - 1.6);
+          const spot = safestBlinkSpot(sim.enemies, px, pz, arenaR - 1.6, _lastMoveDir.x, _lastMoveDir.z);
           body.setTranslation({x: spot.x, y: 0.1, z: spot.z}, true);
           sim.playerPos.set(spot.x, 0.1, spot.z);
+          smokePuff(spot.x, 1.0, spot.z, 1.0, 7);
         }
         const aim = computeAimDirection(sim.rotY, 20, usingTouch);
         sim.aimRotY = aim.rotY;
         sim.aimHold = AIM_HOLD_SEC;
         sim.invulnTimer = Math.max(sim.invulnTimer, 0.9);
-        spawnParticles(px, 1.1, pz, '#34d399', 14, 6, 0.2);
         // Fan of 5 piercing throwing blades
         for (let i = -2; i <= 2; i++) {
           const fanAng = aim.rotY + i * 0.22;
@@ -1531,7 +1549,7 @@ function Scene({
             damage: 21 * mult,
             knockback: 3.5,
             life: 0.8,
-            color: '#34d399',
+            color: BLINK_BLADE,
             scale: 0.34,
             beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
             pierce: true,
@@ -1843,6 +1861,7 @@ function Scene({
     const moveLenSq = _moveDir.lengthSq();
     const isMovingNow = moveLenSq > 0.002;
     if (moveLenSq > 1) _moveDir.normalize();
+    if (moveLenSq > 0.04) _lastMoveDir.copy(_moveDir).normalize();
 
     // Face the last target for a moment after each shot, otherwise face the way
     // the hero is walking. Both turns ease in, so the hero never snaps round.
@@ -2310,8 +2329,8 @@ function Scene({
 
       if (projMesh) {
         if (p.active) {
-          // Fire shots are drawn as flames instead (fireFx.ts), and tomahawks as spinning tomahawks (tomahawkShots.tsx).
-          const ps = isFireShot(p) || isTomahawkShot(p) ? 0 : p.scale;
+          // Fire shots are drawn as flames instead (fireFx.ts), tomahawks as spinning tomahawks (tomahawkShots.tsx), and the Rogue's blades and bolts as daggers and bolts (rogueShots.tsx).
+          const ps = isFireShot(p) || isTomahawkShot(p) || isRogueShot(p) ? 0 : p.scale;
           _dummyObj.position.set(p.x, p.y, p.z);
           _dummyObj.scale.set(ps, ps, ps);
           _dummyObj.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
@@ -2676,6 +2695,7 @@ function Scene({
       <FireFxView />
       <EnemyArrows />
       <TomahawkShots shots={simRef.current.projectiles} />
+      <RogueShots shots={simRef.current.projectiles} />
       <ChestFx />
       <IntroFx />
 
