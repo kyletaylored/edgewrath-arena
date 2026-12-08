@@ -352,6 +352,7 @@ function computeHeroStats(loadout: HeroLoadout) {
   }
 
 
+
   const hasBeesEverywhere = loadout.ownedUpgrades.includes('bees_everywhere');
   const hasHyperWrath = loadout.ownedUpgrades.includes('hyper_wrath');
   const hasSquireUpgrade = loadout.ownedUpgrades.includes('squire_upgrade');
@@ -412,6 +413,7 @@ function safestBlinkSpot(enemies: EnemyRuntime[], px: number, pz: number, maxR: 
   }
   return {x: bestX, z: bestZ};
 }
+
 
 /** Enemy visual wrapper whose transform is driven imperatively via ref map. */
 const EnemyVisual = React.memo(function EnemyVisual({
@@ -557,6 +559,8 @@ function Scene({
   const playerMovingRef = useRef(false);
 
 
+
+
   // Hero animation ref (no React re-renders)
   const heroAnimRef = useRef({
     leftSwing: 0,
@@ -611,6 +615,7 @@ function Scene({
   const ringRefs = useRef<Array<THREE.Mesh | null>>([]);
   const crowdRef = useRef<CrowdHandle>(null);
 
+  
   // Central Mutable Simulation State (zero React re-renders in useFrame!)
   // Built once by useState: as a useRef argument, this object and all its pools
   // were built again and thrown away on every render.
@@ -1297,6 +1302,8 @@ function Scene({
         const ally = allyRef.current;
         if (ally.active && ally.hp > 0) ally.hp = Math.min(ally.maxHp, ally.hp + shot.heal * 2);
       }
+
+
 
 
       const handOffset = hand === 'left' ? -0.45 : 0.45;

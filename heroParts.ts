@@ -67,6 +67,7 @@ export interface Armor {
   feet: boolean;
 }
 
+
 export type HeroParts = Record<HeroBone, Part[]>;
 
 // ============================================================================
@@ -136,6 +137,7 @@ export function barbarianParts(a: Armor): HeroParts {
     );
   }
 
+  
   
   // The buckle rides the torso so the hips need no metal mesh (one less draw call); it sits at the waist pivot anyway.
   // The singlet's title belt has its own buckle.

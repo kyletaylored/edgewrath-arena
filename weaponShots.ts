@@ -32,6 +32,7 @@ export interface ShotStyle {
 }
 
 
+
 const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   // Auto-fire weapons don't shake the camera, and the pistol pops instead of booming, since it fires constantly.
   flintlock: {scale: 0.24, sound: 'pop', shake: 0},
@@ -48,6 +49,7 @@ const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   // Each class's armory weapons (classWeapons.ts).
   ...CLASS_WEAPON_SHOTS,
 };
+
 
 export function shotStyle(weaponId: WeaponId): ShotStyle {
   const magic = WEAPONS[weaponId].kind === 'magic';

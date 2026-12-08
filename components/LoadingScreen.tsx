@@ -88,13 +88,15 @@ export function SceneReadySignal() {
   useFrame(() => {
     if (started.current || done.shaders) return;
     started.current = true;
-    const renderer = gl as typeof gl & {compileAsync?: (s: typeof scene, c: typeof camera) => Promise<unknown>};
-    const compiled = renderer.compileAsync
-      ? renderer.compileAsync(scene, camera)
-      : Promise.resolve(gl.compile(scene, camera));
-    compiled
-      .catch(() => undefined)
-      .then(nextFrame)
+    // Use synchronous compile instead of Three.js r171's compileAsync: compileAsync polls
+    // materials in a setTimeout and throws an uncaught TypeError (reading 'isReady' of
+    // undefined) if any material is disposed or lacks a compiled program between ticks.
+    try {
+      gl.compile(scene, camera);
+    } catch {
+      // Ignore compile errors (e.g. context lost) so the splash still clears.
+    }
+    nextFrame()
       .then(nextFrame)
       .then(() => mark('shaders'));
   });

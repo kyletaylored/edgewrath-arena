@@ -9,6 +9,7 @@ import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShape
 import {type Armor, heroArm, heroLeg, type HeroParts} from './heroParts';
 import {headParts, simpleFace} from './heroShared';
 
+
 export function monkParts(a: Armor): HeroParts {
   const skin = '#e0ad82';
   const skinDark = '#c99168';
@@ -55,6 +56,7 @@ export function monkParts(a: Armor): HeroParts {
   const [rightLeg, rightShin] = monkLeg(0.15, pants, a);
   return {root, torso, leftArm, rightArm, leftForearm, rightForearm, leftLeg, rightLeg, leftShin, rightShin};
 }
+
 
 /** The Barbarian's bare arm with cream wraps instead of a bracer, a second wrap and glowing knuckles. */
 function monkArm(side: number, skin: string, cream: string, sleeve?: string): [Part[], Part[]] {

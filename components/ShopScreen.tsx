@@ -24,6 +24,7 @@ import { ARMOR_ICONS, FallbackIcon, MOVE_ICONS, WEAPON_ICONS } from './fantasyIc
 import { ShopStatsGrid } from './ShopStatsGrid';
 import { themeForLevel } from '../arenaThemes';
 
+
 export type ShopTab = 'stats' | 'armor' | 'weapons' | 'moves';
 
 /** The Weapons tab lists the class's two starters, then the weapons it can buy (classWeapons.ts). */
@@ -224,6 +225,7 @@ export function ShopScreen({
                                 );
                             })}
 
+                        
                         {shopTab === 'weapons' &&
                             classWeaponIds(loadout.classId).map((wId) => {
                                 const w = WEAPONS[wId];

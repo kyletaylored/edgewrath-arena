@@ -96,6 +96,9 @@ export const WEAPON_ICONS: Record<string, LucideIcon> = {
 };
 
 
+
+
+
 /** Class gear icons by slot (classGear.ts). */
 export const ARMOR_ICONS: Record<string, LucideIcon> = {
   head: Crown,
@@ -103,6 +106,7 @@ export const ARMOR_ICONS: Record<string, LucideIcon> = {
   legs: Shield,
   feet: Footprints,
 };
+
 
 export const MOVE_ICONS: Record<string, LucideIcon> = {
   bees_everywhere: Bug,

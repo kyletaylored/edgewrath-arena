@@ -318,6 +318,7 @@ export default function App() {
         );
     };
 
+    
     // --- PLAYGROUND SDK SCORE & LIFECYCLE REPORTING ---
     // A debug run (stage jump or champion skip) reports no score or progress to Playground.
     const debugRun = useDebugRun();

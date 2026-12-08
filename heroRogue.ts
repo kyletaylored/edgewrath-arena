@@ -9,6 +9,7 @@ import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus} from './crow
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
 import {headParts} from './heroShared';
 
+
 export function rogueParts(a: Armor): HeroParts {
   const skin = '#d9a47c';
   const skinDark = '#c18d66';
@@ -52,6 +53,7 @@ export function rogueParts(a: Armor): HeroParts {
     {geo: sphere(0.29, 18, 12), color: green, pos: [0, 1.63, -0.03], scale: [1.02, 0.55, 1.02]},
   ];
 
+  
   // Cowl on the shoulders; the hood over it (a shell behind the face, a rim round it and a point at the back)
   // gives way to the Frog Prince Hood (heroGearHats.ts).
   torso.push({geo: sphere(0.36, 18, 12), color: hood, pos: [0, 1.45, 0.02], scale: [1.1, 0.42, 1]});

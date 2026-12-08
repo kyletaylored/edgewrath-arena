@@ -8,6 +8,7 @@ import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShape
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
 import {headParts, simpleFace} from './heroShared';
 
+
 export function bardParts(a: Armor): HeroParts {
   const skin = '#f3c6a5';
   const skinDark = '#e0a988';
@@ -17,6 +18,7 @@ export function bardParts(a: Armor): HeroParts {
   // Fuchsia bell-bottoms (heroGearPants.ts adds the flares and stars).
   const pants = a.legs ? '#a21caf' : '#312e81';
   const hat = '#a3134f';
+
 
   const root: Part[] = [{geo: cyl(0.29, 0.27, 0.16, 16), color: pants, pos: [0, 0.78, 0]}];
   const torso: Part[] = [

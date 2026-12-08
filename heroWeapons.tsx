@@ -23,6 +23,7 @@ import {blowgun, knifeFan, quickRapier} from './heroWeaponPartsRogue';
 import {cometStaff, frostWand, spellblade} from './heroWeaponPartsWizard';
 import {type WeaponId} from './types';
 
+
 /**
  * Where the grip sits relative to the shoulder and how the weapon tilts there
  * at rest (Y and Z tilts mirror in the left hand). `wrist` scales the wrist
@@ -71,6 +72,7 @@ export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number; gr
 };
 
 
+
 /** The part builder for each weapon; `m` is 1 in the right hand and -1 in the left. */
 const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
   battle_axe: cleaver,
@@ -109,6 +111,7 @@ const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
 };
 
 
+
 /** Point the bees circle, in the weapon's own frame, and their speed in radians per second. */
 const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
   magic_staff: {center: [0, 0.86, 0], speed: 1.6},
@@ -117,6 +120,7 @@ const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
   comet_staff: {center: [0, 1.0, 0], speed: 2.0},
   lotus_palm: {center: [0, 0.36, 0], speed: 1.4},
 };
+
 
 
 interface BakedMesh {

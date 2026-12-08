@@ -139,6 +139,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
     const m = motion.current;
     const b = bones.current;
 
+    
     // Ease in and out of the walk instead of snapping, and keep the phase running while it blends.
     m.walk += (((movingRef ? movingRef.current : isMoving) ? 1 : 0) - m.walk) * Math.min(1, dt * 8);
     m.phase += dt * WALK_RATE * (0.35 + 0.65 * m.walk);

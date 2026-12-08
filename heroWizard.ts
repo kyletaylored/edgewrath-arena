@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus, type Vec3} from './crowdShapes';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
 
+
 /** Flat five-point star facing +Z, centred on its origin. */
 function star(r: number) {
   const shape = new THREE.Shape();

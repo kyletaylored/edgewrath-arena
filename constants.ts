@@ -774,6 +774,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 };
 
 
+
 export const STARTER_WEAPON_IDS: readonly WeaponId[] = [
   'battle_axe',
   'magic_staff',
@@ -795,6 +796,7 @@ export const SHOP_WEAPON_IDS: readonly WeaponId[] = [
   'dragon_handcannon',
   'greatsword',
 ];
+
 
 // ============================================================================
 // Gear: four pieces per class (classGear.ts), drawn on the hero by heroGear.ts

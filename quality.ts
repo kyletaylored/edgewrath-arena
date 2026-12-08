@@ -112,8 +112,7 @@ function readGpuName(): string {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
     if (!gl) return '';
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    const name = gl.getParameter(gl.RENDERER);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return String(name ?? '').toLowerCase();
   } catch {
@@ -130,7 +129,6 @@ export function detectQualityTier(): QualityTier {
   const isTouch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   const gpu = readGpuName();
 
-  if (/swiftshader|llvmpipe|software|basic render/.test(gpu)) return 'potato';
   if (memoryGb <= 2 || cores <= 2) return 'potato';
 
   if (isTouch) {

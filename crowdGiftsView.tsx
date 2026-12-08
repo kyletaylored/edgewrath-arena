@@ -103,6 +103,7 @@ function splatParts(): Part[] {
   ];
 }
 
+
 const GIFT_KINDS: GiftKind[] = ['box', 'drumstick', 'goblet', 'tomato'];
 // Parsed once: reading a colour from a string every frame allocated garbage.
 const MARKER_COLOR: Record<GiftKind, THREE.Color> = {

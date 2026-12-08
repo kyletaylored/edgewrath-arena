@@ -5,6 +5,7 @@ import {HERO_CLASSES, WEAPONS} from '../constants';
 import {gearSlots} from '../classGear';
 import {type ArmorId, type HeroClassId, type WeaponId} from '../types';
 
+
 /** Renders any of the 10 dual-hand weapons oriented forward along -Z. */
 export function WeaponMesh3D({
   weaponId,
