@@ -28,7 +28,7 @@ Pick one of six heroes and hold out across ten arena stages against crowds of sk
 
 ## Run it locally
 
-You need Node.js 20 or newer.
+You need Node.js 22.23 or newer (the course site's Astro requires it); CI uses Node 26, the current LTS.
 
 ```bash
 npm ci
