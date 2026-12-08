@@ -1,0 +1,201 @@
+---
+title: Real models as code
+description: How a .glb with textures becomes a self-checking TypeScript file of hex chunks that can be pasted through Playground's chat, and how the game turns it back into a mesh.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ChunkDecoder from '../../../components/demos/models/ChunkDecoder.tsx';
+
+<LessonHeader time="35 min" level="Advanced" prereqs={['Baking one geometry per material']} files={['dev/models-packed/glb-to-ts.py', 'packedModel.tsx', 'codeModelKit.tsx']} />
+
+<Objectives>
+- Follow a model through the whole pipeline: GLB, simplify, vertex colours, 16-bit positions, deflate, hex chunks with CRC-32, paste, decode.
+- Pack a mesh into a small binary layout and read it back with a `DataView`.
+- Use a checksum per chunk so a single mistyped character is caught and named.
+- Explain why the game switched from base64 to hex, and what that costs.
+</Objectives>
+
+## Why it matters
+
+Primitives took EdgeWrath a long way, but some things want a real model: a crate with planks and iron bands, a barrel, a gate, the dragon Ignis Rex. Playground's 3D games have no asset manager yet (it's "coming soon"; only 2D games get one), images attached in its chat are only references for its agent, and code only goes in through the chat. So a model has to arrive **as code**, typed back out by Playground's agent, character by character.
+
+That raises three problems at once. The model has to be small enough to fit in one message. It has to survive being retyped by a language model, which occasionally slips. And it has to get past Playground's prompt check. The pipeline in this lesson answers all three, and it's now how the crate, barrel, pot, brazier, gold vein, crystal, pillar, columns, banners, gate, statues, weapon racks and Ignis Rex reach the game.
+
+## The concept
+
+`dev/models-packed/glb-to-ts.py` runs locally and writes a TypeScript module with no imports. `packedModel.tsx` in the game reads it back.
+
+<Steps>
+1. **Load and weld.** The GLB's meshes are merged and vertices that share a position are welded, because texture seams split them and the simplifier needs closed surfaces.
+2. **Simplify** to a target triangle count (`--triangles`, 800 by default; the crate, pot and crystal use 700). The test treasure chest went from 2,407 triangles to 800.
+3. **Bake the textures into vertex colours.** Each simplified face takes the median texture colour under it, and vertices are split where neighbouring faces differ, so bands and trim stay crisp. The textures are thrown away; the game's flat, toy-like shading doesn't need them.
+4. **Quantise positions to 16 bits.** Each coordinate becomes a whole number from 0 to 65535 inside the model's bounding box. For a model 1.2 m tall, one step is under 0.02 mm.
+5. **Pack** a tiny binary file: the magic `EWM1`, the vertex and index counts, six floats of bounds, then `uint16` xyz per vertex, `uint8` rgb per vertex and `uint16` indices.
+6. **Deflate** it (zlib, level 9).
+7. **Write it as hex**, cut into chunks of 1,000 characters, each prefixed with its own CRC-32 as eight hex digits and a colon.
+8. **Paste** the file through Playground's chat in a message of its own, before the code that uses it, asking the agent to copy every chunk exactly.
+9. **Decode** in the browser: check each chunk's CRC, join them, turn hex back into bytes, inflate with the browser's own `DecompressionStream`, read the layout with a `DataView`, scale the positions back out of 0 to 65535, convert the colours from sRGB and compute normals.
+</Steps>
+
+The demo runs step 9 with the game's own decoder on two real files from the repo: the crystal (hex) and the test treasure chest (written in base64 before the switch). Mistype a character and see what happens.
+
+<ChunkDecoder client:visible />
+
+<Aside type="tip" title="Try it">
+Read the numbers for the crystal: 14 chunks, 13,978 hex characters, 6,989 deflated bytes, 9,096 raw bytes. Deflate only saved about a quarter, because quantised positions don't repeat much. Now mistype a character in chunk 7: the whole model is refused, and the message names chunk 7 of 14.
+</Aside>
+
+## In the game
+
+The binary layout and the encoding, from the converter:
+
+<SourceExcerpt file="dev/models-packed/glb-to-ts.py" start="lo = V2.min(0); hi = V2.max(0)" end="lines = '," title="glb-to-ts.py · quantise, pack, deflate, chunk and checksum" />
+
+Line by line: `Q` is the quantised positions, `raw` is the whole file (`'<II6f'` is two little-endian `uint32` counts and six `float32` bounds), `zlib.compress(raw, 9)` deflates it, and each chunk's CRC-32 is written in front of it. The `assert` is there because indices are 16-bit, so a model can't have more than 65,535 vertices.
+
+The encoding switch is a single default, with the reason in the comment:
+
+<SourceExcerpt file="dev/models-packed/glb-to-ts.py" start="# hex (the default since 6 Dec 2026)" end="ap.add_argument('--encoding'" title="glb-to-ts.py · why hex" />
+
+Since Playground's update on 6 December 2026, every message runs through a prompt check, and it flagged some base64 model data as unsafe. One chunk of the crate passed; five particular chunks failed in any form, with no word in them to explain it. Base64 uses upper and lower case letters, digits, `+` and `/`, so long runs of it can happen to contain strings that look like something they aren't. Hex uses only `0-9` and `a-f`, and it passes. The cost is size: hex spends two characters per byte where base64 spends about 1.33, so the hex model files in the repo run from 14.6k characters (the crystal) to 17.6k (the gate), where base64 would need about two thirds of that. That's over the usual 14k a message can safely carry, but whole hex models of that size went through in batch 42, and `dev/handoff/split-model.py` can split anything bigger across messages.
+
+Decoding starts by checking every chunk. A mismatch throws with the chunk's number, which is what the demo shows:
+
+<SourceExcerpt file="packedModel.tsx" start="export async function decodeCodeModel" end="const raw = await inflate(packed);" title="packedModel.tsx · check, join and inflate" />
+
+The inflate step is four lines, because the browser already has a zlib decoder:
+
+<SourceExcerpt file="packedModel.tsx" start="async function inflate" title="packedModel.tsx · DecompressionStream" />
+
+Then the bytes become a geometry: positions scaled back from 0 to 65535 into the bounds, and colours converted from sRGB (they were sampled from sRGB textures) so they match the rest of the scene:
+
+<SourceExcerpt file="packedModel.tsx" start="const positions = new Float32Array(vertexCount * 3);" end="geo.computeVertexNormals();" title="packedModel.tsx · bytes to geometry" />
+
+Every place that uses a converted model keeps a fallback. The colosseum's braziers show their old stone pedestal and iron bowl if the model fails its checks, so a bad paste never leaves a hole in the arena:
+
+<SourceExcerpt file="components/ColosseumEnvironment.tsx" start="{/* Stone pedestal and iron bowl from the converted model" end="<FireFlame position" title="ColosseumEnvironment.tsx · a model with a fallback" />
+
+For many copies of one model (the wall columns, the banners, the tunnel rims), `codeModelKit.tsx` decodes once with `useCodeModel`, which stays `null` until the model is ready (or for good, if it fails), and draws all the copies as one instanced mesh.
+
+## Build it
+
+The decoder's core, small enough to adapt. It reads the same layout the converter writes:
+
+```ts
+import * as THREE from 'three';
+
+/** Each chunk is "crc32hex:hexdata". Throws, naming the chunk, if one was mistyped. */
+export async function decodeHexModel(chunks: string[], crc32: (s: string) => number) {
+  let hex = '';
+  chunks.forEach((chunk, i) => {
+    const body = chunk.slice(9);
+    if (chunk[8] !== ':' || parseInt(chunk.slice(0, 8), 16) !== crc32(body)) throw new Error(`chunk ${i + 1} of ${chunks.length} doesn't match its checksum`);
+    hex += body;
+  });
+  const packed = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < packed.length; i++) packed[i] = parseInt(hex.substr(i * 2, 2), 16);
+  const stream = new Blob([packed as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const raw = await new Response(stream).arrayBuffer();
+
+  const view = new DataView(raw);
+  const vertexCount = view.getUint32(4, true);
+  const indexCount = view.getUint32(8, true);
+  const lo = [0, 1, 2].map((k) => view.getFloat32(12 + k * 4, true));
+  const hi = [0, 1, 2].map((k) => view.getFloat32(24 + k * 4, true));
+  const q = new Uint16Array(raw.slice(36, 36 + vertexCount * 6));
+  const rgb = new Uint8Array(raw, 36 + vertexCount * 6, vertexCount * 3);
+  const index = new Uint16Array(raw.slice(36 + vertexCount * 9, 36 + vertexCount * 9 + indexCount * 2));
+
+  const pos = new Float32Array(vertexCount * 3);
+  const col = new Float32Array(vertexCount * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < vertexCount; i++) {
+    for (let k = 0; k < 3; k++) pos[i * 3 + k] = lo[k] + (q[i * 3 + k] / 65535) * (hi[k] - lo[k]);
+    c.setRGB(rgb[i * 3] / 255, rgb[i * 3 + 1] / 255, rgb[i * 3 + 2] / 255, THREE.SRGBColorSpace);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.computeVertexNormals();
+  return geo; // draw with new THREE.MeshStandardMaterial({vertexColors: true, flatShading: true})
+}
+```
+
+Two details are easy to miss. `raw.slice(...)` copies, so the `Uint16Array` starts on an even byte (typed arrays need aligned offsets; the colours are bytes, so they can view the buffer directly). And `'deflate'` in the Compression Streams API means the zlib format, which is exactly what Python's `zlib.compress` writes.
+
+## Pitfalls
+
+<Aside type="caution" title="“Checksums ✓” doesn't mean it looks right">
+The CRCs prove the text arrived intact, not that the colours survived simplification. Check every export in `dev/packed.html` from the game camera before it ships: bands, trim and openings should still read at the exported triangle count.
+</Aside>
+
+<Aside type="caution" title="Send the model on its own, first">
+A model file is mostly data. Send it whole in one message, before the code that imports it, and ask the agent to copy every chunk exactly. Because the file has no imports, the game still builds while nothing uses it yet.
+</Aside>
+
+<Aside type="caution" title="Don't guess at what the prompt check dislikes">
+When a message is flagged, find the trigger with tiny probe messages, one chunk or one phrase at a time, rather than rewording at random. That's how the base64 chunks were found.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out the raw size for the treasure chest from its counts in the demo (495 vertices, 800 triangles): 36 header bytes, 6 per vertex for positions, 3 per vertex for colour and 2 per index (three indices per triangle). Check your answer against the readout.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Write a 20-line Python or Node script that takes any byte string, deflates it, writes hex chunks of 1,000 characters with their CRC-32s, and then checks them back. Use it on a text file to see how much deflate saves on data that repeats.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the demo, mistype a character in two different chunks. Which one does the error name, and why only that one?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does every chunk carry its own CRC-32?',
+      options: ['To compress it further', 'So a mistyped chunk is caught and named, and only it needs pasting again', 'Playground requires it', 'To encrypt the model'],
+      answer: 1,
+      why: 'A single checksum would only say “something is wrong”. One per chunk says which 1,000 characters to send again.',
+    },
+    {
+      q: 'Why did the game switch from base64 to hex?',
+      options: ['Hex is smaller', 'Playground’s prompt check flagged some base64 chunks as unsafe; hex only uses 0-9 and a-f', 'DecompressionStream only reads hex', 'Hex decodes faster'],
+      answer: 1,
+      why: 'Since the 6 December 2026 update some base64 chunks failed the check in any form. Hex passes, at the cost of about 1.5× the size.',
+    },
+    {
+      q: 'What does quantising positions to 16 bits mean here?',
+      options: ['Rounding to the nearest 16 cm', 'Storing each coordinate as 0-65535 inside the bounding box', 'Keeping 16 vertices', 'Using 16 colours'],
+      answer: 1,
+      why: 'Each coordinate becomes a uint16 step across the box, which is precise to a fraction of a millimetre on a prop.',
+    },
+    {
+      q: 'What happens in the game if a model fails its checks?',
+      options: ['The game crashes', 'A blank space', 'The old simple shapes are shown instead', 'It retries the download'],
+      answer: 2,
+      why: 'PackedModel takes a fallback, and useCodeModel stays null so callers keep their old shapes.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A GLB becomes code: simplified, colours on vertices, positions in 16 bits, deflated, written as hex chunks with a CRC-32 each.
+- Hex replaced base64 because Playground's prompt check flagged some base64; it costs about 1.5× the characters.
+- The browser decodes it with `DecompressionStream` and a `DataView`, and every use keeps a fallback.
+
+**Further reading:** [MDN: DecompressionStream](https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream) · [MDN: DataView](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/DataView) · [Shipping through Playground](/edgewrath-arena/shipping/shipping-to-playground/)
+
+<MarkComplete client:load />

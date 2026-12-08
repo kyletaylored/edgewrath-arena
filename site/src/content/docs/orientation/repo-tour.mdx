@@ -1,0 +1,176 @@
+---
+title: A tour of the repo
+description: Where each part of EdgeWrath Arena lives, how the files depend on each other, and how to find your way around a 120-file game without reading all of it.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import RepoMap from '../../../components/demos/orientation/RepoMap.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['Meet EdgeWrath']} files={['Game.tsx', 'survivor.ts', 'heroParts.ts', 'AGENTS.md']} />
+
+<Objectives>
+- Name the main areas of the game and the files at the heart of each.
+- Follow one frame from the top of `Game.tsx`'s loop to the HUD push.
+- Tell rules code (plain TypeScript) apart from scene code (React Three Fiber components).
+- Use `AGENTS.md` and a few search habits to find code quickly.
+</Objectives>
+
+## Why it matters
+
+EdgeWrath has about 120 TypeScript files at its root, and `Game.tsx` alone is over 3,000 lines. Nobody reads that front to back. What you need instead is a mental map: which part of the game a file belongs to, what it talks to, and where the one place is that decides a given behaviour. With that map, "why does the horde slow down while a champion is up?" turns into "that's the spawner, so `survivor.ts`, so search for `bossSeen`", and you're there in a minute.
+
+The map also tells you where *not* to put things. A rule about spawning belongs in `survivor.ts`, not in a React component; a new particle belongs in a pool, not in a fresh `new THREE.Mesh()` every frame. Most of the game's hard-won performance came from keeping those boundaries.
+
+## The concept
+
+Think of the game in four layers:
+
+- **Rules and loop.** Plain data and plain functions: the per-frame loop in `Game.tsx`, the survivor rules in `survivor.ts`, the tables in `constants.ts`. These mostly don't know they're drawn in 3D.
+- **What you see in 3D.** React Three Fiber components that read the simulation and draw it: the crowd, the heroes, the arena, the effects. They hold refs to three.js objects and update them in place.
+- **On top of the canvas.** Ordinary HTML and CSS: the HUD, touch controls, menus and the shop.
+- **Never shipped.** The local harness, dev pages, bots and the scripts that package changes for Playground.
+
+The map below groups the repo the same way. Tap an area to see its key files and the lesson that covers it.
+
+<RepoMap client:visible />
+
+<Aside type="tip" title="Try it">
+Open **Crowds and AI** and **Heroes and weapons** and compare their key files. Both draw characters built from code, but the crowd is instanced (one draw per bone and material for the whole horde) while each hero is its own little scene graph. Lessons in the Models and Performance modules explain why each choice fits.
+</Aside>
+
+## In the game
+
+### One frame, top to bottom
+
+The heart of the game is one `useFrame` callback in `Game.tsx`. Since batch 56 it's split into ten step functions, each defined and then called in order: `stepHeroMovement`, `stepHands`, `stepAlly`, `stepEnemies`, `stepShots`, `stepBees`, `stepParticlesAndRings`, `stepStageProgress`, `stepCamera` and `pushHud`. Each one is a few dozen to a few hundred lines. Here's a short one, the camera:
+
+<SourceExcerpt file="Game.tsx" start="const stepCamera = () => {" title="Game.tsx · step 9, the follow camera" />
+
+Notice that it reads from `sim` (the simulation object) and writes straight to `camera.position`. There's no React state involved: nothing re-renders. That's the pattern for the whole loop, and you'll see why in [useFrame, refs and state](/edgewrath-arena/r3f/useframe-and-refs/).
+
+Before any of those steps run, the frame calls into the survivor loop, which can stop the frame entirely while the upgrade cards are open:
+
+<SourceExcerpt file="Game.tsx" start="// Survivor loop: crystals, spawning, and a full stop" end="if (updateSurvivor(sim, dt, arenaR)) return;" title="Game.tsx · the survivor hook" />
+
+### A module that explains itself
+
+Most files open with a comment saying what they do and how the rest of the game uses them. `survivor.ts` is a good example, and worth reading in full once:
+
+<SourceExcerpt file="survivor.ts" start="* Survivor loop: auto-fire" end="* Upgrades and level reset at the start of every stage." title="survivor.ts · the module's own summary" />
+
+That list of hooks (`withSurvivorStats`, `resetSurvivor`, `updateSurvivor`, `survivorAutoAim`, `onSurvivorKill`, …) is the whole contract between the survivor rules and the fight. If you want to know how the two talk, that's the list.
+
+### Shared numbers
+
+Some numbers are shared by many files. The hero body plan is the best example: shoulders, hips and the waist pivot live in one table, and the rig, the weapons and the gear all build on it:
+
+<SourceExcerpt file="heroParts.ts" start="export const PIVOTS" title="heroParts.ts · the body plan" />
+
+You'll take this table apart in [The scene graph and transforms](/edgewrath-arena/threejs/scene-graph/).
+
+## Build it
+
+When you start your own game, a tiny "contract" module like `survivor.ts`'s hook list is worth more than any folder structure. Here's the skeleton of one: rules in plain functions, called by the loop, with no three.js in sight.
+
+```ts
+// rules.ts: plain data and functions; the loop calls these, the scene only reads the results.
+export interface Sim {
+  playerPos: {x: number; z: number};
+  enemies: {x: number; z: number; alive: boolean}[];
+}
+
+const state = {elapsed: 0, spawnAcc: 0};
+
+/** Called when a stage starts. */
+export function resetRules() {
+  state.elapsed = 0;
+  state.spawnAcc = 0;
+}
+
+/** Called once per frame before anything moves. Returns true to pause the fight (a menu is open). */
+export function updateRules(sim: Sim, dt: number): boolean {
+  state.elapsed += dt;
+  state.spawnAcc += 1.5 * dt; // foes per second
+  while (state.spawnAcc >= 1) {
+    state.spawnAcc -= 1;
+    sim.enemies.push({x: 20, z: 0, alive: true});
+  }
+  return false;
+}
+```
+
+```tsx
+// Scene.tsx: the loop owns the order; each step reads and writes the sim object in place.
+useFrame((_, delta) => {
+  const dt = Math.min(delta, 0.08);
+  if (updateRules(sim, dt)) return;
+  stepMovement(sim, dt);
+  stepEnemies(sim, dt);
+  stepCamera(sim, dt);
+});
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Don't grow one function past a few hundred lines">
+When the whole frame loop was one function, V8 (Chrome's JavaScript engine) gave up optimising it entirely. It ran unoptimised and made a new heap object for nearly every number it computed. Splitting it into step functions fixed that. If a step grows large, split it again.
+</Aside>
+
+<Aside type="caution" title="Search by name, not by guess">
+Files are named after what they hold (`crowdGoblins.ts`, `heroWeaponPartsMonk.ts`), but behaviours often live somewhere else. A champion's slam is in `championMoves.ts`, its health bar in `components/GameHud.tsx`, and the timer that holds it back in `survivor.ts`. Search for a distinctive name, like `bossSeen` or `FINALE_AT`, rather than browsing folders.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Open `Game.tsx` and find each of the ten step functions by searching for `const step`. Write down, for each, one thing it reads from `sim` and one thing it writes.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Pick one file from each layer of the map. For each, list the game files it imports. Which layer imports the most from the others, and which imports the least?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In a local copy, make `updateSurvivor` always return `true`. Start a stage. What still moves, what freezes, and why? (Hint: look at where the early `return` sits in the frame.)
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Where does the game decide how fast the horde spawns?',
+      options: ['crowd.tsx', 'Game.tsx stepEnemies', 'survivor.ts', 'components/GameHud.tsx'],
+      answer: 2,
+      why: 'updateSpawner in survivor.ts owns the spawn rate, the cap and the tunnel rushes. crowd.tsx only draws the foes.',
+    },
+    {
+      q: 'What does stepCamera write to?',
+      options: ['React state, so the scene re-renders', 'The three.js camera object directly', 'The HUD store', 'localStorage'],
+      answer: 1,
+      why: 'It sets camera.position and calls lookAt in place. Nothing re-renders.',
+    },
+    {
+      q: 'Why was the frame loop split into step functions?',
+      options: ['To make the file shorter', 'So V8 could optimise it', 'Because React requires it', 'To run steps in parallel'],
+      answer: 1,
+      why: 'As one huge function it was too big for V8 to optimise, and it allocated constantly.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Four layers: rules and loop, the 3D scene, HTML on top, and local-only tools.
+- `Game.tsx` runs one frame as ten step functions in a fixed order, after the survivor loop has had its say.
+- Module header comments and shared tables like `PIVOTS` are the fastest way in.
+
+**Further reading:** `AGENTS.md` in the repo root (the full code map) · [Game Programming Patterns: Game Loop](https://gameprogrammingpatterns.com/game-loop.html) · [The V8 blog](https://v8.dev/blog) · [Splitting the loop into step functions](/edgewrath-arena/game-loop/step-functions/)
+
+<MarkComplete client:load />

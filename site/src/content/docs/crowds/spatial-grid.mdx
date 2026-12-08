@@ -1,0 +1,204 @@
+---
+title: The spatial grid and separation
+description: How a uniform grid turns "who is near me?" from a check against every foe into a check against a handful, using the game's own SpatialGrid with packed integer keys, pooled cells and a reused query array.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import SpatialGridLab from '../../../components/demos/crowds/SpatialGridLab.tsx';
+
+<LessonHeader time="35 min" level="Intermediate" prereqs={['Chase, stop and swing', 'Circles and radii']} files={['crowd.tsx', 'Game.tsx']} />
+
+<Objectives>
+- Push crowded foes apart with a soft separation force.
+- Explain why checking every pair of foes gets slow, and how fast.
+- Build a uniform grid with packed integer keys, pooled cell arrays and a reused query array.
+- Choose a cell size, and explain why the game rebuilds the grid from scratch every frame.
+</Objectives>
+
+## Why it matters
+
+A crowd that walks straight at the hero piles into one spot. Separation (each foe nudging away from neighbours that are too close) turns that pile into a jostling ring, which looks like a crowd and gives the player gaps to aim through.
+
+The catch is the word *neighbours*. The obvious way to find them is to check every other foe, so each of `n` foes does `n - 1` checks: about `n²` in all. At 120 foes that's 14,280 checks a frame, which is fine. At 500 it's about 250,000; at 1,000, a million, every frame, and the frame rate falls off a cliff. EdgeWrath's original separation loop was all-pairs. Replacing it with a spatial grid brought the cost down to a few checks per foe, however many there are.
+
+## The concept
+
+### Separation
+
+For each pair closer than `minSep = ra + rb + 0.35`, push the foe away from the other, harder the deeper the overlap: `(minSep - d) * 3` along the line between them. Add up the pushes from all neighbours and add the total to the foe's movement (capped at its speed, as in [Chase, stop and swing](/edgewrath-arena/crowds/basic-ai/)).
+
+### A uniform grid
+
+Lay a grid of square cells over the floor. Before the foes move, drop each one's index into the cell under its centre. To find a foe's neighbours, look only in the cells that a circle of the search radius could touch. A foe can only be closer than `minSep` to foes in those cells, so everything else is skipped without being looked at.
+
+The search radius is `e.radius + largestRadius + 0.35`: this foe's radius, the biggest radius of any foe (so a brute's centre in a far cell still counts), plus the separation margin. The answer is a **superset**: it can include foes in the corner of a cell that are actually too far away, so the caller still checks the real distance. The grid's only job is to throw away the foes that can't possibly matter.
+
+<SpatialGridLab client:visible />
+
+<Aside type="tip" title="Try it">
+Start with the grid on and 400 foes, then switch to all-pairs and watch the pair checks jump from a few thousand to 160,000. Push the foes to 1,000 with all-pairs on and see the milliseconds climb. Then, with the grid on, slide the cell size to 1 m and to 10 m. Tiny cells mean many cells to visit per query; huge cells put most of the crowd in each one. Somewhere between, near the size of a foe plus the margin, is the sweet spot.
+</Aside>
+
+## In the game
+
+The grid lives in `crowd.tsx`, next to the crowd renderer, and is used by `Game.tsx`. It has four pieces of state:
+
+<SourceExcerpt file="crowd.tsx" start="export class SpatialGrid" end="return (cx + 4096) * 8192 + (cz + 4096);" title="crowd.tsx · SpatialGrid, its state and its key" />
+
+### Packed integer keys
+
+A cell is two whole numbers, `(cx, cz)`. The obvious map key is a string like `"3,-2"`, but building a string for every foe on every frame makes garbage, and hashing strings is slower than hashing numbers. Instead `key()` packs both into one number: shift each into the range 0 to 8191 by adding 4096, then multiply one by 8192 and add the other. Every cell from -4096 to 4095 on each axis gets its own key, and with 2.5 m cells that covers more than 10 km in every direction, far more than a 40 m arena. The largest key is about 67 million, well inside the range where JavaScript numbers are exact integers.
+
+### Pooled cells, rebuilt every frame
+
+<SourceExcerpt file="crowd.tsx" start="rebuild(items:" title="crowd.tsx · SpatialGrid.rebuild" />
+
+`rebuild` throws the whole grid away and fills it again, but it doesn't throw away the arrays. Each old cell's list is emptied in place (`length = 0`) and pushed onto `pool`; new cells take a list from the pool before making a new one. After the first few frames, rebuilding the grid allocates nothing at all.
+
+Why rebuild instead of updating? Because everyone moves every frame. An incremental grid would have to notice each foe crossing a cell edge, remove it from one list and add it to another, and handle foes appearing and being knocked out. Clearing and refilling 120 entries is a single pass with no bookkeeping, and it's correct by construction: the grid can never hold a stale position or a foe that's already down, because `rebuild` skips anything that isn't `alive`.
+
+### A reused query array
+
+<SourceExcerpt file="crowd.tsx" start="* Indices of items in cells within" title="crowd.tsx · SpatialGrid.near" />
+
+`near` fills and returns the same `scratch` array every time. That's why the comment says "The returned array is reused by the next call": read the indices you need before asking again. It returns indices rather than foes, so the caller can skip itself with `i === j` and look up whatever it needs.
+
+### Using it
+
+The grid is one object made when the module loads, and rebuilt at the top of the enemy step:
+
+<SourceExcerpt file="Game.tsx" start="/** Neighbour lookup for enemy separation, rebuilt every frame. */" end="const _enemyGrid = new SpatialGrid(2.5);" title="Game.tsx · one grid for the whole game" />
+
+<SourceExcerpt file="Game.tsx" start="const stepEnemies = () => {" end="_enemyGrid.rebuild(sim.enemies);" title="Game.tsx · rebuilt before the foes move" />
+
+Then each horde foe asks for its candidates and runs the separation push:
+
+<SourceExcerpt file="Game.tsx" start="// Soft separation from other enemies" end="const kindDone = updateEnemyKind(" title="Game.tsx · stepEnemies, separation" />
+
+The grid is built from positions at the start of the step, and foes move during it, so by the time the last foe asks, some entries are a few centimetres out of date. That's fine: a centimetre of error in a soft push is invisible, and the search radius has plenty of slack.
+
+<Steps>
+1. Once per frame: `rebuild(sim.enemies)`, which is O(n) and allocation-free after warm-up.
+2. Per foe: `near(x, z, radius + largestRadius + 0.35)` visits a few cells and returns a few indices.
+3. Per candidate: the real distance check and the `(minSep - d) * 3` push.
+</Steps>
+
+## Build it
+
+A standalone grid with the same three tricks, ready for any 2D crowd:
+
+```ts
+export class Grid {
+  private cells = new Map<number, number[]>();
+  private pool: number[][] = [];
+  private scratch: number[] = [];
+  constructor(private size = 2.5) {}
+
+  /** Packs a cell's two coordinates (each -4096..4095) into one integer key. */
+  private key(cx: number, cz: number) {
+    return (cx + 4096) * 8192 + (cz + 4096);
+  }
+
+  rebuild(items: ReadonlyArray<{x: number; z: number}>) {
+    for (const list of this.cells.values()) {
+      list.length = 0;
+      this.pool.push(list);
+    }
+    this.cells.clear();
+    for (let i = 0; i < items.length; i++) {
+      const k = this.key(Math.floor(items[i].x / this.size), Math.floor(items[i].z / this.size));
+      let list = this.cells.get(k);
+      if (!list) this.cells.set(k, (list = this.pool.pop() ?? []));
+      list.push(i);
+    }
+  }
+
+  /** Indices in every cell a circle of `range` round (x, z) touches. Reused by the next call. */
+  near(x: number, z: number, range: number): readonly number[] {
+    const out = this.scratch;
+    out.length = 0;
+    const s = this.size;
+    for (let cx = Math.floor((x - range) / s); cx <= Math.floor((x + range) / s); cx++)
+      for (let cz = Math.floor((z - range) / s); cz <= Math.floor((z + range) / s); cz++) {
+        const list = this.cells.get(this.key(cx, cz));
+        if (list) for (let n = 0; n < list.length; n++) out.push(list[n]);
+      }
+    return out;
+  }
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Math.floor, not truncation">
+Cell coordinates must use `Math.floor`. `Math.trunc` (or `| 0`) rounds -0.5 towards zero, so cells -1 and 0 merge into one double-width cell around the origin, and queries there miss neighbours.
+</Aside>
+
+<Aside type="caution" title="Don't hold on to the query result">
+`near()` returns the same array every time. If you call it inside a loop over another `near()` result, the inner call overwrites the outer list mid-loop. Copy the indices out first if you need two queries at once.
+</Aside>
+
+<Aside type="caution" title="Search far enough">
+Searching only `minSep` from a small foe can miss a brute whose centre is in a farther cell but whose circle is close. That's what `largestRadius` is for: it widens the search by the biggest radius in the grid, so big foes are never missed.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out how many cells `near()` visits for a skeleton (radius 0.78) when the largest radius is 1.15 and cells are 2.5 m. Is it always the same number? Check by adding a counter to the Build it code.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Use the grid for a second job: find every foe within 3.6 m of an exploding shot (the hand cannon's burst), instead of looping over every foe as the game does now. Measure whether it's worth it at 120 foes.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Replace the packed key with a string key, `` `${cx},${cz}` ``, and run the demo's code with 1,000 foes while recording a memory profile in DevTools. Compare the allocation rate with the integer key (see [Garbage-free frames](/edgewrath-arena/performance/garbage-free-frames/)).
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Roughly how many pair checks does all-pairs separation need per frame for 500 foes?',
+      options: ['500', 'About 5,000', 'About 250,000', 'About 25 million'],
+      answer: 2,
+      why: 'Each of 500 foes checks the other 499: 500 × 499 ≈ 250,000. The cost grows with the square of the count.',
+    },
+    {
+      q: 'Why does key() pack two cell numbers into one integer instead of making a string?',
+      options: ['Strings can’t be Map keys', 'It avoids making a new string (garbage) for every foe on every frame, and numbers hash faster', 'It makes cells bigger', 'It sorts the cells'],
+      answer: 1,
+      why: 'A Map takes numbers as keys directly. Building "x,z" strings each frame would allocate and need string hashing.',
+    },
+    {
+      q: 'Why is the grid rebuilt from scratch every frame?',
+      options: ['Because Map.clear() is free', 'Because everyone moves every frame, and refilling is simpler and always correct, with pooled arrays so it allocates nothing', 'Because the cell size changes', 'It isn’t; it’s built once per stage'],
+      answer: 1,
+      why: 'Tracking cell crossings, spawns and knockouts incrementally is fiddly. A clear-and-refill pass over 120 foes is cheap and can’t go stale.',
+    },
+    {
+      q: 'Why do callers of near() still check the real distance?',
+      options: ['near() returns a superset: whole cells, including foes in their far corners', 'near() is often wrong', 'To count the checks', 'To skip dead foes'],
+      answer: 0,
+      why: 'The grid only rules out cells that can’t matter. Inside the cells it returns, some foes are still too far away.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Separation pushes foes apart by `(minSep - d) * 3`; all-pairs costs `n²` checks.
+- A uniform grid buckets foes by cell, so a query visits a few cells and returns a superset to check.
+- `SpatialGrid` packs cell coordinates into one integer key, pools its cell arrays, reuses one query array, and is rebuilt every frame because that's simpler and allocation-free.
+
+**Further reading:** [Game Programming Patterns: Spatial Partition](https://gameprogrammingpatterns.com/spatial-partition.html) · [Craig Reynolds: Steering Behaviors](https://www.red3d.com/cwr/steer/) · [MDN: Map](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map)
+
+<MarkComplete client:load />

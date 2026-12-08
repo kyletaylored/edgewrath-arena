@@ -1,0 +1,205 @@
+---
+title: 'Champions: telegraphs, rest and enrage'
+description: How a champion fight is built from a loop of warning, move, daze and rest, and how health tiers and enrage phases speed that loop up so the duel gets harder as it goes.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ChampionTimeline from '../../../components/demos/crowds/ChampionTimeline.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Chase, stop and swing', 'Pacing: stages, rushes and champions']} files={['championMoves.ts', 'championKit.ts', 'championTypes.ts', 'survivor.ts']} />
+
+<Objectives>
+- Structure a boss as a loop: choose a move, warn, act, recover.
+- Telegraph every move with a warning long enough to react to, and never shorter than a floor.
+- Reward a dodge with a daze, a window where the champion takes extra damage.
+- Escalate a fight with health tiers and enrage phases that change timings, not just numbers.
+</Objectives>
+
+## Why it matters
+
+The horde is a crowd problem: you survive it by moving well. A champion is a pattern problem: you beat it by learning its moves. That only works if the moves are readable. A boss that hits hard without warning feels random; one that warns clearly and then punishes the player for ignoring the warning feels fair, even when it wins.
+
+EdgeWrath has five rivals and Ignis Rex, each with its own kit of moves, but they all run on the same loop in `championMoves.ts`. Once you can see the loop, every champion is just a different set of moves plugged into it.
+
+## The concept
+
+A champion is always in one of four phases:
+
+<Steps>
+1. **Walking and resting.** It keeps to its favourite range (`keep`), strafing if it's a ranged fighter. Its `attackCd` counts down.
+2. **Warning (the telegraph).** It picks a move and marks the floor where the move will land: a circle for a leap, a lane for a charge, lines for a fan of daggers. The warning lasts `wind` seconds.
+3. **Acting.** The move happens: the leap lands, the charge runs, the volley fires. It lasts `act` seconds.
+4. **Dazed, if it missed.** A leap or charge that misses leaves the champion wobbling with stars over its head for about a second. While dazed it takes 1.5 times damage. A move that hits, or a volley that can't really miss, goes straight back to resting.
+</Steps>
+
+Then the rest: `(1.5 + random 0–0.5) × REST_BY_TIER[tier]` seconds before it may choose again. The rest starts counting the moment the move ends, during the daze too, so a long daze swallows part of the rest.
+
+### Tiers and enrage
+
+Two separate systems make the fight escalate:
+
+- **Tiers** (in `championMoves.ts`) come from health: tier 0 above two thirds, 1 above a third, 2 below. A higher tier shortens warnings by 0.08 s per tier (never below 0.6 s), shortens the rest to 0.82 or 0.66 of normal, and makes leaps and charges chain: one extra at tier 1, two at tier 2. Champions on stages 1 to 3 stay at tier 0, so the first rivals never chain.
+- **Enrage phases** (in `survivor.ts`) fire at fixed health thresholds: 50% on stages 1 to 3, then 66% and 33%. Each phase speeds the champion up by 18%, calls in a pack of adds, and makes `attackCd` run down 40% faster per phase.
+
+<ChampionTimeline client:visible />
+
+<Aside type="tip" title="Try it">
+With the leap and **hero dodges** on, drag the health from 100% down to 10%. At 100% you see one warning, one leap, a 1.15 s daze and a rest. Below 66% a second leap chains onto the first; below 33% a third, with shorter warnings and a rest cut by tier and enrage together. Now tick **stage 1 to 3** and do it again: nothing chains, and only one enrage arrives.
+</Aside>
+
+## In the game
+
+The loop's timing constants are at the top of `championMoves.ts`:
+
+<SourceExcerpt file="championMoves.ts" start="/** Damage taken while dazed. */" end="const REST_BY_TIER = [1, 0.82, 0.66];" title="championMoves.ts · daze damage and rest" />
+
+The tier is worked out every frame from health, plus a bonus when a partner in a two-champion wave has fallen:
+
+<SourceExcerpt file="championMoves.ts" start="function tierOf(" title="championMoves.ts · tierOf" />
+
+Every warning goes through one helper, which is why no move can ever be shorter than 0.6 s to react to. `c.telegraph` is 1.22 when the player has turned on the Assist setting, giving them more time on every move at once:
+
+<SourceExcerpt file="championKit.ts" start="/** Warning length: a little shorter each tier" end="export const windFor" title="championKit.ts · windFor" />
+
+Here's a whole move, the leap. Starting it sets the warning, aims at where the hero is (or, from tier 1, where the hero is heading), and draws the marked circle:
+
+<SourceExcerpt file="championKit.ts" start="if (id === 'leap') {" end="c.ring(m.x1, m.z1, LEAP_R" title="championKit.ts · startMove, the leap" />
+
+When it lands, `strike` reports whether the hero was inside the circle. A hit means no daze; a miss means 1.15 s. `next` either chains another leap or ends the move with that daze:
+
+<SourceExcerpt file="championKit.ts" start="m.hit = strike(c, m.x1, m.z1, LEAP_R, 26);" end="return next(e, s, m, tier, c, m.hit ? 0 : 1.15);" title="championKit.ts · stepMove, the landing" />
+
+`finish` turns the daze into state and sets the rest. The daze damage bonus is read by `damageEnemy` in `Game.tsx` through `championOpenMult`:
+
+<SourceExcerpt file="championMoves.ts" start="/** Ends a move: dazed for" title="championMoves.ts · finish" />
+
+Back in `driveChampion`, a new move can only start once the rest is over and the short recovery has passed, and two champions in a pair never start their warnings together:
+
+<SourceExcerpt file="championMoves.ts" start="if (e.attackCd > 0 || s.recover > 0) return;" end="s.move = EXTRA_MOVES.includes(id)" title="championMoves.ts · driveChampion, choosing the next move" />
+
+The enrage phases sit in the survivor loop, because they belong to the stage (the adds come from the horde, the banner from the HUD) rather than to the champion's kit:
+
+<SourceExcerpt file="survivor.ts" start="/** Boss HP fractions where it enrages." end="const enrageAt" title="survivor.ts · enrage thresholds" />
+
+<SourceExcerpt file="survivor.ts" start="const thresholds = enrageAt(stage.level);" end="if (state.bossPhase > 0) boss.attackCd" title="survivor.ts · updateBoss, enraging" />
+
+That last line is the quiet one. Every frame, `Game.tsx` takes `dt` off the champion's `attackCd`; this takes another `0.4 × phase × dt`, so after two enrages the rest runs down 1.8 times as fast.
+
+## Build it
+
+A bare champion loop with one move, ready to extend with a kit:
+
+```ts
+const REST = 1.5;
+const REST_BY_TIER = [1, 0.82, 0.66];
+const windFor = (base: number, tier: number) => Math.max(0.6, base - tier * 0.08);
+
+type Phase = 'rest' | 'warn' | 'act' | 'dazed';
+export interface Champ { x: number; z: number; hp: number; maxHp: number; phase: Phase; t: number; attackCd: number; targetX: number; targetZ: number }
+
+const tierOf = (c: Champ) => (c.hp / c.maxHp < 0.33 ? 2 : c.hp / c.maxHp < 0.66 ? 1 : 0);
+
+/** One frame. `mark` draws a warning circle; `hitHero` returns true if the hero is inside the circle now. */
+export function stepChamp(c: Champ, heroX: number, heroZ: number, dt: number, mark: (x: number, z: number, r: number, secs: number) => void, hitHero: (x: number, z: number, r: number) => boolean) {
+  const tier = tierOf(c);
+  c.attackCd = Math.max(0, c.attackCd - dt);
+  c.t += dt;
+  if (c.phase === 'rest' && c.attackCd <= 0) {
+    c.phase = 'warn';
+    c.t = 0;
+    c.targetX = heroX;
+    c.targetZ = heroZ;
+    mark(heroX, heroZ, 2.6, windFor(0.58, tier));
+  } else if (c.phase === 'warn' && c.t >= windFor(0.58, tier)) {
+    c.phase = 'act';
+    c.t = 0;
+  } else if (c.phase === 'act' && c.t >= 0.42) {
+    c.x = c.targetX;
+    c.z = c.targetZ;
+    const hit = hitHero(c.x, c.z, 2.6);
+    c.attackCd = (REST + Math.random() * 0.5) * REST_BY_TIER[tier];
+    c.phase = hit ? 'rest' : 'dazed';
+    c.t = 0;
+  } else if (c.phase === 'dazed' && c.t >= 1.15) {
+    c.phase = 'rest';
+  }
+}
+
+/** Damage multiplier for hits on the champion: the reward for dodging. */
+export const champDamageMult = (c: Champ) => (c.phase === 'dazed' ? 1.5 : 1);
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Put a floor under every warning">
+Shortening warnings is a natural way to raise difficulty, and it compounds with everything else that speeds up. Without `Math.max(0.6, …)`, a third tier plus a chain plus an enrage can produce a warning nobody can react to. Decide the shortest fair warning once and enforce it in one place.
+</Aside>
+
+<Aside type="caution" title="Aim at the hero's future only when the player is ready">
+Leading the hero (landing where they're heading) is what makes a running player get caught. That's a good late-fight trick and a bad opening one. EdgeWrath only leads from tier 1, and never on the first three stages.
+</Aside>
+
+<Aside type="caution" title="Don't stack two warnings">
+Two champions telegraphing at once give the player two things to read and no safe answer. The pair rule in `driveChampion` (`ps.move.t < ps.move.wind` blocks a new move) and the queued volley that lands as the partner's charge lands keep a two-champion fight readable.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Using `windFor` and `REST_BY_TIER`, write out a timeline for Sir Grog's leap at 50% health on stage 5 when the hero dodges every leap: each warning, each landing, the daze and the rest. Check it against the demo.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a second move to the Build it loop: a charge down a lane (`windFor(0.8, tier)`, a speed of 19 m/s, a 1.0 s daze if it misses). Choose between the two moves based on distance, as `choose` does in `championMoves.ts`.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Remove the `Math.max(0.6, …)` from `windFor` and set the tier step to 0.2. At tier 2, how long is the leap's warning? Try reacting to it in the demo by setting the numbers in its code.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'A champion leaps at the hero and misses. What happens next?',
+      options: ['It leaps again at once', 'It is dazed for 1.15 s, taking 1.5× damage, while its rest counts down', 'It enrages', 'Nothing, it walks on'],
+      answer: 1,
+      why: 'A missed leap ends with a 1.15 s daze (the opening). The rest timer starts when the move ends, so it runs during the daze.',
+    },
+    {
+      q: 'What can make a leap’s warning shorter than 0.6 s before the Assist setting?',
+      options: ['Tier 2', 'Two enrages', 'Nothing: windFor never goes below 0.6 s', 'A chained leap'],
+      answer: 2,
+      why: 'Every warning goes through windFor, which is Math.max(0.6, base − tier × 0.08), then multiplied by the Assist factor (1 or 1.22).',
+    },
+    {
+      q: 'On stage 7, which health levels trigger an enrage?',
+      options: ['50% only', '66% and 33%', '75%, 50% and 25%', 'Every 10%'],
+      answer: 1,
+      why: 'enrageAt gives [0.5] for stages 1 to 3 and [0.66, 0.33] from stage 4 on.',
+    },
+    {
+      q: 'Why do the first rivals never chain their leaps?',
+      options: ['They have no leap', 'tierOf caps the tier at 0 on stages 1 to 3', 'Their health is too low', 'The Assist setting is on'],
+      answer: 1,
+      why: 'tierOf returns Math.min(level <= 3 ? 0 : 2, …), and chains come from the tier.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A champion loops through rest, warning, move and (after a miss) a daze where it takes 1.5× damage.
+- Warnings come from `windFor` and never drop below 0.6 s; the rest is `(1.5 + 0–0.5) × REST_BY_TIER[tier]`.
+- Health tiers shorten warnings and rests and chain leaps and charges; enrage phases add speed, adds, and a faster-running rest.
+
+**Further reading:** [Game Programming Patterns: State](https://gameprogrammingpatterns.com/state.html) · [Game Programming Patterns: Update Method](https://gameprogrammingpatterns.com/update-method.html) · [Feel: hit-stop and smoothing](/edgewrath-arena/game-loop/game-feel/)
+
+<MarkComplete client:load />

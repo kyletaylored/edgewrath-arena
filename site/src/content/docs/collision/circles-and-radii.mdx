@@ -1,0 +1,185 @@
+---
+title: Circles and radii
+description: Why every foe, shot and hero in EdgeWrath is a circle on the floor, how two circles decide whether they touch, and what goes wrong when a fast shot skips past a small foe in one frame.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import CircleHitLab from '../../../components/demos/collision/CircleHitLab.tsx';
+
+<LessonHeader time="20 min" level="Beginner" prereqs={['requestAnimationFrame and delta time']} files={['Game.tsx', 'weaponShots.ts']} />
+
+<Objectives>
+- Treat every moving thing in a top-down game as a circle on the floor.
+- Decide whether two circles touch by comparing the distance between centres with the sum of their radii.
+- Read the real radii the game uses for shots, foes, brutes, rivals and the dragon.
+- Spot tunnelling, where a fast shot steps over a small foe between two frames, and know when it can happen.
+</Objectives>
+
+## Why it matters
+
+EdgeWrath is a 3D game, but almost all of its fighting happens on a flat floor. A skeleton has arms, legs and a shield; a shot is a glowing ball or a spinning tomahawk. None of that shape matters when the game asks "did this shot reach that foe?" Each of them is a circle on the ground with a centre `(x, z)` and a `radius`, and the question becomes one subtraction, one `Math.hypot` and one comparison.
+
+That keeps the cost tiny. A busy stage has 120 foes and up to 200 shots in flight. Checking every shot against every foe every frame is up to 24,000 tests, which a phone handles comfortably when each test is a few multiplications. A full physics body per shot would not be.
+
+Circles also make the game feel fair. A circle has no corners and no facing, so a shot that looks like it brushed a brute really does hit it, from any side.
+
+## The concept
+
+Two circles touch when the distance between their centres is no more than the sum of their radii:
+
+- distance `d = hypot(bx - ax, bz - az)`
+- they touch when `d <= ra + rb`
+
+That's it. The sum of the radii is the gap that two centres can't close without the circles overlapping. Drag the two circles below and watch the distance and the sum change.
+
+<CircleHitLab client:visible />
+
+<Aside type="tip" title="Try it">
+Pick the brute (1.15) and the largest shot radius (0.72, the lute's chords). The sum is 1.87 m: the shot hits while its centre is still well clear of the brute's outline. Now try the crossbow's 0.36 shot against a skeleton. Then look at the strip along the bottom, set the speed to 30 m/s (the crossbow) and drop the frame rate to 12 fps.
+</Aside>
+
+### Squared distances
+
+`Math.hypot` takes a square root. You can skip it by comparing squares instead: `dx * dx + dz * dz <= (ra + rb) * (ra + rb)`. Both sides are positive, so the answer is the same. Turn on "compare squared distances" in the demo and nothing changes. EdgeWrath uses `Math.hypot` because the distance is often needed anyway (for knockback, or to normalise a direction), and modern JavaScript engines make it cheap. If you only need yes or no, squares are the classic shortcut.
+
+### Tunnelling
+
+The game doesn't move a shot smoothly. Each frame it jumps the shot forward by `speed * dt` and tests where it landed. If one jump is longer than the stretch of path where the two circles overlap, the shot can land just in front of the foe on one frame and just behind it on the next, and never be tested while touching it. That's **tunnelling**.
+
+For a shot passing straight through a foe's centre, the overlap stretch is `2 * (shotRadius + foeRadius)` long. The crossbow fires bolts of radius 0.36 at 30 m/s; a skeleton is 0.78. So the window is 2.28 m. At 60 fps a bolt moves 0.5 m a frame, comfortably inside it. But the game caps `dt` at 0.08 s (see [requestAnimationFrame and delta time](/edgewrath-arena/game-loop/delta-time/)), and on a frame that slow the bolt jumps 2.4 m: just enough to step over a skeleton it should have hit. Glancing shots, which only cross the edge of a foe, have an even shorter window.
+
+## In the game
+
+Foes get their radius when they are created in `spawnWave`. Most of the horde is 0.78 m, rivals 0.95, brutes 1.15 and Ignis Rex 2.5:
+
+<SourceExcerpt file="Game.tsx" start="maxHp: hp," end=": 0.78," title="Game.tsx · a foe's radius by kind" />
+
+Shot radii come from each weapon's shot style. The default is 0.42; a few weapons override it, from the crossbow's thin 0.36 bolts to the lute's wide 0.72 chords:
+
+<SourceExcerpt file="weaponShots.ts" start="const STYLES: Partial" end="chi_ring: {radius: 0.58" title="weaponShots.ts · shot radii" />
+
+And here's the test itself, inside the projectile step. The shot jumps forward by `vx * dt`, ends if it has run out of life or left the arena, and otherwise is checked against every foe that's still standing:
+
+<SourceExcerpt file="Game.tsx" start="p.x += p.vx * dt;" end="if (p.pierce && p.hitIds.includes(e.id)) continue;" title="Game.tsx · stepShots, the circle test" />
+
+The same pattern appears all over the code with different radii. A foe swings when the hero is within `e.radius + 1.55`; a foe's projectile hits the hero within `p.radius + 0.6`; the melee arc reaches `w.range + e.radius` (see [The melee arc as a dot product](/edgewrath-arena/collision/melee-arc/)). Learn to read `dist <= a + b` and you can read most of the game's collision code.
+
+<Steps>
+1. Find the two centres. Foes, shots, the hero and Sir Bumbles all keep plain `x` and `z` numbers.
+2. Find the two radii. One is usually a field (`e.radius`, `p.radius`); the other is often a constant written inline, such as the hero's `0.6`.
+3. Compare `Math.hypot(dx, dz)` with the sum, using `<=` so circles that just kiss count as touching.
+</Steps>
+
+## Build it
+
+A small collision module you can drop into any top-down game. It includes a swept test that fixes tunnelling for fast shots by finding the closest point on the segment the shot travelled this frame:
+
+```ts
+export interface Circle {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/** True if two circles overlap or touch. */
+export function touching(a: Circle, b: Circle) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const r = a.radius + b.radius;
+  return dx * dx + dz * dz <= r * r;
+}
+
+/**
+ * True if a circle of radius `r` moving from (x0, z0) to (x1, z1) this frame touched `b` anywhere along the way.
+ * Use it for shots fast enough to step over a foe in one frame.
+ */
+export function sweptTouching(x0: number, z0: number, x1: number, z1: number, r: number, b: Circle) {
+  const sx = x1 - x0;
+  const sz = z1 - z0;
+  const len2 = sx * sx + sz * sz;
+  // How far along the step the foe's centre is, clamped to the step itself.
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((b.x - x0) * sx + (b.z - z0) * sz) / len2)) : 0;
+  const cx = x0 + sx * t - b.x;
+  const cz = z0 + sz * t - b.z;
+  const rr = r + b.radius;
+  return cx * cx + cz * cz <= rr * rr;
+}
+```
+
+Remember the shot's position before you move it, then call `sweptTouching(prevX, prevZ, p.x, p.z, p.radius, foe)` instead of `touching`. The cost is a few more multiplications per test.
+
+## Pitfalls
+
+<Aside type="caution" title="Radius is not the drawn size">
+A shot's `radius` (how far it reaches) and its `scale` (how big it's drawn) are separate fields in `weaponShots.ts`. The crossbow bolt is drawn at 0.2 but hits at 0.36. That's deliberate: a hit area a little larger than the picture feels generous. If you tie them together, small shots will feel like they miss things they clearly touched.
+</Aside>
+
+<Aside type="caution" title="Comparing squares needs both sides squared">
+`dx * dx + dz * dz <= ra + rb` is a common slip: it compares a squared distance with an unsquared one, so near misses become hits when the radii add up to more than 1 m and hits become misses when they add up to less. Square the sum too.
+</Aside>
+
+<Aside type="caution" title="Big foes, small steps">
+Tunnelling depends on the smallest pair, not the biggest. Ignis Rex's 2.5 m radius will never be stepped over; a thin bolt against a 0.78 m skeleton on a slow frame can be. Test your fastest, thinnest shot against your smallest foe at the lowest frame rate the `dt` cap allows.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out by hand the fastest shot of radius 0.42 that can never step over a 0.78 m foe through its centre at 60 fps, and again at the 0.08 s cap. Check your answers with the demo's sliders.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Copy `sweptTouching` into the demo's tunnelling strip, testing each step from the previous sample to the current one. Confirm that no speed tunnels any more, then measure how many extra multiplications it costs per test.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change the comparison to `<` instead of `<=` and drag two circles so they exactly kiss. Then think about why this almost never matters in a real game with floating-point positions, and why `<=` is still the honest choice.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'A shot of radius 0.42 is 1.5 m from the centre of a skeleton (radius 0.78). Does it hit?',
+      options: ['Yes, because 1.5 is less than 0.42 + 0.78 = 1.2', 'No, because 1.5 is more than 0.42 + 0.78 = 1.2', 'Only if the shot pierces', 'It depends on the frame rate'],
+      answer: 1,
+      why: 'The circles touch only when the distance between centres is at most the sum of the radii. 1.5 is more than 1.2, so there is a gap of 0.3 m.',
+    },
+    {
+      q: 'Why does the game cap dt at 0.08 s matter for collision?',
+      options: ['It makes shots slower', 'It limits how far a shot can jump in one frame, which limits tunnelling', 'It makes the radii bigger', 'It has nothing to do with collision'],
+      answer: 1,
+      why: 'A shot moves speed × dt each frame. Without the cap, a long stall could move a shot many metres in one step, straight past anything in its way.',
+    },
+    {
+      q: 'Which change removes the square root from the circle test without changing the answer?',
+      options: ['Compare dx + dz with ra + rb', 'Compare dx*dx + dz*dz with (ra + rb)*(ra + rb)', 'Compare dx*dx + dz*dz with ra + rb', 'Compare Math.abs(dx) with ra + rb'],
+      answer: 1,
+      why: 'Both sides are non-negative, so squaring both keeps the comparison the same. Squaring only one side changes the answer.',
+    },
+    {
+      q: 'A crossbow bolt (radius 0.36, 30 m/s) passes through a skeleton’s centre on a frame where dt is 0.08 s. Can it miss?',
+      options: ['No, the bolt is too fast to miss', 'Yes: it moves 2.4 m, more than the 2.28 m overlap window', 'Only if the skeleton is moving', 'Only on phones'],
+      answer: 1,
+      why: 'The window is 2 × (0.36 + 0.78) = 2.28 m. A 2.4 m step can land on either side of it.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Every foe, shot and hero is a circle on the floor: a centre and a radius.
+- Two circles touch when `hypot(dx, dz) <= ra + rb`; comparing squares gives the same answer without a square root.
+- The game's radii run from 0.36 (crossbow bolt) to 2.5 (Ignis Rex); most foes are 0.78.
+- A shot that moves more than `2 * (ra + rb)` in one frame can tunnel. The `dt` cap keeps that rare; a swept test removes it.
+
+**Further reading:** [MDN: 2D collision detection](https://developer.mozilla.org/en-US/docs/Games/Techniques/2D_collision_detection) · [Red Blob Games: interactive geometry tutorials](https://www.redblobgames.com/) · next lesson, [The melee arc as a dot product](/edgewrath-arena/collision/melee-arc/)
+
+<MarkComplete client:load />

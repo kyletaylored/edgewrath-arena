@@ -1,0 +1,184 @@
+---
+title: Chase, stop and swing
+description: The whole brain of a horde foe in three rules (walk at the hero, stop at arm's length, swing when the cooldown is ready) and why that's enough for a crowd of 120.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ChaseLab from '../../../components/demos/crowds/ChaseLab.tsx';
+
+<LessonHeader time="20 min" level="Beginner" prereqs={['Circles and radii', 'Splitting the loop into step functions']} files={['Game.tsx', 'survivor.ts', 'crowd.tsx']} />
+
+<Objectives>
+- Write a chase step that moves a foe towards a target at its own speed.
+- Stop a foe at a comfortable distance instead of on top of the hero.
+- Time swings with a cooldown that counts down every frame.
+- Give different kinds of foe a different feel with nothing but numbers.
+</Objectives>
+
+## Why it matters
+
+The horde is the game. On a busy stage there are well over a hundred foes on screen, and each one runs its brain every frame. That brain has to be cheap, predictable and readable from across the screen: the player should be able to glance at a goblin and know it's about to swing.
+
+EdgeWrath's horde foes have no pathfinding, no behaviour trees and no state machines. They walk straight at their target, stop at arm's length and swing on a timer. The arena is an open floor, so a straight line is always a path. All the variety comes from a handful of numbers per kind, and from there being lots of them at once.
+
+## The concept
+
+Each frame, a horde foe does four things:
+
+<Steps>
+1. **Pick a target.** Normally the hero. If Sir Bumbles is noticeably closer (nearer than 0.85 of the distance to the hero) and fewer than two foes are already on him, go for him instead.
+2. **Face it.** Turn to look along the line to the target.
+3. **Move.** If it's further than `radius + 0.95`, walk towards it at the foe's `speed`, plus a push away from neighbours, with the total capped at `speed`. Otherwise stand still and only drift apart from neighbours.
+4. **Swing.** Count `attackCd` down by `dt`. When it reaches 0 and the target is within `radius + 1.55`, swing: deal the kind's damage and reset the cooldown.
+</Steps>
+
+Notice that the stop distance (`radius + 0.95`) is shorter than the swing reach (`radius + 1.55`). A foe always stops inside its own reach, so a foe that has caught you can always swing, and a hero who steps back half a metre is already out of reach before the foe starts walking again. That gap is where dodging lives.
+
+<ChaseLab client:visible />
+
+<Aside type="tip" title="Try it">
+Stand still and watch the rings: goblins swing every 1.15 s, skeletons and brutes every 1.45 s. Now turn **stop at radius + 0.95** off. The foes walk into the hero's centre and into each other; with separation also off they stack into one blob. Finally, walk slowly backwards in a straight line and notice the goblin (4.4 m/s) keeps up while the brute (2.9 m/s) falls behind.
+</Aside>
+
+## In the game
+
+The kinds differ only in their numbers. Radius and speed are set when a foe is created:
+
+<SourceExcerpt file="Game.tsx" start="maxHp: hp," end=": 3.3," title="Game.tsx · radius and speed by kind" />
+
+The horde branch of `stepEnemies` starts by choosing a target and turning to face it. `allyAttackers` counts how many foes have already picked Sir Bumbles this frame:
+
+<SourceExcerpt file="Game.tsx" start="// Choose target (Player or AI Ally if closer)" end="e.rotY = Math.atan2(dx, dz) + Math.PI;" title="Game.tsx · stepEnemies, choosing a target" />
+
+After the separation push (the next lesson), the move. The cap matters: without it, a crowd pushing from behind would carry the front row faster than its own legs, faster even than the hero can run:
+
+<SourceExcerpt file="Game.tsx" start="const desiredDist = e.radius + 0.95;" end="e.z += sepZ * dt;" title="Game.tsx · stepEnemies, chase and stop" />
+
+And the swing. The damage numbers are for hand-placed wave foes; horde foes go through `survivorDamageScale`, which scales them down because several are usually in contact at once:
+
+<SourceExcerpt file="Game.tsx" start="// Trigger Attacks" end="damagePlayer(dmg * survivorDamageScale(e));" title="Game.tsx · stepEnemies, the swing" />
+
+<SourceExcerpt file="survivor.ts" start="/** Horde enemies also hit softer" end="const hordeDamageMult" title="survivor.ts · horde damage" />
+
+On stage 1 a horde skeleton's 15 becomes 4.5 (shown as 5 in the demo, rounded), so it takes many swings to matter. From stage 5 the multiplier creeps up by 0.03 a stage.
+
+### Reading the swing
+
+The fight code never tells the renderer "this foe is swinging". The crowd renderer in `crowd.tsx` reads `attackCd` itself: as it runs down while the foe stands in reach, it plays the wind-up, and when it jumps back up (the frame the swing scored) it plays the strike. The simulation holds plain numbers; the picture is derived from them.
+
+<SourceExcerpt file="crowd.tsx" start="* frame after the enemy AI step;" end="* and the move itself when it jumps back up" title="crowd.tsx · the renderer reads attackCd" />
+
+The newer kinds (archers, bats, bombers and shield bearers) hand off to `updateEnemyKind` in `enemyKinds.ts` after choosing a target, and do their own moving and attacking there. Champions skip this branch entirely (see [Champions](/edgewrath-arena/crowds/champions/)).
+
+## Build it
+
+A complete horde brain, about 40 lines, with numbers per kind in one table:
+
+```ts
+export const KINDS = {
+  skeleton: {radius: 0.78, speed: 3.3, cooldown: 1.45, damage: 15},
+  goblin: {radius: 0.78, speed: 4.4, cooldown: 1.15, damage: 12},
+  brute: {radius: 1.15, speed: 2.9, cooldown: 1.45, damage: 23},
+};
+
+export interface Foe { kind: keyof typeof KINDS; x: number; z: number; rotY: number; attackCd: number }
+
+/** One frame of one foe. `sepX`/`sepZ` is the push away from neighbours (see the spatial grid lesson). */
+export function stepFoe(e: Foe, tx: number, tz: number, sepX: number, sepZ: number, dt: number, hitTarget: (damage: number) => void) {
+  const k = KINDS[e.kind];
+  const dx = tx - e.x;
+  const dz = tz - e.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  e.rotY = Math.atan2(dx, dz) + Math.PI;
+  if (dist > k.radius + 0.95) {
+    let mx = (dx / dist) * k.speed + sepX;
+    let mz = (dz / dist) * k.speed + sepZ;
+    const m = Math.hypot(mx, mz);
+    if (m > k.speed) {
+      mx *= k.speed / m;
+      mz *= k.speed / m;
+    }
+    e.x += mx * dt;
+    e.z += mz * dt;
+  } else {
+    e.x += sepX * dt;
+    e.z += sepZ * dt;
+  }
+  e.attackCd = Math.max(0, e.attackCd - dt);
+  if (e.attackCd <= 0 && dist <= k.radius + 1.55) {
+    e.attackCd = k.cooldown;
+    hitTarget(k.damage);
+  }
+}
+```
+
+Give each new foe a random starting cooldown (the game uses `1.0 + Math.random() * 0.9`) so a clump that arrives together doesn't swing in perfect unison.
+
+## Pitfalls
+
+<Aside type="caution" title="Swing reach must be longer than the stop distance">
+If a foe stops further away than it can reach, it stands next to the hero forever and never swings. If the two are equal, it swings only on the exact frames it happens to be in range, which flickers. Keep a clear gap: EdgeWrath's is 0.6 m.
+</Aside>
+
+<Aside type="caution" title="Cap the step after adding separation">
+Normalising only the chase direction and then adding separation on top lets a squeezed foe move faster than its speed. Add everything first, then cap the total, as the game does.
+</Aside>
+
+<Aside type="caution" title="Guard the division">
+`Math.hypot(dx, dz) || 1` keeps a foe standing exactly on its target from dividing by zero and turning its position into `NaN`, which would then spread to everything it touches.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Add a fourth kind to the Build it table: a slow, hard-hitting "golem" with radius 1.4. Choose its speed and cooldown so it feels different from the brute, and explain your choice in one sentence.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add the ally rule: foes switch to a second target when it is nearer than 0.85 of the distance to the hero, but at most two foes may pick it in one frame. What happens to the crowd's shape round the ally?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Start every foe's `attackCd` at exactly 1.45 and spawn six at once. Watch the swings land on the same frame, then put the random start back and compare how the two feel to stand next to.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'A skeleton (radius 0.78) is 1.5 m from the hero. What does it do this frame if its cooldown is ready?',
+      options: ['Walks closer, then swings next time', 'Stands still and swings, since 1.5 is within 0.78 + 1.55', 'Nothing, it is too far', 'Backs away'],
+      answer: 1,
+      why: '1.5 m is less than the stop distance 0.78 + 0.95 = 1.73, so it stands; and it is within the reach 0.78 + 1.55 = 2.33, so it swings.',
+    },
+    {
+      q: 'Why is the step capped at the foe’s speed after the separation push is added?',
+      options: ['To save a square root', 'So a crowd pushing from behind can’t carry the front row faster than its legs', 'So foes stop at the right distance', 'To make goblins faster'],
+      answer: 1,
+      why: 'Separation pushes can add up. Capping the total keeps every foe at or under its own speed, whatever the crowd is doing.',
+    },
+    {
+      q: 'How does the crowd renderer know a foe is winding up a swing?',
+      options: ['Game.tsx sends it an event', 'It reads attackCd running down while the foe is in reach', 'Each foe has an animation state field', 'It doesn’t; foes never wind up'],
+      answer: 1,
+      why: 'The renderer derives the wind-up and the strike from attackCd alone, so the fight code needs no extra fields.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A horde foe picks a target, faces it, walks at it until `radius + 0.95`, and swings within `radius + 1.55` when `attackCd` runs out.
+- Kinds differ only in numbers: radius, speed, cooldown and damage.
+- The step is capped at the foe's speed after separation, and the renderer reads the swing from `attackCd`.
+
+**Further reading:** [Craig Reynolds: Steering Behaviors For Autonomous Characters](https://www.red3d.com/cwr/steer/) · [Game Programming Patterns: Update Method](https://gameprogrammingpatterns.com/update-method.html) · next lesson, [The spatial grid and separation](/edgewrath-arena/crowds/spatial-grid/)
+
+<MarkComplete client:load />

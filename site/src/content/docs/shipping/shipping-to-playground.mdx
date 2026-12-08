@@ -1,0 +1,188 @@
+---
+title: Shipping through Playground
+description: How every change reaches the live game through Playground's chat agent, as paste-ready messages under about 14k characters, ordered so the game works between pastes, checked by replay and adopted back after Playground reformats them.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import HandoffFlow from '../../../components/demos/shipping/HandoffFlow.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Toolchain: Vite, TypeScript and the dev pages', 'Testing with bots']} files={['dev/handoff/mkpart.py', 'dev/handoff/replay.py', 'dev/handoff/applycheck.py', 'AGENTS.md']} />
+
+<Objectives>
+- Explain why EdgeWrath's code reaches the game only as chat messages, and what limits that sets.
+- Split a change into parts under about 14k characters of new code, ordered so the game works after every paste.
+- Generate messages with `mkpart.py` and prove them with `replay.py` before anyone pastes.
+- Compare what Playground returns with `diff -w -B`, and adopt its copies so the next batch's find blocks match.
+</Objectives>
+
+## Why it matters
+
+EdgeWrath runs on Google Playground, and nobody can edit its code there directly. The only way in is Playground's own chat agent: you paste text, it edits the project, it builds the game. That agent is helpful but literal-minded, has a limit on how much it will write back in one go, reformats every file it saves, and runs each message through a prompt check and a staged build. Every one of those facts shaped how the project works.
+
+The workflow below came from things going wrong: a 24k whole-file replacement silently dropped, a message vanishing from a hung page, a find block that no longer matched because Playground had re-indented the file. If you ship any game through a tool you don't control, the same habits apply: make each step small, check it mechanically, and treat what the platform actually saved as the truth.
+
+## The concept
+
+<Steps>
+1. **Build and test locally first.** The repo root mirrors Playground's file tree, plus local-only tooling (`package.json`, `vite.config.ts`, `dev/`, `docs/`, `handoff/`). Before editing, copy every file you'll touch into a base folder: the messages are generated against those originals.
+2. **Keep each message small.** The cap is on what Playground's agent has to *write back*, about 14k characters of new or replaced code per message. A 24k whole-file replacement was silently dropped, while 31k of find/replace text with small replacements went through. So prefer exact find/replace edits over whole files, and split any file that grows past about 12k into several.
+3. **Order parts so the game works between pastes.** Early parts only add new files that nothing imports yet. The last part switches everything on. If a part must change an existing import, keep the old export alive until the part that removes its last user. Then if a paste fails halfway through a batch, the live game still builds and runs.
+4. **Prove the messages.** Replay the parts on the base copies and check they reproduce your tested files exactly.
+5. **Paste carefully.** Refresh Playground before each paste (its chat sometimes hangs after sending, and a message sent from a hung page can vanish), and confirm success from the file explorer, not the chat.
+6. **Adopt what came back.** Playground reformats every file it saves. Download them, compare ignoring whitespace, and replace your local copies with Playground's so the next batch's find blocks match exactly.
+</Steps>
+
+Click through the steps to see the command for each:
+
+<HandoffFlow client:visible />
+
+## In the game
+
+`mkpart.py` builds one message. Every message starts with the same header, written to stop the agent "improving" things:
+
+<SourceExcerpt file="dev/handoff/mkpart.py" start="head='This is a precise code update." end="out=[head]; n=0" title="dev/handoff/mkpart.py · the fixed header" />
+
+For an `edit:` item it diffs the base copy against your working file and turns each changed region into a find/replace pair. A find block must appear exactly once in the file, so the script widens the context a line at a time until it's unique, and refuses to write a message if it can't be:
+
+<SourceExcerpt file="dev/handoff/mkpart.py" start="# Widen the context" end="assert full.count(old)==1" title="dev/handoff/mkpart.py · unique find blocks" />
+
+`replay.py` is the safety net. It reads the messages back the way Playground's agent would, applies them in order to the base copies, and compares the result with the files you tested. Every file must print `True`:
+
+<SourceExcerpt file="dev/handoff/replay.py" start="# Replays paste-ready messages" end="for f,t in files.items()" title="dev/handoff/replay.py · the whole script" />
+
+When several batches are waiting to be pasted, `applycheck.py` does the same against the current checkout and reports any find block that no longer matches exactly once, so a later batch can be regenerated before it confuses the agent.
+
+### What comes back
+
+Playground's copies are never byte-identical: indentation, brace spacing and blank lines change even when the message says not to. In practice the code has always come back semantically the same, so the check is `diff -w -B` (ignore whitespace and blank lines). Any difference that survives that gets investigated before anything is adopted. Then the local files are replaced with Playground's and committed as "Adopt Playground's formatting of the batch NN files". Two small chores go with it: downloads sometimes start with a stray first line that's just the file name (strip it locally; don't send a fix), and the `returned/` copies must be moved out of the repo because their relative imports break `tsc`.
+
+### Other rules learned the hard way
+
+- **The prompt check.** Since Playground's 6 December 2026 update, each message goes through a prompt check before its staged build (Game design, Implementation plan, Game creation, QA check, Finalizing, Game ready). A flagged message says it "could not be processed because it was flagged as potentially unsafe". Find the trigger with tiny probe messages rather than guessing.
+- **Neutral wording.** Messages heavy with combat words in comments seemed to get dropped. The code says "hit", "knock out", "health" and "defeat".
+- **Content rating.** The game's IARC answers allow fantasy violence but nothing graphic: no blood, so effects read as dust, sparks, confetti or sweets.
+- **Models as code.** 3D games on Playground have no asset manager yet, so models arrive as hex-encoded data in a `.ts` file, one message each (see [Real models as code](/edgewrath-arena/models/models-as-code/)).
+- **Big files only get edits.** `Game.tsx` is about 97k characters and only ever receives find/replace edits, never a whole-file replacement.
+
+## Build it
+
+A minimal find/replace message builder and its replay check, in TypeScript, for your own projects. It handles one file and shows the two properties that matter: unique find blocks, and a replay that must reproduce the target exactly.
+
+```ts
+/** Builds find/replace pairs that turn `before` into `after`, each find block unique in `before`. */
+export function makeEdits(before: string, after: string, context = 2) {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  // Trim the common head and tail: one changed region is enough for a small edit.
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  let from = Math.max(0, i - context);
+  let toA = a.length - Math.max(0, j - context);
+  let toB = b.length - Math.max(0, j - context);
+  let find = a.slice(from, toA).join('\n');
+  // Widen until the find block appears exactly once.
+  while (before.split(find).length - 1 !== 1 && (from > 0 || toA < a.length)) {
+    if (from > 0) from--;
+    if (toA < a.length) (toA++, toB++);
+    find = a.slice(from, toA).join('\n');
+  }
+  if (before.split(find).length - 1 !== 1) throw new Error('No unique find block');
+  return [{find, replace: b.slice(from, toB).join('\n')}];
+}
+
+/** Applies edits the way the receiving agent should, failing loudly on any ambiguity. */
+export function replay(before: string, edits: {find: string; replace: string}[]) {
+  let text = before;
+  for (const e of edits) {
+    if (text.split(e.find).length - 1 !== 1) throw new Error(`Find block matches ${text.split(e.find).length - 1} times`);
+    text = text.replace(e.find, () => e.replace);
+  }
+  return text;
+}
+
+// Before sending: replay(before, makeEdits(before, after)) === after must be true.
+```
+
+## Pitfalls
+
+<Aside type="caution" title="One big message">
+It's tempting to send a whole feature at once. Past about 14k characters of new code, Playground's agent may silently drop or truncate the change, and you won't know which part is missing until something breaks. Split it, and order the parts so each one leaves a working game.
+</Aside>
+
+<Aside type="caution" title="Editing against stale files">
+If you generate a batch from your local copies but Playground's last reformat was never adopted, your find blocks contain the old indentation and won't match. Always adopt returned files before starting the next batch, and run `applycheck.py` on anything that's been waiting.
+</Aside>
+
+<Aside type="caution" title="Trusting the chat">
+The chat can say it applied a change when the file explorer shows otherwise, or hang after sending. Refresh before each paste and check the files themselves.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+A batch adds `bannerQueue.ts` (6k), changes 30 lines of `HudBanner.tsx` to use it (3k of edits), and removes the old queue code from `HudBanner.tsx` (2k). Plan it as parts: how many, in what order, and what does each part's intro sentence say about whether the game changes yet?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Run the Build it `makeEdits` on a file where the changed line also appears unchanged elsewhere (for example a repeated `}`). Check that it widens the find block until it's unique, then confirm `replay` reproduces the target.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Take a file, re-indent it with two spaces instead of four (as Playground might), then try to `replay` edits generated from the original against it. What fails, and which step of the workflow exists to prevent it?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What is the roughly 14k-character limit on?',
+      options: ['The whole message including explanations', 'The new or replaced code Playground’s agent has to write back', 'The size of each file in the project', 'The number of files per batch'],
+      answer: 1,
+      why: 'A 24k whole-file replacement was dropped while 31k of find/replace text with small replacements went through, so the cap is on what the agent writes.',
+    },
+    {
+      q: 'Why do early parts of a batch only add files nothing imports yet?',
+      options: ['Playground requires it', 'So the game still builds and runs between pastes, even if a later part fails', 'To make diffs smaller', 'Because new files are free'],
+      answer: 1,
+      why: 'Unused new files can’t break anything. The last part switches them on.',
+    },
+    {
+      q: 'Why compare returned files with `diff -w -B`?',
+      options: ['To include whitespace changes', 'Playground reformats files, so whitespace and blank-line differences are expected and only real changes should show', 'It is faster than plain diff', 'To find binary changes'],
+      answer: 1,
+      why: '-w ignores whitespace and -B ignores blank lines, leaving only meaningful differences.',
+    },
+    {
+      q: 'Why adopt Playground’s copies of the files afterwards?',
+      options: ['They run faster', 'So the next batch’s find blocks are generated against exactly what Playground has', 'To undo your changes', 'Because git requires it'],
+      answer: 1,
+      why: 'Find blocks must match character for character. After adopting, the local files are identical to Playground’s.',
+    },
+    {
+      q: 'What does replay.py prove?',
+      options: ['That Playground accepted the message', 'That the parts, applied in order to the base copies, reproduce exactly the code you tested', 'That the game has no bugs', 'That the message is under 14k'],
+      answer: 1,
+      why: 'It applies every find/replace and new file to the originals and compares with your working files, printing True per file.',
+    },
+  ]}
+/>
+
+## Recap
+
+- On Playground, code only arrives as chat messages, so every change becomes paste-ready parts.
+- Keep each part under about 14k characters of new code, prefer small edits, and order parts so the game works between pastes.
+- `mkpart.py` writes unique find blocks; `replay.py` proves the parts reproduce the tested files.
+- Refresh before pasting, check the file explorer, compare returns with `diff -w -B`, and adopt Playground's copies.
+
+**Further reading:** [GNU diffutils: ignoring white space](https://www.gnu.org/software/diffutils/manual/html_node/White-Space.html) · [Python docs: difflib](https://docs.python.org/3/library/difflib.html) · [IARC: how ratings work](https://www.globalratings.com/how-iarc-works.aspx)
+
+<MarkComplete client:load />

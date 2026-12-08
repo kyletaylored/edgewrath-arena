@@ -1,0 +1,208 @@
+---
+title: Synthesised sound with Web Audio
+description: Make every sound effect in the game from two tiny building blocks, an enveloped oscillator and a filtered noise burst, with no audio files to load and nothing to download.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import Soundboard from '../../../components/demos/shipping/Soundboard.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['A HUD that scales']} files={['utils/helper.tsx', 'weaponShots.ts']} />
+
+<Objectives>
+- Build a Web Audio graph: oscillator or noise source, filter, gain, master gain, speakers.
+- Shape a sound with an envelope (a quick exponential fade) and a pitch glide.
+- Layer partials and noise to make metallic clangs, thumps and blasts.
+- Respect autoplay rules: create or resume the `AudioContext` only after the player interacts, and give them volume and mute.
+</Objectives>
+
+## Why it matters
+
+EdgeWrath has no sound files. Every swing, coin, blast and fanfare is computed in the browser when it plays. That matters on Playground, where 3D games have no asset manager and code is the only thing that goes in (see [Shipping through Playground](/edgewrath-arena/shipping/shipping-to-playground/)). It also means there's nothing to download, nothing to decode, and every sound can vary slightly each time, so a weapon firing three times a second doesn't sound like a machine.
+
+The building blocks are tiny. Two helpers, about a hundred lines between them, make every effect in the game.
+
+## The concept
+
+Web Audio is a graph of nodes. Sources make signals, processors change them, and everything ends at `ctx.destination`, the speakers. A one-shot game sound is a short-lived chain:
+
+<Steps>
+1. **A source.** An `OscillatorNode` makes a steady tone with a shape (`sine` is pure, `triangle` soft, `square` buzzy, `sawtooth` bright). An `AudioBufferSourceNode` can play a buffer you fill with random numbers: white noise, the raw material of hits and blasts.
+2. **A filter.** A `BiquadFilterNode` set to `lowpass` removes everything above its cutoff. Sweep the cutoff down and a hiss becomes a thud.
+3. **A gain with an envelope.** A `GainNode` sets the volume. Jump it to a peak, then `exponentialRampToValueAtTime(0.0001, end)`: a natural-sounding decay. (Exponential ramps can't reach zero, hence the tiny target.)
+4. **A shared master gain** that every sound connects to, so one volume slider and one mute control the lot.
+</Steps>
+
+Every parameter change is *scheduled* on the audio clock (`ctx.currentTime`), not done in JavaScript time, so ramps are sample-accurate and don't depend on your frame rate. And nodes are cheap and disposable: create them for one sound, `start`, `stop`, and the browser cleans up.
+
+Then layering. A sword clash is four sine tones at unrelated high frequencies (2800, 3420, 4150 and 4980 Hz), each fading faster than the last, plus a short burst of noise filtered from 3000 down to 800 Hz for the scrape. Because the frequencies aren't simple multiples of each other, the ear hears *metal* rather than a chord. A punch is the opposite: one low triangle tone gliding from 140 Hz down to 30 Hz, with a dull noise thud under it.
+
+<Soundboard client:visible />
+
+<Aside type="tip" title="Try it">
+Start with the volume low. Play the Sword clash a few times and notice it's slightly different each time (that's `vary()`). Then build your own: triangle wave, 140 Hz, glide 0.2, duration 0.15, noise 0.5 with the filter sweeping 600 to 80 Hz. That's the Melee punch. Now change the wave to sine and the sweep to 4000 to 1000 Hz: you're halfway to the Gunshot.
+</Aside>
+
+## In the game
+
+All audio lives in the `GameAudio` class in `utils/helper.tsx`, shared as one `gameAudio` instance. Here's `blip`, one oscillator with an envelope and an optional glide:
+
+<SourceExcerpt file="utils/helper.tsx" start="private blip(" end="osc.stop(startAt + dur + 0.02);" title="utils/helper.tsx · GameAudio.blip" />
+
+All those `Number.isFinite` checks are there because a `NaN` reaching an `AudioParam` throws, and a sound effect should never be able to stop the game. `osc.stop` runs 20 ms after the envelope ends, so the tail isn't clipped.
+
+And `noiseBurst`, the filtered noise:
+
+<SourceExcerpt file="utils/helper.tsx" start="private noiseBurst(" end="src.stop(startAt + dur);" title="utils/helper.tsx · GameAudio.noiseBurst" />
+
+Sound effects are just sequences of those two calls with numbers chosen by ear:
+
+<SourceExcerpt file="utils/helper.tsx" start="playSwordClash() {" title="utils/helper.tsx · playSwordClash" />
+
+Each weapon names a sound in its shot style, and one switch maps that name to an effect:
+
+<SourceExcerpt file="weaponShots.ts" start="export function playShotSound(sound: ShotSound) {" title="weaponShots.ts · weapon sounds" />
+
+### Autoplay and the unlock
+
+Browsers won't let a page make sound until the user has interacted with it. An `AudioContext` created before that starts in the `suspended` state. `GameAudio` creates its context lazily on the first sound and listens once for the first pointer, key or touch to resume it:
+
+<SourceExcerpt file="utils/helper.tsx" start="private attachUnlock() {" title="utils/helper.tsx · resume on the first gesture" />
+
+`begin()`, called at the start of every effect, also tries `resume()` if the context is still suspended, and returns `null` when muted or when Web Audio isn't available, so every effect quietly becomes a no-op. The class also listens for a `playground-mute` event from the host, so Playground's own mute button works.
+
+## Build it
+
+The whole kit in one small module. Call `unlock()` from your first click handler:
+
+```ts
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+
+export function unlock() {
+  if (!ctx) {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = 0.6;
+    master.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+}
+
+export function setVolume(v: number) {
+  if (ctx && master) master.gain.setValueAtTime(Math.max(0, Math.min(1, v)), ctx.currentTime);
+}
+
+export function blip(freq: number, dur: number, {type = 'square' as OscillatorType, gain = 0.15, freqTo = undefined as number | undefined, delay = 0} = {}) {
+  if (!ctx || !master) return;
+  const at = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(1, freq), at);
+  if (freqTo !== undefined) osc.frequency.exponentialRampToValueAtTime(Math.max(1, freqTo), at + dur);
+  g.gain.setValueAtTime(gain, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  osc.connect(g).connect(master);
+  osc.start(at);
+  osc.stop(at + dur + 0.02);
+}
+
+export function noise(dur: number, {gain = 0.18, from = 1000, to = 80, delay = 0} = {}) {
+  if (!ctx || !master) return;
+  const at = ctx.currentTime + delay;
+  const buf = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * dur)), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(gain, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(filter).connect(g).connect(master);
+  src.start(at);
+  src.stop(at + dur);
+}
+
+// A coin: two square notes, B5 then E6.
+export const coin = () => (blip(987.77, 0.1, {gain: 0.08}), blip(1318.51, 0.2, {gain: 0.08, delay: 0.08}));
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Ramping to zero">
+`exponentialRampToValueAtTime(0, …)` throws: an exponential curve never reaches zero. Ramp to `0.0001`, which is silent, or use `linearRampToValueAtTime` for the last step.
+</Aside>
+
+<Aside type="caution" title="Too loud, too often">
+Ten foes knocked out in one frame means ten copies of the same sound stacked on top of each other, which can clip and hurt. Keep gains small (the game's are mostly 0.02 to 0.25), and for very frequent events consider skipping a sound if the same one started a few milliseconds ago.
+</Aside>
+
+<Aside type="caution" title="Making noise buffers in a hot loop">
+`noiseBurst` creates and fills a new buffer every call. That's fine for a few sounds a second, but it allocates. If you trigger noise many times per frame, make one long noise buffer at start-up and play slices of it with `src.start(at, offset, dur)`.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Using only the Soundboard's custom blip, recreate the game's `playErrorBuzz`: two sawtooth tones at 150 and 159 Hz, 0.2 s, played together. (You'll need to press Play twice quickly, or add it to the Build it module.) Why does the 9 Hz difference make it sound like a buzz?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a `pan` option to the Build it `blip` with a `StereoPannerNode`, and pan each hit sound by the foe's x position relative to the hero. Keep the pan small (±0.4) so it doesn't feel like one ear only.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Call `blip` before `unlock()` has ever run, then call `new AudioContext()` on page load instead of in a click. Check `ctx.state` in the console in each case. What does the browser do, and what warning does it print?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does the sword clash use 2800, 3420, 4150 and 4980 Hz instead of a note and its harmonics?',
+      options: ['Higher notes are louder', 'Partials that aren’t whole-number multiples sound metallic rather than musical', 'To save CPU', 'Because sine waves can’t play harmonics'],
+      answer: 1,
+      why: 'Inharmonic partials are what metal sounds like. Whole-number harmonics would blend into one musical tone.',
+    },
+    {
+      q: 'Why do the envelopes ramp to 0.0001 instead of 0?',
+      options: ['0.0001 is louder', 'An exponential ramp cannot reach zero and throws if asked to', 'Browsers clamp at 0.0001', 'To leave a short echo'],
+      answer: 1,
+      why: 'exponentialRampToValueAtTime needs a positive target. 0.0001 is inaudible.',
+    },
+    {
+      q: 'What does a low-pass filter sweeping from 3000 Hz down to 800 Hz do to white noise?',
+      options: ['Makes it louder', 'Starts bright and hissy and ends duller, like a scrape fading out', 'Turns it into a tone', 'Removes the low end'],
+      answer: 1,
+      why: 'A low-pass removes frequencies above the cutoff, so lowering the cutoff takes away the bright part over time.',
+    },
+    {
+      q: 'When can a page start playing audio?',
+      options: ['Immediately on load', 'After the user interacts with it (a click, key or touch)', 'Only in fullscreen', 'Only after a permission prompt'],
+      answer: 1,
+      why: 'Autoplay rules keep an AudioContext suspended until a user gesture, which is why GameAudio resumes it on the first pointer, key or touch.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A sound effect is a tiny node graph: source, optional filter, enveloped gain, master gain.
+- Two helpers, `blip` and `noiseBurst`, plus layering and a little random pitch, make every effect in EdgeWrath.
+- Schedule changes on the audio clock, ramp to 0.0001, and guard against `NaN`.
+- Create or resume the context only after the player interacts, and route everything through one master gain for volume and mute.
+
+**Further reading:** [MDN: Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API) · [MDN: autoplay guide](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay) · [MDN: AudioParam.exponentialRampToValueAtTime](https://developer.mozilla.org/en-US/docs/Web/API/AudioParam/exponentialRampToValueAtTime)
+
+<MarkComplete client:load />

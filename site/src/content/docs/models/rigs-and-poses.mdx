@@ -1,0 +1,196 @@
+---
+title: Rigs and key-pose animation
+description: How the heroes move with no animation files at all, from nested bone groups, a handful of numbers per pose, and three key poses per swing eased in code.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import HeroViewer from '../../../components/demos/models/HeroViewer.tsx';
+import PoseScrubber from '../../../components/demos/models/PoseScrubber.tsx';
+
+<LessonHeader time="35 min" level="Intermediate" prereqs={['Baking one geometry per material', 'useFrame, refs and state']} files={['heroParts.ts', 'heroRig.tsx', 'heroMotion.ts']} />
+
+<Objectives>
+- Build a skeleton out of nested groups, each sitting at its joint, from a table of pivots and parents.
+- Describe a pose as a few joint angles and blend between poses with easing.
+- Turn one swing into a timeline of three key poses and an ease back to rest.
+- Trigger animation from the game's state with a single number per arm, without the renderer knowing the rules.
+</Objectives>
+
+## Why it matters
+
+There's no animation file anywhere in EdgeWrath. No clips, no mixer, no keyframes exported from a modelling tool: the game can't take files, and the heroes are built in code anyway. Every stride, swing, Wrath crouch and flinch you see is computed each frame from a few numbers.
+
+That sounds like a lot of work, but it's less than it seems, and it brings real advantages. The motion can react to anything (a swing that restarts mid-way, a walk that blends in as you start moving, Wrath that changes how a hero stands), every class shares one animation system because they share one body plan, and a whole move is a dozen numbers you can tune by eye.
+
+## The concept
+
+A **rig** is a tree of groups. Each bone is a group positioned at its joint, inside its parent's group, so rotating the upper arm carries the forearm and the weapon with it. The baked geometry for each bone (from the [last lesson](/edgewrath-arena/models/baking/)) is drawn inside its group, relative to the joint.
+
+A **pose** is a few angles. For an arm, EdgeWrath uses: `sx` (shoulder pitch: raise the arm forward and up), `sz` (shoulder roll: out to the side), `el` (elbow bend), `wr` (wrist tilt, which tips the weapon so its head leads the swing), plus what the arm adds to the body: `yaw` (torso twist), `pitch` (lean) and `dip` (hips drop).
+
+A **move** is three key poses with the time each is reached:
+
+1. **Wind-up**: draw back. Short, because the game decides the hit the moment the move starts.
+2. **Strike**: the fast part. Close-range moves ease *in* (they speed up into the hit); ranged moves ease *out* (they snap out and slow).
+3. **Follow-through**: carry on past the hit a little, so it reads as weight.
+
+After the third pose the arm eases back to its rest pose, and by `ATTACK_END` (0.48 s) the move is over. Scrub through one here: each curve is one channel of the pose, and the stick arm is drawn from those numbers.
+
+<PoseScrubber client:visible />
+
+And here's the result on the real rig. Pick a class, put gear on, swap weapons and press the swing buttons:
+
+<HeroViewer client:visible />
+
+<Aside type="tip" title="Try it">
+In the scrubber, compare the Bonk Mace of Justice (`sun_mace`, a close-range swing: wind-up at 0.075 s, strike at 0.15 s) with the Boomstick Pistol (`flintlock`, ranged: 0.06 s, 0.11 s, then a long settle). In the viewer, press "Swing left" twice quickly: the second press restarts the timeline, and the smoothing blends it so nothing pops.
+</Aside>
+
+## In the game
+
+The skeleton is two tables in `heroParts.ts`: where each joint is (the `PIVOTS` from [Primitives and parts](/edgewrath-arena/models/primitives/)) and which bone each hangs from. A bone's group sits at its pivot minus its parent's:
+
+<SourceExcerpt file="heroParts.ts" start="export const PARENT" end="return [a[0] - b[0]" title="heroParts.ts · the bone tree" />
+
+The moves live in `heroMotion.ts`. Here's the close-range one: three poses and their times.
+
+<SourceExcerpt file="heroMotion.ts" start="const MELEE: AttackStyle = {" title="heroMotion.ts · the close-range swing" />
+
+`sampleAttack` turns a time into a pose. It finds which segment the time falls in, eases the progress through it and blends every channel. The poses are written for the right arm; `mirror` flips the roll and the twist for the left:
+
+<SourceExcerpt file="heroMotion.ts" start="export function sampleAttack(" title="heroMotion.ts · sampleAttack()" />
+
+Which move a weapon uses is decided from its data: the lance and the rapier lunge, thrown weapons (and the lute's bonk) swing overarm even though they fire a shot, and anything else with a `projectileSpeed` points and fires:
+
+<SourceExcerpt file="heroMotion.ts" start="const OVERARM = new Set" end="return w && w.projectileSpeed > 0" title="heroMotion.ts · picking a move for a weapon" />
+
+The game itself never mentions poses. When a hand fires, `Game.tsx` sets that arm's swing to 1, and every frame it decays the value at 4.2 per second:
+
+<SourceExcerpt file="Game.tsx" start="if (hand === 'left') {" end="sim.rightCd = w.cooldown / heroStats.attackSpeedMult;" title="Game.tsx · a hand fires" />
+
+The renderer watches for that jump. When the swing value rises, it restarts the arm's own timer, and from then on it samples the move by its own clock:
+
+<SourceExcerpt file="heroRig.tsx" start="// A new attack sets the swing back to 1; restart the timeline." end="const pose = sampleAttack(styles[side], arm.time, base, s);" title="heroRig.tsx · from a swing value to a pose" />
+
+The `base` pose isn't fixed either: walking swings the arms (`armWalk`), Wrath raises the elbows and spreads the arms, breathing adds a little, and a hit pulls everything back. The move is layered on top of whatever the body is already doing.
+
+Finally, the upper body is smoothed towards the target pose, so a swing that restarts halfway, or a hit that lands mid-swing, blends instead of jumping:
+
+<SourceExcerpt file="heroRig.tsx" start="// Smooth the upper body so a re-triggered swing" end="o.wr += (p.wr - o.wr) * k;" title="heroRig.tsx · smoothing" />
+
+`Math.min(1, dt * 40)` is a frame-rate independent-ish blend: at 60 fps it closes two thirds of the gap each frame, fast enough to keep the strike crisp. (The crowd uses a different, cheaper approach: `crowd.tsx` animates each foe from the simulation state alone, reading the wind-up from how far its `attackCd` has run down. That's covered with [the basic AI](/edgewrath-arena/crowds/basic-ai/).)
+
+## Build it
+
+Here's a self-contained key-pose sampler with two channels, ready to drive any group's rotation:
+
+```ts
+export interface Pose {sx: number; el: number}
+interface Move {windup: Pose; strike: Pose; follow: Pose; times: [number, number, number]; end: number; strikeEase: (u: number) => number}
+
+const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
+const easeIn = (u: number) => clamp01(u) ** 3;
+const easeOut = (u: number) => 1 - (1 - clamp01(u)) ** 3;
+const easeInOut = (u: number) => ((u = clamp01(u)) < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+
+/** The game's close-range timings: wind-up at 0.075 s, strike at 0.15 s, follow-through at 0.22 s, rest by 0.48 s. */
+export const SWING: Move = {
+  windup: {sx: 2.75, el: 1.9},
+  strike: {sx: 0.8, el: 0.12},
+  follow: {sx: 0.4, el: 0.28},
+  times: [0.075, 0.15, 0.22],
+  end: 0.48,
+  strikeEase: easeIn,
+};
+
+export function sample(m: Move, t: number, rest: Pose): Pose {
+  const [tw, ts, tf] = m.times;
+  if (t >= m.end) return rest;
+  const [from, to, u] =
+    t < tw ? [rest, m.windup, easeOut(t / tw)]
+    : t < ts ? [m.windup, m.strike, m.strikeEase((t - tw) / (ts - tw))]
+    : t < tf ? [m.strike, m.follow, easeOut((t - ts) / (tf - ts))]
+    : [m.follow, rest, easeInOut((t - tf) / (m.end - tf))];
+  return {sx: lerp(from.sx, to.sx, u), el: lerp(from.el, to.el, u)};
+}
+
+// Each frame: if (swing > prevSwing + 0.05) time = 0; prevSwing = swing; time += dt;
+// const p = sample(SWING, time, {sx: -0.12, el: 0.1});
+// upperArm.rotation.x = p.sx; forearm.rotation.x = p.el;
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Animate the joint, not the mesh">
+Rotating a mesh spins it round its own origin. Put each bone's geometry inside a group placed at the joint (and bake it relative to that pivot), then rotate the group. That's what `offset()` and the pivot argument to `bake()` are for.
+</Aside>
+
+<Aside type="caution" title="Keep the wind-up short when the hit is instant">
+The game resolves a swing the moment it starts. A long, lovely wind-up would show the blade arriving well after the foe has already been knocked back. EdgeWrath's wind-ups are 0.06 to 0.075 s, and the follow-through carries the drama instead.
+</Aside>
+
+<Aside type="caution" title="Weapons point up, and tilt forward">
+Weapons are modelled pointing up (+y). Their mount tilts them forward with a negative x rotation and the wrist tilt `wr` leads the swing. A positive tilt points them backwards, which happened once.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the scrubber, find the frame where the mace's weapon points furthest forward and down. Which key pose is it nearest, and what are `sx` and `wr` there?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Using the "Build it" sampler, add a fourth key pose (a little bounce after the follow-through) and keep the move ending at 0.48 s. Drive a two-box arm in R3F with it.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In your copy, swap `easeIn` for `easeOut` on the strike. Watch it slowly: the arm now rushes out and drifts into the hit. Why does that read as weak for a mace and fine for a pistol?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'How does the hero rig know a swing has started?',
+      options: ['Game.tsx calls a playAnimation function', 'The arm’s swing value jumps back up towards 1', 'It reads the weapon’s cooldown', 'A keyframe clip starts'],
+      answer: 1,
+      why: 'Game.tsx sets leftSwing or rightSwing to 1 and decays it. heroRig.tsx restarts that arm’s timer when the value rises.',
+    },
+    {
+      q: 'Why is the close-range wind-up only 0.075 s?',
+      options: ['To save battery', 'Because the hit is decided as soon as the move starts', 'Because easing needs it', 'So the arm doesn’t clip the head'],
+      answer: 1,
+      why: 'The game logic resolves the move immediately, so a long wind-up would show the blow landing after its effect.',
+    },
+    {
+      q: 'What is the strike easing for close-range moves?',
+      options: ['easeOut: fast start, slow finish', 'easeIn: slow start, fast finish into the hit', 'Linear', 'No easing'],
+      answer: 1,
+      why: 'MELEE uses easeIn, so the arm accelerates into the strike pose. RANGED and THRUST use easeOut.',
+    },
+    {
+      q: 'Why can one animation system move all six classes?',
+      options: ['They’re the same model with different textures', 'They share one body plan: the same bones, joints and pose channels', 'Each class has its own clip set', 'Because they’re instanced'],
+      answer: 1,
+      why: 'Every hero is built on PIVOTS and PARENT from heroParts.ts, so the same pose numbers mean the same thing on every class.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A rig is nested groups at the joints; a pose is a handful of angles.
+- A move is three timed key poses (wind-up, strike, follow-through) and an ease back to rest by 0.48 s.
+- The game only sets a swing value to 1; the renderer owns the timeline, layers the move on the walking, Wrath and recoil pose, and smooths the result.
+
+**Further reading:** [three.js manual: scene graph](https://threejs.org/manual/#en/scenegraph) · [Easing functions cheat sheet](https://easings.net/) · [Next: real models as code](/edgewrath-arena/models/models-as-code/)
+
+<MarkComplete client:load />

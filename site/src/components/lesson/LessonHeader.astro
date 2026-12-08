@@ -1,0 +1,32 @@
+---
+// The strip at the top of every lesson: how long it takes, how hard it is, what to read first and which game files it covers.
+interface Props {
+  time: string;
+  level: 'Beginner' | 'Intermediate' | 'Advanced';
+  prereqs?: string[];
+  files?: string[];
+}
+const {time, level, prereqs = [], files = []} = Astro.props;
+const repo = 'https://github.com/kyletaylored/edgewrath-arena/blob/main/';
+---
+
+<dl class="ew-meta not-content">
+  <div><dt>Time</dt><dd>{time}</dd></div>
+  <div><dt>Level</dt><dd>{level}</dd></div>
+  {prereqs.length > 0 && <div><dt>Before this</dt><dd>{prereqs.join(', ')}</dd></div>}
+  {
+    files.length > 0 && (
+      <div>
+        <dt>Game files</dt>
+        <dd>
+          {files.map((f, i) => (
+            <>
+              {i > 0 && ', '}
+              <a href={repo + f}><code>{f}</code></a>
+            </>
+          ))}
+        </dd>
+      </div>
+    )
+  }
+</dl>

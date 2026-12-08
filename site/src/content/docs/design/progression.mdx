@@ -1,0 +1,200 @@
+---
+title: 'Progression: XP, levels, cards and the shop'
+description: The two layers of progression in EdgeWrath, a per-stage XP curve with three-card offers and a per-run armory, and the formulas that keep them in step.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ProgressionLab from '../../../components/demos/design/ProgressionLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['The core loop and the player fantasy', 'Classes and balance as data']} files={['survivor.ts', 'survivorUpgrades.ts', 'shopUpgrades.ts']} />
+
+<Objectives>
+- Read the XP curve and explain why it depends on the stage as well as the level.
+- Work out rarity odds for a three-card offer from the weights.
+- Explain how per-stage cards and per-run shop power-ups stack on the same stats.
+- Price a repeatable upgrade with a growth factor.
+</Objectives>
+
+## Why it matters
+
+Progression is the promise in "you're getting stronger faster than they are". It has to be fast enough that you feel it every minute, but not so fast that the cards stop meaning anything, and it has to survive ten stages of rising difficulty without anyone retuning it stage by stage.
+
+EdgeWrath splits it into two layers with different time scales. **Within a stage**, crystals fill an XP bar and each level offers three cards; all of that resets when the stage ends. **Across the run**, gold buys repeatable power-ups in the armory that last until the run is over. Each layer is a handful of formulas, and you can see all of them at once.
+
+## The concept
+
+### The XP curve
+
+The XP needed to go from level *L* to *L* + 1 on stage *S* is
+
+`round((16 + 11·L) × (1 + 0.12·(S − 1)))`
+
+It's **linear** in the level: each level costs 11 more than the one before. Linear curves keep level-ups coming at a steady beat as long as knockouts also speed up, which they do, because every card makes you stronger. An exponential curve would starve the late part of a stage; a flat one would bury you in cards.
+
+The stage factor raises the whole curve by 12% per stage, so stage 10 asks 2.08 times as much XP per level as stage 1. Later stages have more foes and tougher kinds that drop more crystals (a brute is worth 5, an archer 2, a shield bearer 3), so the factor keeps the number of cards per stage roughly steady.
+
+### Three cards, three rarities
+
+Each card in an offer rolls its rarity on its own: Common 70%, Rare 24%, Epic 6%. Rarity multiplies the card's value: ×1, ×1.6 or ×2.4. So with three cards:
+
+- the chance that at least one is Rare or better is 1 − 0.7³ ≈ 66%,
+- the chance that at least one is Epic is 1 − 0.94³ ≈ 17%,
+- an average card is worth 0.7 + 0.24 × 1.6 + 0.06 × 2.4 = 1.228 times its base.
+
+That's the sweet spot for "pick one of three": most offers contain something exciting, and a good offer is a real decision between a rare card you don't need and a common one you do.
+
+<ProgressionLab client:visible view="progression" />
+
+<Aside type="tip" title="Try it">
+Set the stage to 1 and move the level slider from 1 to 8. Reaching level 5 takes 174 XP: about 174 skeletons or goblins. Now pick **Thick Hide** in the card menu and compare its Epic value (43 max HP) with a Common Sharpened Steel (12% damage). Which would you take at low health?
+</Aside>
+
+## In the game
+
+### The curve, and banking several levels
+
+<SourceExcerpt file="survivor.ts" start="/** XP needed to go from" end="const xpToNext" title="survivor.ts · xpToNext" />
+
+<SourceExcerpt file="survivor.ts" start="function addXp" title="survivor.ts · addXp" />
+
+The `while` loop matters: one big crystal can cross more than one level. Each extra level goes into `pendingLevels`, and `updateSurvivor` hands them out one offer at a time. The `xpMult` comes from the shop's Old Tome power-up.
+
+What a knockout is worth is a table too:
+
+<SourceExcerpt file="survivor.ts" start="/** XP dropped per kill." end="const XP_BY_KIND" title="survivor.ts · XP per foe" />
+
+### Rarity
+
+<SourceExcerpt file="survivorUpgrades.ts" start="export const RARITY" title="survivorUpgrades.ts · RARITY" />
+
+<SourceExcerpt file="survivorUpgrades.ts" start="function rollRarity" title="survivorUpgrades.ts · rollRarity" />
+
+This is a standard **weighted pick**: draw a number from 0 to 100, subtract each weight in turn, and stop when it goes below zero. The weights don't have to add up to 100 for the idea to work, but here they do, so each weight is also a percentage.
+
+### Building the offer
+
+<SourceExcerpt file="survivorUpgrades.ts" start="export function makeOffer" title="survivorUpgrades.ts · makeOffer" />
+
+`pool.splice` removes each picked upgrade, so an offer never shows the same card twice. The card's text is built from its `desc` with `{v}` replaced by the scaled value, so the number on the card is always the number you get.
+
+### The armory
+
+Between stages, the armory sells ten repeatable stat power-ups, each up to five levels. They raise the same fields the cards raise (`damageMult`, `attackSpeedMult`, `critChance` and so on), so the two layers stack without any special cases. The price rule:
+
+<SourceExcerpt file="shopUpgrades.ts" start="export function statCost" title="shopUpgrades.ts · statCost" />
+
+With `PRICE_GROWTH` at 1.5, a power-up whose first level costs 120 gold costs 120, 180, 270, 405 and 610 for its five levels, 1,585 in all. Each visit features one deal at 30% off (`DEAL_OFF`). Rounding to 5 keeps prices readable.
+
+## Build it
+
+Both layers fit in one small module. This is a cut-down copy of the game's formulas you can drop into any project:
+
+```ts
+type Rarity = {label: string; weight: number; mult: number};
+const RARITY: Rarity[] = [
+  {label: 'Epic', weight: 6, mult: 2.4},
+  {label: 'Rare', weight: 24, mult: 1.6},
+  {label: 'Common', weight: 70, mult: 1},
+];
+
+/** XP from level `level` to the next on stage `stage` (survivor.ts xpToNext). */
+export const xpToNext = (level: number, stage: number) => Math.round((16 + level * 11) * (1 + 0.12 * (stage - 1)));
+
+/** Weighted pick (survivorUpgrades.ts rollRarity). */
+export function rollRarity(rnd = Math.random): Rarity {
+  let r = rnd() * RARITY.reduce((s, x) => s + x.weight, 0);
+  for (const x of RARITY) {
+    r -= x.weight;
+    if (r <= 0) return x;
+  }
+  return RARITY[RARITY.length - 1];
+}
+
+/** Three distinct cards, each with its own rarity (survivorUpgrades.ts makeOffer). */
+export function makeOffer<T extends {base: number}>(cards: T[], rnd = Math.random) {
+  const pool = [...cards];
+  const out: {card: T; rarity: Rarity; value: number}[] = [];
+  while (out.length < 3 && pool.length) {
+    const card = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
+    const rarity = rollRarity(rnd);
+    out.push({card, rarity, value: card.base * rarity.mult});
+  }
+  return out;
+}
+
+/** Price of the next level of a repeatable power-up (shopUpgrades.ts statCost). */
+export const statCost = (baseCost: number, level: number, growth = 1.5) => Math.max(5, Math.round((baseCost * growth ** level) / 5) * 5);
+```
+
+Passing `rnd` in makes all three testable: give them a seeded generator and the same offers come out every run.
+
+## Pitfalls
+
+<Aside type="caution" title="Two layers, one stat, multiply carefully">
+Cards add to `damageMult` (`s.damageMult += v`) but *multiply* attack speed (`s.attackSpeedMult *= 1 + v`). Adding is gentle when many bonuses stack; multiplying compounds. Pick one rule per stat, write it in one place, and make sure the shop and the cards follow the same one, as they do here.
+</Aside>
+
+<Aside type="caution" title="Caps belong in the formula">
+Crit chance stops at 75% and the special's cooldown never drops below 2 seconds, both inside the `apply` functions. Without caps, a lucky run of Epic cards produces a hero who crits every hit, and the balance you measured no longer exists.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out by hand how much XP it takes to reach level 6 on stage 4. Check it in the lab.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Change the weights in the Build it code to 60/30/10. What's the new chance of at least one Epic in an offer, and the new average card value? Would you raise or lower the XP curve to compensate?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Replace the `while` in `addXp` with an `if`. Collect a brute's crystals when the bar is nearly full. What happens to the extra XP, and how would a player notice?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'How much XP does level 1 → 2 take on stage 1?',
+      options: ['16', '27', '38', '11'],
+      answer: 1,
+      why: '16 + 11 × 1 = 27, and the stage factor is 1 on stage 1.',
+    },
+    {
+      q: 'What is the chance an offer shows at least one Epic card?',
+      options: ['6%', 'About 17%', '18%', 'About 34%'],
+      answer: 1,
+      why: 'Each card is Epic 6% of the time, so the chance none of three is Epic is 0.94³ ≈ 0.83.',
+    },
+    {
+      q: 'Why does the XP curve rise with the stage?',
+      options: ['To slow players down on purpose', 'Later stages drop more XP, so they ask for more to keep the pace of cards steady', 'Because cards are stronger later', 'To make the shop matter'],
+      answer: 1,
+      why: 'More and tougher foes drop more crystals; the stage factor keeps level-ups at a similar beat.',
+    },
+    {
+      q: 'Which layer of progression lasts the whole run?',
+      options: ['The XP level', 'Upgrade cards', 'Armory power-ups', 'Crystals on the ground'],
+      answer: 2,
+      why: 'Level and cards reset every stage; shop power-ups stay until the run ends.',
+    },
+  ]}
+/>
+
+## Recap
+
+- XP per level is linear in the level and scaled 12% per stage; `addXp` banks several levels at once.
+- Each card rolls rarity on its own (70/24/6); rarity multiplies the value by 1, 1.6 or 2.4.
+- Shop power-ups stack on the same stat fields as cards, priced at base × 1.5 per level, rounded to 5.
+
+**Further reading:** [Pacing: stages, rushes and champions](/edgewrath-arena/design/pacing/) · [Object pools](/edgewrath-arena/weapons/object-pools/) (the crystal ring buffer) · [Game Programming Patterns: Data Locality](https://gameprogrammingpatterns.com/data-locality.html) · [Red Blob Games: probability and games](https://www.redblobgames.com/articles/probability/damage-rolls.html)
+
+<MarkComplete client:load />

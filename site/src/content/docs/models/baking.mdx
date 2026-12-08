@@ -1,0 +1,197 @@
+---
+title: Baking one geometry per material
+description: How bake() merges a bone's parts into one vertex-coloured geometry per material, so a hero is a few dozen draw calls and a whole crowd kind costs the same as one foe.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import PrimitiveBuilder from '../../../components/demos/models/PrimitiveBuilder.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Primitives and parts']} files={['crowd.tsx', 'heroRig.tsx']} />
+
+<Objectives>
+- Explain what a draw call is and why a model made of 80 meshes is expensive even when it's small.
+- Merge many parts into one indexed geometry, moving each part's colour onto its vertices.
+- Group parts by bone and by material key, and say why each grouping is needed.
+- Read `bake()`, `createMaterials()` and `buildRig()` in `crowd.tsx` and follow a part from list to screen.
+</Objectives>
+
+## Why it matters
+
+The skeleton from the last lesson has 77 parts across its five bones. Drawn the simple way, one mesh per part, a single skeleton would cost 77 draw calls, and 150 of them would be over eleven thousand per frame, before shadows. A phone's browser can't keep up with that: each draw call is a round trip of state changes through WebGL, and it's the CPU side of that trip, not the triangles, that runs out first.
+
+EdgeWrath gets the whole hero, with both weapons, down to a few dozen draw calls, and every kind of foe in the horde costs the same handful of draw calls whether three are on screen or 150. The trick is to do the work once, when the model is built: merge the parts that always move together and share a material into a single geometry, and let the colour ride along on the vertices.
+
+## The concept
+
+A draw call draws **one geometry with one material**. So two questions decide what can be merged:
+
+- **Do these parts move together?** Parts on the same bone (the whole skull, helm and ribcage on the root; the whole forearm and its bracer) never move relative to each other, so their vertices can live in one buffer. Parts on different bones can't, because each bone turns on its own pivot.
+- **Do they use the same material?** A draw call uses one shader with one set of settings. Painted vinyl, metal and glowing eyes need three different materials, so each bone gets up to three geometries.
+
+Colour isn't a reason to split. Instead of a material per colour, every vertex carries its part's colour in a `color` attribute, and the material is told to use it (`vertexColors: true`). Fifteen colours on one bone, one draw call.
+
+Baking each part means: clone its geometry, move it to its place relative to the bone's pivot (with `applyMatrix4`, which transforms normals properly too), copy its positions and normals into one big array, write its colour once per vertex, and append its triangle indices offset by the vertex count so far.
+
+<PrimitiveBuilder client:visible startBaked />
+
+<Aside type="tip" title="Try it">
+Turn the bake off and on and read the draw calls. Then turn on "Colour each draw call": with the bake on, the whole body turns one flat colour and the metal another. Add five more `body` parts: the count doesn't move. Add one `glow` part to a figure that has none: it goes up by one.
+</Aside>
+
+## In the game
+
+Here's the whole of `bake()`. It's used for every crowd rig, every hero, Sir Bumbles and the weapons:
+
+<SourceExcerpt file="crowd.tsx" start="export function bake(parts: Part[], pivot: Vec3): Geometry {" title="crowd.tsx · bake()" />
+
+<Steps>
+1. `_m.compose(...)` builds one matrix from the part's position (minus the pivot, so the bone rotates about its joint), rotation and scale. The scratch objects `_m`, `_q`, `_e`, `_v`, `_s` and `_c` live at module level, so baking doesn't make a new matrix, quaternion or colour for every part.
+2. `g.applyMatrix4(_m)` moves the cloned vertices and fixes the normals in one call.
+3. The loop copies positions and normals and pushes the same colour for every vertex of the part.
+4. Indices are offset by `base`, the number of vertices already in the arrays, so each part's triangles still point at its own vertices.
+5. The clone and the original geometry are disposed. The part list is a recipe; once it's baked, only the merged geometry is kept.
+</Steps>
+
+The three materials are shared by everything a renderer bakes:
+
+<SourceExcerpt file="crowd.tsx" start="export function createMaterials()" title="crowd.tsx · the three material keys" />
+
+The glow material is unlit and skips tone mapping, and `glow.color.setScalar(1.7)` multiplies every vertex colour by 1.7. That pushes eyes and gems above 1.0, past the bloom's threshold, which is the subject of [Post-processing](/edgewrath-arena/lighting/post-processing/).
+
+`buildRig()` puts the two groupings together for the horde. For every bone, for every material key that bone uses, it bakes the matching parts and wraps the result in an `InstancedMesh` with room for 160 copies:
+
+<SourceExcerpt file="crowd.tsx" start="function buildRig(rig: Rig" end="return {rig, bones, meshes};" title="crowd.tsx · buildRig()" />
+
+The skeleton has five bones: its root uses all three keys, its arms use `body` and `metal`, and its legs only `body`, so it comes to nine instanced meshes. That's nine draw calls (plus the shadow pass) for every skeleton on screen together, instead of 77 for each one. Each frame the renderer writes one matrix per foe per mesh (and an instance colour, which is how the white hit flash works without touching the shared material). [Draw calls and instancing](/edgewrath-arena/performance/draw-calls-and-instancing/) covers that half of the story.
+
+The heroes bake exactly the same way, but into ordinary meshes, since there's only one of each on screen:
+
+<SourceExcerpt file="heroRig.tsx" start="const baked = useMemo(() => {" end="}, [classId, armorKey, materials, look]);" title="heroRig.tsx · baking a hero per bone and material" />
+
+Gear and rival looks only change which parts go into the list, so putting on a hat is a re-bake, not a new mesh. The `armorKey` string stands in for the gear array so that a new array holding the same pieces doesn't trigger one.
+
+## Build it
+
+A compact `bake()` for your own projects, with the same steps and no game types:
+
+```ts
+import * as THREE from 'three';
+
+type Vec3 = [number, number, number];
+interface Part {geo: THREE.BufferGeometry; color: string; pos?: Vec3; rot?: Vec3; scale?: Vec3}
+
+const m = new THREE.Matrix4();
+const q = new THREE.Quaternion();
+const e = new THREE.Euler();
+const v = new THREE.Vector3();
+const s = new THREE.Vector3();
+const c = new THREE.Color();
+
+/** Merge parts into one indexed, vertex-coloured geometry, positioned relative to `pivot`. */
+export function bake(parts: Part[], pivot: Vec3 = [0, 0, 0]) {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+  for (const p of parts) {
+    const g = p.geo.clone();
+    const [x, y, z] = p.pos ?? [0, 0, 0];
+    m.compose(v.set(x - pivot[0], y - pivot[1], z - pivot[2]), q.setFromEuler(e.set(...(p.rot ?? [0, 0, 0]))), s.set(...(p.scale ?? [1, 1, 1])));
+    g.applyMatrix4(m);
+    const P = g.getAttribute('position'), N = g.getAttribute('normal');
+    const base = pos.length / 3;
+    c.set(p.color);
+    for (let i = 0; i < P.count; i++) {
+      pos.push(P.getX(i), P.getY(i), P.getZ(i));
+      nor.push(N.getX(i), N.getY(i), N.getZ(i));
+      col.push(c.r, c.g, c.b);
+    }
+    const I = g.getIndex();
+    if (I) for (let i = 0; i < I.count; i++) idx.push(base + I.getX(i));
+    else for (let i = 0; i < P.count; i++) idx.push(base + i);
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  return out;
+}
+
+// Use it with a material that reads the vertex colours:
+// new THREE.Mesh(bake(bodyParts), new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.72}));
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Baked parts can't change on their own">
+Once merged, a part has no identity: you can't recolour just the belt or hide just the helm. EdgeWrath works around it three ways: re-bake when the part list changes (gear), tint the whole shared material (`tintMaterial` in `arenaThemes.ts`, for themed arenas), or use per-instance colour (the hit flash). Anything that must move separately belongs on its own bone.
+</Aside>
+
+<Aside type="caution" title="Bake relative to the pivot">
+Forget to subtract the pivot and the bone still draws in the right place at rest, but it rotates about the model's origin at the feet, so an arm swings in a huge arc round the ankles. `bake()` takes the pivot for exactly this reason.
+</Aside>
+
+<Aside type="caution" title="Keep the material keys few">
+Every new key is another draw call on every bone that uses it. The game has three. If you're tempted by a fourth (say, "gold"), check whether a colour on `metal` would do.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, build a figure that uses all three keys and predict the baked draw-call count (remember the floor) before you turn the bake on.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Extend the small `bake()` above to accept non-indexed geometries mixed with indexed ones, and test it with a `THREE.BoxGeometry().toNonIndexed()`.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In your own copy, remove the `- pivot[...]` from the position and bake an arm with pivot `[0.38, 1.38, 0]`. Put it in a group at the pivot and rotate the group. Where does the arm go, and why?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What can a single draw call use?',
+      options: ['Any number of materials', 'One geometry and one material', 'One colour', 'One triangle'],
+      answer: 1,
+      why: 'Each draw call binds one geometry and one shader with its settings, which is why parts are grouped by material key.',
+    },
+    {
+      q: 'Fifteen differently coloured body parts on one bone bake into…',
+      options: ['Fifteen meshes', 'Three meshes', 'One mesh, with the colours on its vertices', 'One mesh per colour'],
+      answer: 2,
+      why: 'Colour moves into the vertex colour attribute, so parts sharing a bone and a material key become one geometry.',
+    },
+    {
+      q: 'Why can’t the whole skeleton be one geometry?',
+      options: ['It has too many triangles', 'Its arms and legs move separately from the body', 'WebGL can’t draw bones', 'Its eyes need textures'],
+      answer: 1,
+      why: 'Each bone turns on its own pivot, so only parts on the same bone can share a buffer.',
+    },
+    {
+      q: 'How does a foe flash white when it’s hit if the material is shared by every foe?',
+      options: ['A new material is made for it', 'Its geometry is re-baked', 'Per-instance colour on the InstancedMesh', 'The whole crowd flashes'],
+      answer: 2,
+      why: 'The renderer writes a brighter instance colour for that foe only; the shared material never changes.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Draw calls, not triangles, are the first limit on phones: one geometry plus one material per call.
+- Merge parts that share a bone and a material key; carry colour on the vertices.
+- `bake()` composes each part's transform relative to the pivot, copies its vertices, colours and offset indices, then throws the recipe away.
+
+**Further reading:** [three.js docs: BufferGeometryUtils.mergeGeometries](https://threejs.org/docs/#examples/en/utils/BufferGeometryUtils) · [WebGL Fundamentals: drawing multiple things](https://webglfundamentals.org/webgl/lessons/webgl-drawing-multiple-things.html) · [Next: rigs and key-pose animation](/edgewrath-arena/models/rigs-and-poses/)
+
+<MarkComplete client:load />

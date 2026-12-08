@@ -1,0 +1,190 @@
+---
+title: Quality tiers
+description: How EdgeWrath picks Potato, Balanced or High from device hints, then quietly steps down when the frame rate stays low, without flapping between tiers.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import QualityTierLab from '../../../components/demos/performance/QualityTierLab.tsx';
+
+<LessonHeader time="25 min" level="Intermediate" prereqs={['Draw calls and instancing', 'Post-processing']} files={['quality.ts', 'lookdev.tsx', 'Game.tsx']} />
+
+<Objectives>
+- Group the expensive rendering settings into a small number of named presets.
+- Pick a sensible starting tier from device hints, erring low.
+- Write a frame-time monitor that steps down only on sustained slowness, ignoring hitches and shader compiles.
+- Let a player's own choice override the automatic one, and save it safely.
+</Objectives>
+
+## Why it matters
+
+EdgeWrath runs on Google Playground, so the same build must work on a gaming desktop and on a three-year-old phone. The settings that cost the most (render resolution, shadow maps, bloom and ambient occlusion, anti-aliasing) are exactly the ones that make the game look its best on a big screen. You can't pick one set of values that suits both.
+
+A settings menu helps players who know to look for it, but most won't. So the game needs to start somewhere sensible and adjust itself, and it has to do that without ever making things worse: no flicking between tiers, no stepping down because of one slow frame while a tab loaded in the background.
+
+## The concept
+
+Three ideas work together:
+
+<Steps>
+1. **Presets, not sliders.** A tier is a bundle of settings chosen to look right together. Three tiers are enough to cover the range and few enough to test.
+2. **A cautious first guess.** Read cheap hints (memory, CPU cores, touch screen, the GPU's name) and start on the tier you're fairly sure the device can manage. Guess low: a guess that's too low only looks plainer (and the player can raise it in the menu), while one that's too high means stutter for the first seven seconds or more, then a rebuild mid-fight.
+3. **A slow, one-way monitor.** Average frame time over a few seconds. If it's too slow, step down one tier, then wait for things to settle before measuring again. Ignore frames that are obviously not rendering cost.
+</Steps>
+
+The "one-way" part is what prevents flapping. If Auto could also step up, a device on the edge would go up, run slowly, go down, run fast, go up again, forever, recompiling shaders and rebuilding render targets every few seconds. Stepping only down means at most two changes per session.
+
+Here's the monitor's rule running live. The demo burns real CPU time each frame to stand in for a heavy scene, with lower tiers burning less:
+
+<QualityTierLab client:visible />
+
+<Aside type="tip" title="Try it">
+Set the weight to about 20 ms. On a 60 Hz screen, frames now take two refreshes (33 ms) and the bars climb above the dashed line. Count the seconds: 3 s of settling, then a 4 s window, then the step to Balanced and another 3 s settle. Now press "Simulate a tab switch" while it's measuring: the 400 ms frame is ignored rather than dragging the average up.
+</Aside>
+
+## In the game
+
+The three presets live in `quality.ts`. Each sets the canvas pixel-ratio range, shadows and their map size, bloom (which in EdgeWrath means the whole post-processing chain) and multisampling:
+
+<SourceExcerpt file="quality.ts" start="export const QUALITY_PRESETS" title="quality.ts · the three tiers" />
+
+The first guess errs low. Very low memory or very few cores means Potato; phones need a known-capable GPU name to get Balanced; desktops with an obviously strong GPU get High:
+
+<SourceExcerpt file="quality.ts" start="export function detectQualityTier(): QualityTier {" title="quality.ts · detectQualityTier" />
+
+The monitor's numbers are named constants with the reason beside each:
+
+<SourceExcerpt file="quality.ts" start="// Auto mode steps down one tier" end="const AUTO_SETTLE_SEC = 3;" title="quality.ts · Auto mode constants" />
+
+`1000 / 42` is about 23.8 ms: the game steps down if it averages under 42 frames per second. That sits comfortably below 60 so a device that's mostly smooth isn't punished, and above 30 so a struggling one is helped before it feels sluggish. And here's the monitor itself, mounted once inside the `<Canvas>`:
+
+<SourceExcerpt file="quality.ts" start="export function QualityMonitor(): null {" title="quality.ts · QualityMonitor" />
+
+Follow one frame through it:
+
+<Steps>
+1. If the player picked a tier by hand, do nothing. Manual always wins.
+2. If the tier changed since last time, restart: 3 s of settling and an empty window. A tier change remounts the post-processing and the environment map, and the next few frames are slow while shaders compile; measuring them would cause a second, unfair step down.
+3. A frame over 250 ms is a tab switch or a loading hitch: skip it entirely.
+4. Otherwise add it to the window. After 4 s, compare the average with 23.8 ms and step down one tier if it's slower and there's a tier below.
+</Steps>
+
+Rendering code reads the active preset with `useQuality()` and reacts to it. `PostEffects` in `lookdev.tsx` renders nothing on Potato and keys the composer on the tier so its render targets rebuild cleanly:
+
+<SourceExcerpt file="lookdev.tsx" start="export function PostEffects() {" end="const high = preset.tier === 'high';" title="lookdev.tsx · PostEffects follows the tier" />
+
+And the game's `<Canvas>` takes its pixel-ratio range straight from the preset:
+
+<SourceExcerpt file="Game.tsx" start="<CanvasErrorBoundary>" end="style={{width: '100%', height: '100%'}}>" title="Game.tsx · the Canvas uses the preset's dpr" />
+
+The player's choice is stored in `localStorage` under `edgewrath_quality_v1`, inside `try`/`catch`, because private browsing and sandboxed frames (like Playground's) can throw on any storage access. If nothing is saved, the creator's `defaultQuality` setting from the Game Editor is the default.
+
+## Build it
+
+The monitor on its own, independent of React, so you can drive it from any loop. Call `step(deltaSeconds)` every frame; it returns the new tier when it steps down:
+
+```ts
+export type Tier = 'low' | 'medium' | 'high';
+const ORDER: Tier[] = ['low', 'medium', 'high'];
+
+export function createAutoQuality(start: Tier, {windowSec = 4, slowMs = 1000 / 42, ignoreMs = 250, settleSec = 3} = {}) {
+  let tier = start;
+  let settle = settleSec;
+  let elapsed = 0;
+  let frames = 0;
+  return {
+    get tier() {
+      return tier;
+    },
+    step(delta: number): Tier | null {
+      if (delta * 1000 > ignoreMs) return null; // a hitch, not rendering cost
+      if (settle > 0) return ((settle -= delta), null);
+      elapsed += delta;
+      frames++;
+      if (elapsed < windowSec) return null;
+      const avgMs = (elapsed * 1000) / frames;
+      elapsed = frames = 0;
+      const i = ORDER.indexOf(tier);
+      if (avgMs <= slowMs || i === 0) return null;
+      tier = ORDER[i - 1];
+      settle = settleSec; // let shaders recompile before measuring again
+      return tier;
+    },
+  };
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Measuring the shader compile">
+Changing tiers rebuilds render targets and recompiles shaders, and the next frames can be very slow. Without the settle time, the monitor sees those frames and steps down again straight away. Always pause measurement after a change.
+</Aside>
+
+<Aside type="caution" title="Counting background tabs">
+`requestAnimationFrame` stops in a hidden tab, and the first frame back reports a huge delta. Average that in and a player who checked their messages gets Potato. Throw such frames away.
+</Aside>
+
+<Aside type="caution" title="Overriding the player">
+If someone picks High on purpose, Auto must leave them alone, even if the frame rate is poor. They may prefer looks to smoothness, and silently undoing their choice feels broken.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out from `QUALITY_PRESETS` how many pixels the canvas renders on a 390 × 844 phone with a device pixel ratio of 3, on Potato and on High. (R3F clamps the range to the device's own ratio.) How many times more pixels is High?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add "step up" to the Build it monitor, but only if the last five windows were all under half the threshold, and never more than once per session. Explain why this is safer than a plain step-up rule.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the QualityTierLab source, set `AUTO_SETTLE_SEC` to 0 and make the tab-switch button burn 200 ms instead of 400 (under the ignore limit). Press it once while on High with a light scene. What happens, and which two safety rules did you just remove?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does Auto mode only ever step down?',
+      options: ['Stepping up is not possible in WebGL', 'To avoid flapping between tiers on a device near the threshold', 'Because High is never needed', 'To save battery'],
+      answer: 1,
+      why: 'A two-way rule would bounce between tiers, recompiling shaders each time. One-way means at most two changes.',
+    },
+    {
+      q: 'What frame rate does the 1000 / 42 threshold correspond to?',
+      options: ['24 fps', '30 fps', '42 fps', '60 fps'],
+      answer: 2,
+      why: 'An average frame slower than 1000/42 ≈ 23.8 ms means under 42 frames per second.',
+    },
+    {
+      q: 'A frame takes 400 ms because the player switched tabs. What does QualityMonitor do with it?',
+      options: ['Steps down immediately', 'Adds it to the average', 'Ignores it', 'Resets to High'],
+      answer: 2,
+      why: 'Frames over AUTO_IGNORE_FRAME_MS (250 ms) are tab switches or loading hitches, not rendering cost.',
+    },
+    {
+      q: 'Why does detectQualityTier err low?',
+      options: ['Low always looks better', 'A low guess only looks plainer, while a high guess on a weak device stutters until Auto steps down and rebuilds', 'Phones report fake GPU names', 'Auto can only step up'],
+      answer: 1,
+      why: 'Too high costs at least 3 s of settling plus a 4 s window of poor frames and a rebuild. Too low costs some looks, and the player can still choose a higher tier by hand.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Bundle the expensive settings into a few named tiers.
+- Guess a starting tier from cheap device hints, erring low.
+- Step down only on a sustained slow average, ignore hitches, and let things settle after every change.
+- A manual choice beats Auto, and storage access is always wrapped in `try`/`catch`.
+
+**Further reading:** [MDN: requestAnimationFrame](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame) · [R3F: scaling performance (adaptive performance)](https://r3f.docs.pmnd.rs/advanced/scaling-performance) · [MDN: Navigator.deviceMemory](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/deviceMemory)
+
+<MarkComplete client:load />

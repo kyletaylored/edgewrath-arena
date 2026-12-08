@@ -1,0 +1,204 @@
+---
+title: 'Feel: hit-stop and smoothing'
+description: How a fraction of a second of slow motion makes big hits land, and how exponential smoothing makes movement, turning and the camera feel the same at any frame rate.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import SmoothingLab from '../../../components/demos/game-loop/SmoothingLab.tsx';
+import LoopStepper from '../../../components/demos/game-loop/LoopStepper.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['requestAnimationFrame and delta time']} files={['feel.tsx', 'components/TouchControls.tsx', 'Game.tsx']} />
+
+<Objectives>
+- Add hit-stop by scaling the frame's delta, and choose which moments deserve it.
+- Write exponential smoothing, `cur + (target - cur) * (1 - Math.exp(-rate * dt))`, and explain why it's frame-rate independent.
+- Recognise the frame-rate-dependent lerp, and its close cousin `Math.min(1, rate * dt)`.
+- Read the game's movement, turning and camera code as three uses of the same idea.
+</Objectives>
+
+## Why it matters
+
+Two games can have identical rules and feel completely different. One snaps the hero to full speed the instant you touch the stick, turns it on the spot, bolts the camera to its head, and plays a champion's defeat at the same pace as a goblin's. The other eases into motion over a few hundredths of a second, swings the hero round, lets the camera trail a little and lean ahead, and freezes for a heartbeat when something big goes down. Nothing about the second one is more complicated. It's a handful of numbers in two small patterns: **hit-stop** and **smoothing**.
+
+Both patterns touch time, so both have to be written carefully. A hit-stop that freezes the wrong clock breaks timers; a smoothing formula that ignores `dt` makes the game feel heavier on a 60 Hz screen than on a 120 Hz one.
+
+## The concept
+
+### Hit-stop
+
+Hit-stop (or hit-pause) is a brief slow-down at the moment of impact. Fighting games use it so you *feel* a hit connect. EdgeWrath does it by scaling the frame's delta: for a few hundredths of a second, every system that moves by `dt` moves at 6% speed. It's not zero, so motion never quite freezes, which reads as weight rather than a hitch. Two rules keep it sane:
+
+- **Count the hit-stop in real time.** The hit-stop timer must tick down by the unscaled delta, or a 0.22 s stop at 6% speed would last almost four seconds.
+- **Save it for moments that matter.** A stop on every knockout would make a crowd of 150 feel like wading through treacle. EdgeWrath stops for champions, briefly for brutes, briefly when the hero is hurt, and for specials.
+
+You can try it in the loop demo from the first lesson: press "Hit-stop (0.22 s)" and watch the dot and the `used` delta.
+
+<LoopStepper client:visible />
+
+### Exponential smoothing
+
+To make a value ease toward a target (a velocity toward the stick's speed, a camera toward the hero), the obvious code is a lerp per frame: `cur += (target - cur) * 0.2`. It closes 20% of the gap each frame. That's the trap: "each frame" means twice as often at 120 Hz, so the value gets there faster on faster screens.
+
+The fix comes from asking what the lerp is trying to be. "Close a fixed share of the gap per unit of time" is the differential equation `dx/dt = rate * (target - x)`, whose exact solution over a step of `dt` seconds is:
+
+```ts
+cur = cur + (target - cur) * (1 - Math.exp(-rate * dt));
+```
+
+Because it's exact, running it once with `dt = 1/30` or twice with `dt = 1/60` gives the same answer. `rate` is per second: after `t` seconds, the share of the gap left is `Math.exp(-rate * t)`, and the **half-life** is `Math.LN2 / rate`. The game's movement rate of 14 halves the gap every 0.05 s.
+
+The lab below runs both side by side at a simulated 30, 60 or 120 fps. The blue lerp is tuned to match the gold one at exactly 60 fps.
+
+<SmoothingLab client:visible />
+
+<Aside type="tip" title="Try it">
+At 60 fps both heroes cover 75% of the jump in the first 0.1 s. Move the frame rate to 30: gold still covers 75%, blue drops to about 50%. At 120 fps blue races ahead to about 94%. Now try a low rate, such as 4, to feel how "heavy" a smoothing rate can make a character.
+</Aside>
+
+There's a cheaper cousin you'll see in the wild: `cur += (target - cur) * Math.min(1, rate * dt)`. It's the first term of the exponential's series, so for small `rate * dt` it's almost identical (rate 3 at 60 fps: 0.0500 against 0.0488), and it does use `dt`. It drifts at high rates or long frames, and the `Math.min` stops it overshooting when `rate * dt` passes 1.
+
+## In the game
+
+### Hit-stop in feel.tsx
+
+The whole mechanism is a module-level timer and one function that the frame loop calls on its delta:
+
+<SourceExcerpt file="feel.tsx" start="/** Time scale during a hit-stop." end="const CAMERA_LEAD_RATE = 3;" title="feel.tsx · the constants" />
+
+<SourceExcerpt file="feel.tsx" start="/** Starts (or extends) a hit-stop" end="feel.hurt = 1;" title="feel.tsx · starting, scaling and choosing hit-stops" />
+
+<Steps>
+1. `hitStop(seconds)` uses `Math.max`, so overlapping hits extend the stop instead of stacking it.
+2. `feelTimeScale(dt)` ticks `feel.freeze` down by the frame's capped real delta, then returns `dt * 0.06`. The main loop calls it as `feelTimeScale(Math.min(delta, 0.08))`, so the cap comes first.
+3. `feelOnKill` gives champions (`'dragon'` and `'rival'`) 0.22 s, brutes 0.05 s and the horde nothing. `feelOnPlayerHit` adds 0.06 s and fires the red screen-edge pulse, which is how the game says "you were hurt" without any blood.
+</Steps>
+
+One subtlety: the physics world runs on its own fixed 1/60 s step, so a hit-stop doesn't slow it. The hero's body keeps the velocity it had, while foes, shots, sparks and timers, which all move by the scaled `dt`, slow to a crawl. At 0.22 s that's invisible, and it means the hero never feels stuck.
+
+### One formula, three jobs
+
+The game's smoothing helper is a one-liner in the touch controls module:
+
+<SourceExcerpt file="components/TouchControls.tsx" start="export function approach(" title="components/TouchControls.tsx · approach()" />
+
+**Movement.** The hero's velocity eases toward the input direction times the class speed, at `moveSmoothRate` (14):
+
+<SourceExcerpt file="Game.tsx" start="const smoothRate = getConfig('moveSmoothRate');" end="sim.velZ = approach(" title="Game.tsx · easing the velocity" />
+
+**Turning.** The hero turns toward its aim (rate 16) or its walking direction (rate 9), with the shortest-way-round angle and a top speed of 14 rad/s. This one uses the `Math.min(1, rate * dt)` cousin, clamped:
+
+<SourceExcerpt file="Game.tsx" start="sim.aimHold = Math.max(0, sim.aimHold - dt);" end="sim.rotY += THREE.MathUtils.clamp(" title="Game.tsx · easing the turn" />
+
+**Camera.** The camera tracks a focus point: the hero plus a look-ahead lead from `cameraLead`, smoothed with the exact exponential at `CAMERA_FOLLOW_RATE` (9), then shaken by a timer that tapers over the last quarter second:
+
+<SourceExcerpt file="Game.tsx" start="const stepCamera = () => {" end="camera.lookAt(_camLookAt);" title="Game.tsx · stepCamera" />
+
+<SourceExcerpt file="feel.tsx" start="export function cameraLead" title="feel.tsx · the camera's look-ahead" />
+
+The lead is the hero's velocity times 0.32 s, capped at 2.2 m, so the camera shows more of where you're heading. It uses the `Math.min(1, rate * dt)` form at rate 3, where the difference from the exponential is a fraction of a percent per frame.
+
+## Build it
+
+A tiny "feel" module you can drop into any loop:
+
+```ts
+// Hit-stop: scale time, count the stop in real time.
+const STOP_SCALE = 0.06;
+let freeze = 0;
+export const hitStop = (seconds: number) => void (freeze = Math.max(freeze, seconds));
+export function timeScale(dt: number) {
+  if (freeze <= 0) return dt;
+  freeze -= dt; // real time, not scaled
+  return dt * STOP_SCALE;
+}
+
+// Exponential smoothing: frame-rate independent. rate is per second; half-life = Math.LN2 / rate.
+export const approach = (cur: number, target: number, rate: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+
+// Smooth an angle the short way round.
+export function approachAngle(cur: number, target: number, rate: number, dt: number) {
+  const diff = ((((target - cur + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+  return cur + diff * (1 - Math.exp(-rate * dt));
+}
+
+// In the frame loop:
+//   const dt = timeScale(Math.min(delta, 0.08));
+//   hero.vx = approach(hero.vx, input.x * hero.speed, 14, dt);
+//   cam.x = approach(cam.x, hero.x, 9, dt);
+//   on a champion knockout: hitStop(0.22);
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Hit-stop that scales its own timer">
+If the stop's countdown uses the scaled delta, a 0.22 s stop at 6% lasts 3.7 s. Tick the timer down by the real delta, as `feelTimeScale` does, before returning the scaled one.
+</Aside>
+
+<Aside type="caution" title="Smoothing angles as plain numbers">
+Easing from 3.1 rad to -3.1 rad as numbers swings the hero almost all the way round the wrong way. Take the shortest difference first, as the turning code does with `euclideanModulo`, and smooth that.
+</Aside>
+
+<Aside type="caution" title="Too much smoothing on input">
+Every bit of smoothing on the hero is latency between the thumb and the screen. A movement rate of 14 reaches 90% of the target speed in about 0.16 s; drop it to 4 and it takes over half a second, which feels like the hero is on ice. Smooth the camera generously, the hero lightly.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Work out the half-life of each smoothing rate in this lesson (14, 16, 9 and 3). Which one settles slowest, and why is it the right choice for that job?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+In the SmoothingLab code, add a third hero that uses `Math.min(1, rate * dt)`. At which combinations of rate and frame rate does it visibly disagree with the exponential one?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change the Build it `timeScale` to tick `freeze` down by the scaled delta. Trigger `hitStop(0.22)` and time how long the slow motion lasts. Then make two hit-stops overlap with `freeze += seconds` instead of `Math.max` and see what a crowd of brutes does to it.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why is the hit-stop time scale 0.06 and not 0?',
+      options: ['Zero would divide by zero', 'So motion never fully freezes, which reads as weight rather than a hitch', 'Physics needs it', 'To save battery'],
+      answer: 1,
+      why: 'feel.tsx says so: not zero, so motion never fully freezes.',
+    },
+    {
+      q: 'Which formula gives the same result at 30, 60 and 120 fps?',
+      options: ['cur += (t - cur) * 0.2', 'cur += (t - cur) * (1 - Math.exp(-rate * dt))', 'cur = t', 'cur += (t - cur) / dt'],
+      answer: 1,
+      why: 'It’s the exact solution of easing at a fixed rate per second, so one long step equals two short ones.',
+    },
+    {
+      q: 'Which knockouts trigger a hit-stop?',
+      options: ['Every foe', 'Champions (0.22 s) and brutes (0.05 s)', 'Only the dragon', 'None; only the hero being hurt'],
+      answer: 1,
+      why: 'feelOnKill stops for rivals and the dragon, briefly for brutes, and not at all for horde fodder, so crowds stay smooth.',
+    },
+    {
+      q: 'What is the half-life of a smoothing rate of 14 per second?',
+      options: ['About 0.05 s', 'About 0.5 s', '14 frames', '1/14 of a frame'],
+      answer: 0,
+      why: 'Half-life = ln 2 / rate = 0.693 / 14 ≈ 0.05 s.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Hit-stop scales the frame's delta to 6% for a moment, counted in real time, and only for hits that matter.
+- Exponential smoothing, `cur + (target - cur) * (1 - Math.exp(-rate * dt))`, is frame-rate independent; a fixed lerp per frame isn't.
+- EdgeWrath uses the same idea for velocity (rate 14), turning (16 and 9, capped at 14 rad/s) and the camera (9, plus a lead at 3).
+
+**Further reading:** [Rory Driscoll: frame-rate independent damping using lerp](https://www.rorydriscoll.com/2016/03/07/frame-rate-independent-damping-using-lerp/) · [Wikipedia: exponential smoothing](https://en.wikipedia.org/wiki/Exponential_smoothing) · [Game Programming Patterns: Game Loop](https://gameprogrammingpatterns.com/game-loop.html) · next: [Keyboard and mouse](/edgewrath-arena/controls/keyboard-and-mouse/)
+
+<MarkComplete client:load />

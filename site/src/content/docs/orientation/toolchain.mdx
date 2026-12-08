@@ -1,0 +1,166 @@
+---
+title: 'Toolchain: Vite, TypeScript and the dev pages'
+description: How the local harness is put together, what Vite and tsc each do, and how single-purpose dev pages let you test one piece of the game at a time.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import RepoMap from '../../../components/demos/orientation/RepoMap.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['Meet EdgeWrath', 'A tour of the repo']} files={['package.json', 'vite.config.ts', 'tsconfig.json', 'dev/main.tsx', 'dev/perf-overlay.ts']} />
+
+<Objectives>
+- Explain what Vite does in development and why the type check is a separate step.
+- Read the harness's `package.json` scripts and `vite.config.ts`.
+- Add a single-purpose dev page that renders one piece of the game.
+- Know when to use the dev server and when to use a built copy.
+</Objectives>
+
+## Why it matters
+
+A game is a lot of systems you can only judge by eye: does the swing look right, does the fire read as fire, does the HUD fit a phone. If the only way to see a change is to start a run, pick a class, survive two minutes and wait for the champion, you'll test far less than you should. EdgeWrath's answer is a fast dev server plus a set of tiny pages, each of which shows exactly one thing.
+
+There's a second reason. The game itself runs on Playground, where you can't run a type checker or a test. Everything that catches mistakes has to happen locally, before a change ships, so the local toolchain is the only safety net there is.
+
+## The concept
+
+**Vite** is a development server and bundler. In development it serves your source files to the browser as native ES modules, converting TypeScript and JSX on the fly with esbuild, one file at a time. That's why it starts in well under a second even for a large game: it never builds the whole thing up front. When you save a file, it pushes just that module to the open page (hot module replacement).
+
+The catch is that esbuild *strips* types without checking them. A typo in a type, or a missing field, still runs. So type checking is a separate command, `tsc --noEmit`, which reads the whole project and reports errors without writing any files.
+
+**Dev pages** are extra HTML entry points. Vite treats every `.html` file under its root as a page, each with its own script, so `dev/models.html` can import the hero rig and nothing else. Below, the map opens on the dev tools area; tap the others to see which areas each dev page exercises.
+
+<RepoMap client:visible initial="tools" />
+
+<Aside type="tip" title="Try it">
+For each area on the map, think of the dev page you'd open to check a change to it. Crowds: `models.html?solo=goblin` or `?crowd=150`. Arena: `themes.html` or `arena.html`. Effects: `fire.html`. Only the game loop and survivor rules really need a full run, which is what the bots in `dev/bench/` are for.
+</Aside>
+
+## In the game
+
+### The scripts
+
+<SourceExcerpt file="package.json" start='"scripts": {' title="package.json · scripts" />
+
+`dev` starts Vite, `typecheck` runs `tsc` against the root `tsconfig.json`, and the `docs` scripts run this course site with Astro. Dependencies are pinned close to what Playground provides, with one local exception: `@react-three/postprocessing` 3.0.2 (Playground's version) was published without its built files, so the harness uses 3.0.4, which has the same API.
+
+### The Vite config
+
+<SourceExcerpt file="vite.config.ts" start="export default defineConfig({" title="vite.config.ts" />
+
+Two lines do the work. `root: 'dev'` makes the `dev/` folder the web root, so `dev/index.html` is `/` and `dev/models.html` is `/models.html`; the game's own files are imported from one level up. And `PORT` lets several copies of the repo (git worktrees) run their own dev servers side by side.
+
+### The type check
+
+<SourceExcerpt file="tsconfig.json" start='"include"' end='"exclude"' title="tsconfig.json · what gets checked" />
+
+The root config checks every `.ts` and `.tsx` file except `node_modules`, this site and the build output. It runs with `strict` off but `strictNullChecks` on, a compromise that catches the most common runtime crash (reading a field of `undefined`) without demanding types everywhere in code that Playground's agent also edits.
+
+### Config before constants
+
+Every page that loads game code must fake the Playground host first. The course's demos share a one-line module for it:
+
+<SourceExcerpt file="site/src/lib/playgroundConfig.ts" start="import config from" end="(globalThis as any).playgroundConfig" title="site/src/lib/playgroundConfig.ts" />
+
+### Measuring without touching game code
+
+`dev/perf-overlay.ts` adds a frames-per-second, frame-time and draw-call readout to every dev page. It doesn't change the game: it wraps the WebGL context's draw methods and counts calls.
+
+<SourceExcerpt file="dev/perf-overlay.ts" start="// Local test harness only. Shows FPS" end="// Hide it with ?perf=0" title="dev/perf-overlay.ts" />
+
+## Build it
+
+Here's a complete new dev page that shows one hero class turning on the spot. Two files, both in `dev/`:
+
+```html
+<!-- dev/hero.html -->
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Hero turntable (local)</title></head>
+  <body style="margin: 0; background: #1c1410">
+    <div id="root" style="width: 100vw; height: 100vh"></div>
+    <script type="module" src="./hero.tsx"></script>
+  </body>
+</html>
+```
+
+```tsx
+// dev/hero.tsx
+import config from '../playground_config.json';
+(globalThis as any).playgroundConfig = config.values;
+
+// Dynamic import, so the config above is set before constants.ts loads.
+import('./hero-scene').then(({boot}) => boot(new URLSearchParams(location.search).get('hero') ?? 'monk'));
+```
+
+`hero-scene.tsx` would hold the `createRoot(...).render(<Canvas>…</Canvas>)` call and import the rig. Open `http://localhost:5199/hero.html?hero=bard` and you have a page that loads in a second and shows nothing but the thing you're changing.
+
+<Steps>
+1. Keep each dev page to one subject, with URL parameters for the variations (`?hero=`, `?cam=`, `?stage=`).
+2. Reuse the game's real components and materials, so what you see is what ships.
+3. Never import a dev page from game code. The `dev/` folder isn't uploaded.
+</Steps>
+
+## Pitfalls
+
+<Aside type="caution" title="Hot reload ruins long benchmarks">
+Vite reloads every open page when any source file changes, so a ten-minute benchmark running against the dev server can be silently restarted by an unrelated edit. For long runs, build an unminified copy (`npx vite build --minify false --outDir <dir>`) and serve that with `npx vite preview` on its own port.
+</Aside>
+
+<Aside type="caution" title="A passing build isn't a passing type check">
+Vite will happily serve code with type errors. Run `npm run typecheck` before you ship anything, and read the errors in your own files rather than assuming they're old noise.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Start the dev server, then open `models.html?hero=wizard&cam=front&attack=1` and `weapons.html`. Change one colour in `heroWizard.ts` and watch the model page update without a full reload.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Run two dev servers at once on different ports (`PORT=5201 npm run dev` in a second terminal). Open both and confirm each has its own perf overlay.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Add a field access on a value that might be `undefined` (for example `ARENA_STAGES.find((s) => s.level === 20).name`, since `find` can return `undefined`) to a scratch file. Does Vite serve it? Does `npm run typecheck` catch it? Which setting in `tsconfig.json` decides that?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does Vite start so quickly in development?',
+      options: ['It caches the last build', 'It serves files as native ES modules and converts them one at a time on request', 'It skips TypeScript files', 'It only loads index.html'],
+      answer: 1,
+      why: 'There’s no up-front bundle: each module is transformed when the browser asks for it.',
+    },
+    {
+      q: 'What does root: "dev" in vite.config.ts do?',
+      options: ['Builds only the dev folder', 'Makes dev/ the web root, so dev/models.html is served at /models.html', 'Hides dev/ from Playground', 'Turns on dev mode in React'],
+      answer: 1,
+      why: 'Vite serves its root folder at /, and every .html file in it is a page.',
+    },
+    {
+      q: 'Where should a long benchmark run?',
+      options: ['On the dev server, for live reload', 'On a built copy served by vite preview', 'Inside Playground', 'In the embedded Browser pane'],
+      answer: 1,
+      why: 'The dev server reloads open pages on any file change, which restarts runs in progress.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Vite serves and hot-reloads the game; `tsc --noEmit` checks types separately.
+- `dev/` is the web root, and each `.html` file there is a focused test page that sets up the fake host first.
+- Benchmarks run on a built copy, never the dev server.
+
+**Further reading:** [Vite guide: why Vite](https://vite.dev/guide/why) · [Vite: multi-page apps](https://vite.dev/guide/build#multi-page-app) · [TypeScript: strictNullChecks](https://www.typescriptlang.org/tsconfig/#strictNullChecks) · [Profiling with DevTools and the perf overlay](/edgewrath-arena/performance/profiling/)
+
+<MarkComplete client:load />

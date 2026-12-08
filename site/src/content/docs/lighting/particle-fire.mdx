@@ -1,0 +1,225 @@
+---
+title: Fake light and particle fire
+description: How every flame, spark, halo and glow on the floor in EdgeWrath is one instanced mesh drawn in one call, why flames cover what's behind them while sparks add light, and how bright cores reach the bloom.
+sidebar:
+  order: 4
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import FireLab from '../../../components/demos/lighting/FireLab.tsx';
+
+<LessonHeader time="40 min" level="Advanced" prereqs={['Post-processing', 'Arena themes and the four-light rule', 'Object pools']} files={['fireFx.ts', 'fireFxEffects.ts', 'fireFxView.tsx']} />
+
+<Objectives>
+- Build fire from hundreds of soft sprites that rise, wander, shrink and cool, like classic demo-scene fire.
+- Keep every particle in one fixed `Float32Array` pool, so the fight allocates nothing.
+- Draw all of them, of four kinds, in a single draw call with one instanced mesh and one small shader.
+- Choose the blend: premultiplied alpha lets one shader both *cover* (flames) and *add* (sparks, halos).
+- Push the hottest colours above 1.0 so the bloom picks out the core.
+</Objectives>
+
+## Why it matters
+
+Fire is everywhere in EdgeWrath: braziers round the colosseum, the Wizard's fireballs, the Pocket Dragon Cannon, champions' telegraphs burning along a lane, rings of fire, Ignis Rex's breath. The [last lesson](/edgewrath-arena/lighting/themes-and-four-lights/) fixed the number of real lights at four fires, so none of that can be lit with point lights. It has to *look* like light.
+
+It also has to be cheap with a crowd on screen. A naive particle system (a mesh per flame, or a new object per spark) would add hundreds of draw calls and a steady stream of garbage. EdgeWrath's fire is hundreds of sprites in **one** draw call, from a pool that never grows.
+
+## The concept
+
+**A flame is many small blobs.** Each particle is a soft, round sprite, a little taller than wide and narrowing towards the top. It starts small and hot at its source, rises (fire has a positive `RISE`; frost sinks a little), drifts in a gentle wind that wanders with height and time, grows or shrinks, and cools from pale yellow through orange to red as it fades. Where many overlap, they build up a bright core with licking edges. Four kinds of sprite share the system: `FLAME` (the blobs), `EMBER` (small bright sparks), `POOL` (a glow lying flat on the floor) and `HALO` (a big soft glow round the source).
+
+**One pool, one draw call.** Every live piece is 16 floats in one `Float32Array` of 1,600 pieces. Each frame the view walks the pool and writes one *card* per live piece into three instanced attributes (position, size, and a vec4 of palette, fade, heat and kind), then draws them all as instances of one plane.
+
+**The blend is the trick.** Particles are usually drawn *additively*: each adds its colour to what's behind. That's lovely at night but EdgeWrath's arenas are bright sand in sunshine, and adding orange to bright sand gives beige. The fire shader writes **premultiplied** colour, `vec4(colour × a, a × cover)`, and the material blends with `src × 1 + dst × (1 − srcAlpha)`:
+
+- For a **flame** blob, `cover = 1`: the result is `colour × a + behind × (1 − a)`, an ordinary "over" blend. The flame covers the sand, so its orange holds.
+- For a **spark** or **halo**, `cover = 0`: alpha is 0, so the result is `colour × a + behind`, pure additive light.
+
+One material, one blend mode, both behaviours, so it stays one draw call.
+
+**Brighter than white.** The palette multiplies the hottest heat band by up to 1.7, and sparks by 1.4. With the composer's high-range buffer those values reach the bloom, whose threshold is 1.15, so the core and the sparks glow and the cooler edges don't.
+
+<FireLab client:visible />
+
+<Aside type="tip" title="Try it">
+Fire a burst, an expanding ring and a breath together and read the corner: the draw calls barely move while the live pieces climb into the hundreds. Switch to Frost, then Smoke (smoke has no hot core, so it never blooms). Turn bloom off and see how much of the "heat" was the glow on the brightest particles. Finally try Potato: 40% of the particles, no halos and no post-processing.
+</Aside>
+
+## In the game
+
+The pool is a flat array with named offsets, allocated once when the module loads:
+
+<SourceExcerpt file="fireFx.ts" start="export const STRIDE = 16;" end="let pal: number = FIRE;" title="fireFx.ts · the pool" />
+
+`piece()` claims the next free slot, scanning from a cursor so it doesn't always restart at zero, and fills in the record. If the pool is full it returns `-1` and the particle is simply skipped:
+
+<SourceExcerpt file="fireFx.ts" start="export function piece(kind: number" title="fireFx.ts · piece()" />
+
+The palette slot carries a random fraction (`pal + Math.random() * 0.98`), so each particle is tinted a little differently with no extra field. Quality reads straight from the tier:
+
+<SourceExcerpt file="fireFx.ts" start="export function readFireDetail()" title="fireFx.ts · Potato spawns 40%" />
+
+The effects in `fireFxEffects.ts` (rings, lanes, breath) are emitters from a fixed set of 20 that spawn pieces each frame until they end. Fire *shots* need nothing from the fight code at all: `watchFireShots` recognises them by colour (`FIRE_ORANGE` is `#f97316`, `FROST_BLUE` is `#a5f3fc`), sheds a trail behind each one, and bursts it where it stops (see [Drawing shots by colour](/edgewrath-arena/weapons/shots-by-colour/)).
+
+The view's material is where the blend is chosen:
+
+<SourceExcerpt file="fireFxView.tsx" start="const mat = new THREE.ShaderMaterial({" end="fog: false," title="fireFxView.tsx · one material, premultiplied blending" />
+
+`depthWrite: false` lets overlapping sprites all show (they're soft and see-through, so their order barely matters), and `blendSrc: OneFactor` with `blendDst: OneMinusSrcAlphaFactor` is the premultiplied "over" blend. The mesh also has `frustumCulled = false`, since its single bounding sphere would never fit particles spread across the arena.
+
+The fragment shader decides how much each kind covers:
+
+<SourceExcerpt file="fireFxView.tsx" start="float cover = 0.0;" end="gl_FragColor = vec4(c * a, a * cover);" title="fireFxView.tsx · cover or add" />
+
+And the palette is where the core goes above white:
+
+<SourceExcerpt file="fireFxView.tsx" start="vec3 palette(float frost, float h, float j) {" end="return col * (1.0 + 0.7 * smoothstep(0.8, 1.0, h));" title="fireFxView.tsx · heat to colour, past 1.0 at the core" />
+
+Heat 1 is the hot core and 0 the cooling edge. Three colours per palette are blended by `smoothstep`, and only heat above 0.8 gets the extra 70%. Smoke is capped at a pale grey and is "never brighter than white", so it never blooms.
+
+Each frame, the view turns the pool into cards. No objects are created; it writes numbers into typed arrays and tells three.js how many instances to draw and which range of each buffer changed:
+
+<SourceExcerpt file="fireFxView.tsx" start="// Pooled particles." end="geo.instanceCount = n;" title="fireFxView.tsx · pool to cards" />
+
+The "fake light" half of the title is in there too. A steady flame (`<FireFlame />`, used by every brazier) adds a `POOL` card on the floor beneath it and, above Potato, a `HALO` round it. They light nothing, but a warm patch of floor under a flickering flame is what the eye expects a fire to do, and they cost no lights at all.
+
+## Build it
+
+A small, self-contained instanced sprite system with the same blend, ready to adapt:
+
+```ts
+import * as THREE from 'three';
+
+const MAX = 1024;
+const pos = new Float32Array(MAX * 3);
+const data = new Float32Array(MAX * 2); // x: fade, y: 1 to cover, 0 to add
+
+const plane = new THREE.PlaneGeometry(1, 1);
+const geo = new THREE.InstancedBufferGeometry();
+geo.index = plane.index;
+geo.setAttribute('position', plane.getAttribute('position'));
+geo.setAttribute('uv', plane.getAttribute('uv'));
+const aPos = new THREE.InstancedBufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
+const aData = new THREE.InstancedBufferAttribute(data, 2).setUsage(THREE.DynamicDrawUsage);
+geo.setAttribute('aPos', aPos);
+geo.setAttribute('aData', aData);
+
+const mat = new THREE.ShaderMaterial({
+  vertexShader: `
+    attribute vec3 aPos; attribute vec2 aData; varying vec2 vUv; varying vec2 vData;
+    void main() {
+      vUv = uv; vData = aData;
+      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+      vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+      vec3 wp = aPos + (right * (uv.x - 0.5) + up * (uv.y - 0.5)) * 0.6;
+      gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+    }`,
+  fragmentShader: `
+    varying vec2 vUv; varying vec2 vData;
+    void main() {
+      float d = length(vUv - 0.5) * 2.0;
+      if (d > 1.0) discard;
+      float a = pow(1.0 - d, 0.8) * vData.x;
+      vec3 c = vec3(1.0, 0.62, 0.08) * 1.6; // brighter than white: the bloom will catch it
+      gl_FragColor = vec4(c * a, a * vData.y); // premultiplied: cover when y = 1, add when y = 0
+    }`,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.CustomBlending,
+  blendEquation: THREE.AddEquation,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+});
+export const sprites = new THREE.Mesh(geo, mat);
+sprites.frustumCulled = false;
+
+/** Each frame: write n sprites into the arrays, then upload just that range. */
+export function commit(n: number) {
+  geo.instanceCount = n;
+  for (const a of [aPos, aData]) {
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, n * a.itemSize);
+    a.needsUpdate = true;
+  }
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Additive fire turns beige on bright ground">
+Pure additive blending only ever brightens. On dark floors it glows; on sunny sand the orange is lost in the sum. Let the body of the flame cover (premultiplied "over") and keep additive for sparks and halos.
+</Aside>
+
+<Aside type="caution" title="Don't let the pool grow">
+Pushing new objects into an array during the fight means garbage and, eventually, a collection pause mid-fight. A fixed typed array with a cursor, and skipping a particle when it's full, is invisible to the player and free for the collector. `watchFireShots` even sheds fewer trail particles when the pool is over 80% full.
+</Aside>
+
+<Aside type="caution" title="Turn off culling for spread-out instances">
+three.js culls a mesh by its geometry's bounding sphere, which for an instanced plane is the plane at the origin. Without `frustumCulled = false` the whole fire vanishes whenever the arena's centre leaves the view.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the "Build it" system, spawn 200 sprites in a column and draw them over a bright floor with `y = 1`, then with `y = 0`. Describe the difference and say which you'd use for the flame and which for its sparks.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add heat to the sketch: give each sprite an age, and blend its colour from `vec3(1.0, 0.62, 0.08)` to `vec3(0.5, 0.03, 0.01)` as it cools, multiplying only the hottest by more than 1. Check with bloom that only the core glows.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change `blendDst` to `THREE.OneFactor` (pure additive) in your copy and look at the fire over the sand. Then put it back and change the fragment's alpha to `a` for every sprite. What happens to the sparks?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'How many draw calls does all of the game’s fire take?',
+      options: ['One per effect', 'One per particle', 'One', 'Four, one per fire light'],
+      answer: 2,
+      why: 'Every flame, spark, halo and floor glow is an instance of one plane in one InstancedBufferGeometry with one material.',
+    },
+    {
+      q: 'The shader writes vec4(c * a, a * cover) and blends src × 1 + dst × (1 − srcAlpha). What does cover = 0 give?',
+      options: ['Nothing is drawn', 'Pure additive light', 'An opaque sprite', 'A darker sprite'],
+      answer: 1,
+      why: 'With alpha 0 the destination is kept in full and the colour is added on top: additive. cover = 1 gives an ordinary “over” blend.',
+    },
+    {
+      q: 'Why don’t the flames use pure additive blending?',
+      options: ['It’s slower', 'On bright sand, adding orange bleaches it towards beige', 'It doesn’t work with instancing', 'Bloom ignores additive sprites'],
+      answer: 1,
+      why: 'Additive only brightens. Letting the flame body cover what’s behind keeps its colour on the sunny floor.',
+    },
+    {
+      q: 'Why does the palette multiply the hottest colours by up to 1.7?',
+      options: ['To make the fire bigger', 'So the core goes above the bloom threshold of 1.15 and glows', 'To match the point lights', 'For the Potato tier'],
+      answer: 1,
+      why: 'Only values above 1.15 bloom. The hot core is pushed past it; the cooling edges stay below.',
+    },
+    {
+      q: 'What happens when the pool of 1,600 pieces is full?',
+      options: ['It doubles in size', 'The oldest particle is deleted', 'piece() returns -1 and that particle is skipped', 'The game pauses'],
+      answer: 2,
+      why: 'The pool never grows. A skipped particle in a crowd of hundreds is invisible, and nothing is allocated.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Fire is many soft sprites that rise, wander and cool, from a fixed pool of 1,600 records in one `Float32Array`.
+- All of it is one instanced mesh and one shader: one draw call, whatever is burning.
+- Premultiplied blending lets flames cover and sparks add with the same material; hot cores above 1.0 feed the bloom.
+- Floor glows and halos fake the light that real lights can't afford to give.
+
+**Further reading:** [NVIDIA: alpha blending, to pre or not to pre](https://developer.nvidia.com/content/alpha-blending-pre-or-not-pre) · [three.js docs: InstancedBufferGeometry](https://threejs.org/docs/#api/en/core/InstancedBufferGeometry) · [Lode's graphics tutorials: the fire effect](https://lodev.org/cgtutor/fire.html) · [Performance: draw calls and instancing](/edgewrath-arena/performance/draw-calls-and-instancing/)
+
+<MarkComplete client:load />

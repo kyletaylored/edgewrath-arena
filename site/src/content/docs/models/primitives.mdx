@@ -1,0 +1,198 @@
+---
+title: Primitives and parts
+description: How every hero and foe in EdgeWrath is built in code from spheres, capsules, boxes, cones and cylinders, described as a plain list of parts.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import PrimitiveBuilder from '../../../components/demos/models/PrimitiveBuilder.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['The scene graph and transforms', 'Materials and lights']} files={['crowdShapes.ts', 'crowdRigs.ts', 'heroParts.ts']} />
+
+<Objectives>
+- Describe a character as data: a list of parts, each a primitive shape with a colour, a material key and a transform.
+- Use the shared shape helpers so every model has the same, modest triangle counts.
+- Place parts in model space using the game's one body plan (feet at y = 0, facing -Z).
+- Explain why a game shipped through a chat box builds its models in code at all.
+</Objectives>
+
+## Why it matters
+
+EdgeWrath ships through Google Playground, whose 3D games take code and nothing else: there's no asset manager for model files yet, and the only way in is text pasted into a chat. So the skeletons, goblins, brutes, six heroes, Sir Bumbles and every weapon are built in code from the shapes three.js already knows how to make. A whole skeleton is a few dozen lines.
+
+That constraint turned out to suit the art style. The concept sheets are chunky, toy-like vinyl figures, and a figure made of rounded capsules and fat spheres in flat colours reads exactly like that. It also keeps the game tiny, makes every model easy to tweak with a number, and means the same part list can be drawn in very different ways, which the next lesson turns into a big performance win.
+
+## The concept
+
+A model is a **list of parts**. Each part says four things:
+
+- **Which shape**, made by a small helper: `sphere(r)`, `capsule(r, len)`, `box(w, h, d)`, `cone(r, h)`, `cyl(rTop, rBottom, h)`, plus `dome`, `torus` and `ring` for heads, rims and studs.
+- **What colour**, as a hex string. There are no textures; the colour lives on the part (and later on its vertices).
+- **Which material key**: `body` for painted vinyl, `metal` for helmets and blades, `glow` for eyes and gems that should bloom.
+- **Where it sits**: a position, and optionally a rotation and a scale, in *model space*.
+
+Model space is the same for every character in the game: the feet stand at `y = 0`, the figure faces `-Z`, the shoulders are at `(±0.38, 1.38)` and the hips at `(±0.15, 0.72)`. Because every rig shares that body plan, any weapon fits any hand and one animation system moves everyone.
+
+Try building something. The demo starts with a small goblin-ish figure made of eleven parts; add an eye, a horn or a shield and watch where it lands.
+
+<PrimitiveBuilder client:visible />
+
+<Aside type="tip" title="Try it">
+Add a sphere at `x = 0`, `y = 1.35`, `z = -0.3` and it sits on the face; set `z = 0.3` and it disappears behind the head, because the front of every model is `-Z`. Now look at the draw-call readout in the corner and keep it in mind for the [next lesson](/edgewrath-arena/models/baking/).
+</Aside>
+
+## In the game
+
+The part type and the shape helpers live in `crowdShapes.ts`, shared by every crowd rig and the heroes:
+
+<SourceExcerpt file="crowdShapes.ts" start="export interface Part {" title="crowdShapes.ts · a part" />
+
+<SourceExcerpt file="crowdShapes.ts" start="export const sphere = " end="export const torus" title="crowdShapes.ts · the shape helpers" />
+
+Notice the segment counts baked into the helpers: a sphere defaults to 16 × 12 segments, a capsule to 4 cap rings and 10 sides, a cone to 8 sides. At the size the camera sees a foe, more segments wouldn't show, but with 150 foes on screen they'd cost real triangles. Tiny parts such as rivets and eyes ask for even fewer (`sphere(0.03, 8, 6)`).
+
+`ring()` places a number of parts evenly round a circle, which is how helmets get their rivets and shields their studs:
+
+<SourceExcerpt file="crowdShapes.ts" start="export function ring(" title="crowdShapes.ts · ring()" />
+
+Here's the start of the skeleton. Each bone (the root, two arms, two legs) has a pivot and its own list of parts, and the rig carries a few numbers for its walk:
+
+<SourceExcerpt file="crowdRigs.ts" start="export function skeletonRig(): Rig {" end="{geo: capsule(0.042, 0.46)" title="crowdRigs.ts · the skeleton's root bone" />
+
+Read a few lines and you can picture the model: a squashed sphere for the pelvis (`scale: [1.15, 0.45, 0.75]`), a thin cylinder for the spine, four `torus` arcs for the ribs. The eyes are two tiny spheres with `mat: 'glow'` in `#ff2a14`, so they're the brightest thing on the skeleton and the bloom picks them out.
+
+The heroes use the same parts on a richer skeleton. Their joint positions are one table that every class shares:
+
+<SourceExcerpt file="heroParts.ts" start="export const PIVOTS" title="heroParts.ts · the hero body plan" />
+
+<Steps>
+1. Crop and zoom a concept sheet (front, three-quarter and top-down views of the character).
+2. List its silhouette features and colours: "horned bucket helm, red fur collar, belt with a brass buckle".
+3. Build each feature from a few parts.
+4. Compare in `dev/models.html` from the front, the game camera and the side, then swinging and with every gear piece on.
+5. Play a real round: what reads in a close-up may vanish at game distance.
+</Steps>
+
+That loop, from `AGENTS.md`, is the whole art pipeline for the code-built models. Step 5 matters most: at the game's camera height, a big clear shape (a horn, a hat brim, a bright belt) does more than ten small details.
+
+## Build it
+
+Here's a self-contained version you can drop into any three.js project. It keeps the game's `Part` shape and turns a list into a group of meshes, one per part:
+
+```ts
+import * as THREE from 'three';
+
+export type Vec3 = [number, number, number];
+export type MaterialKey = 'body' | 'metal' | 'glow';
+export interface Part {
+  geo: THREE.BufferGeometry;
+  color: string;
+  mat?: MaterialKey;
+  pos?: Vec3;
+  rot?: Vec3;
+  scale?: Vec3;
+}
+
+// Modest segment counts, as in crowdShapes.ts.
+export const sphere = (r: number, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
+export const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 10);
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const cone = (r: number, h: number, seg = 8) => new THREE.ConeGeometry(r, h, seg);
+
+/** The simple way to draw a part list: one mesh and one material per part. */
+export function partsToGroup(parts: Part[]): THREE.Group {
+  const group = new THREE.Group();
+  for (const p of parts) {
+    const material =
+      p.mat === 'glow'
+        ? new THREE.MeshBasicMaterial({color: p.color, toneMapped: false})
+        : new THREE.MeshStandardMaterial({color: p.color, roughness: p.mat === 'metal' ? 0.5 : 0.72, metalness: p.mat === 'metal' ? 0.35 : 0});
+    const mesh = new THREE.Mesh(p.geo, material);
+    mesh.position.set(...(p.pos ?? [0, 0, 0]));
+    mesh.rotation.set(...(p.rot ?? [0, 0, 0]));
+    mesh.scale.set(...(p.scale ?? [1, 1, 1]));
+    group.add(mesh);
+  }
+  return group;
+}
+
+// A tiny figure: feet at y = 0, facing -Z.
+export const blob: Part[] = [
+  {geo: capsule(0.25, 0.5), color: '#5f8f3a', pos: [0, 0.75, 0]},
+  {geo: sphere(0.28), color: '#6ea544', pos: [0, 1.35, 0]},
+  {geo: sphere(0.05, 8, 6), color: '#ffcc33', mat: 'glow', pos: [-0.1, 1.4, -0.25]},
+  {geo: sphere(0.05, 8, 6), color: '#ffcc33', mat: 'glow', pos: [0.1, 1.4, -0.25]},
+];
+```
+
+`partsToGroup` is the honest first version, and it's fine for one character on a title screen. It's also exactly what the demo's "separate meshes" mode does, and the draw-call count there shows why the game doesn't stop here.
+
+## Pitfalls
+
+<Aside type="caution" title="Pick a front and stick to it">
+Every rig faces `-Z`. A part placed at `+Z` "in front" ends up on the back, and a weapon authored for one convention will point the wrong way in the other hand. Decide once, write it in the file header (as `heroParts.ts` does) and check from the front camera.
+</Aside>
+
+<Aside type="caution" title="Scale is per part, not per shape">
+A squashed sphere (`scale: [1.15, 0.45, 0.75]`) is cheaper and rounder than a box with bevels, but non-uniform scale also squashes the normals' meaning. three.js corrects normals for scaled meshes, and `bake()` (next lesson) does too because it applies the full matrix with `applyMatrix4`. If you ever transform vertices yourself, transform normals with the normal matrix, not the plain one.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, give the figure a hat: a wide, flat cylinder for the brim and a cone on top. Use `metal` for a helm or `body` for cloth, and check it from the side by orbiting.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Write a `ring()` like the game's and use it to put six rivets round the figure's belt. Then change the count to 12 and see how few lines the change takes.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change `sphere`'s default segments to `(r, 64, 48)` in your own copy and count the triangles for one figure, then multiply by 150 foes. Compare with the 16 × 12 default.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why are EdgeWrath’s heroes and foes built from primitives in code?',
+      options: ['Code models look more realistic', 'Playground’s 3D games only take code, pasted through a chat', 'three.js can’t load model files', 'Primitives animate faster than meshes'],
+      answer: 1,
+      why: 'There is no asset manager for 3D games on Playground yet, so models arrive as code. The toy-like style made that a good fit.',
+    },
+    {
+      q: 'A part at position [0, 1.4, -0.25] on a hero is…',
+      options: ['On the back of the head', 'On the face', 'Under the feet', 'Off to the left side'],
+      answer: 1,
+      why: 'Models face -Z with feet at y = 0, so a small negative z at head height is on the front of the face.',
+    },
+    {
+      q: 'What does a part’s material key decide?',
+      options: ['Its colour', 'Its shape', 'Which shared material draws it: painted body, metal or glow', 'Which bone it belongs to'],
+      answer: 2,
+      why: 'Colour is per part; the key groups parts into one of three shared materials, which matters for baking.',
+    },
+    {
+      q: 'Why do the helpers use only 8 to 16 segments?',
+      options: ['three.js has a limit', 'More wouldn’t show at game distance, and 150 foes multiply every triangle', 'Fewer segments look smoother', 'It makes colours brighter'],
+      answer: 1,
+      why: 'Triangle counts multiply with the crowd. The segment counts are chosen for what the camera can actually see.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A model is data: a list of parts, each a helper-made shape with a colour, a material key and a transform.
+- Every rig shares one body plan (feet at y = 0, facing -Z, the same joints), so weapons and animation are shared too.
+- Low, deliberate segment counts keep a 150-strong crowd affordable.
+
+**Further reading:** [three.js manual: primitives](https://threejs.org/manual/#en/primitives) · [three.js docs: BufferGeometry](https://threejs.org/docs/#api/en/core/BufferGeometry) · [Next: baking one geometry per material](/edgewrath-arena/models/baking/)
+
+<MarkComplete client:load />

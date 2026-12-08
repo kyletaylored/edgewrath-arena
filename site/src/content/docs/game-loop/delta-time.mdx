@@ -1,0 +1,192 @@
+---
+title: requestAnimationFrame and delta time
+description: How the browser paces a game's frames, why everything moves by speed times delta, and why EdgeWrath caps each frame's delta at 0.08 seconds.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import LoopStepper from '../../../components/demos/game-loop/LoopStepper.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['useFrame, refs and state']} files={['Game.tsx', 'feel.tsx', 'utils/helper.tsx']} />
+
+<Objectives>
+- Describe what `requestAnimationFrame` gives you and when it doesn't run.
+- Move things by `speed * dt` so they cover the same ground at any frame rate.
+- Explain why a long frame lets a fast object pass through a wall, and how a delta cap prevents it.
+- Tell a variable-step loop from a fixed-step one, and know which parts of EdgeWrath use each.
+</Objectives>
+
+## Why it matters
+
+The same build of EdgeWrath runs on a 60 Hz office monitor, a 120 Hz phone and a 144 Hz gaming screen, and sometimes on a laptop that's busy and manages 40. If the hero moved a fixed distance per frame, the 144 Hz player would be more than twice as fast as the 60 Hz one. Every game loop has to answer the question "how much time has passed?", and then has to decide what to do when the answer is surprising: a tab that was hidden for a minute, or a frame that took 300 ms because the browser was compiling a shader.
+
+## The concept
+
+`requestAnimationFrame(callback)` asks the browser to call you just before it next paints. It runs at the display's refresh rate, passes a high-resolution timestamp, and **stops entirely** while the tab is hidden (and may slow down in a background iframe or on battery saver). A loop schedules the next frame from inside the current one:
+
+```ts
+let last = performance.now();
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const dt = (now - last) / 1000; // seconds since the previous frame
+  last = now;
+  update(dt);
+  render();
+}
+requestAnimationFrame(frame);
+```
+
+R3F runs exactly this loop for you, and hands each `useFrame` callback the `delta` in seconds.
+
+**Delta time** is the rule that makes speed independent of frame rate: a hero with a speed of 5.8 m/s moves `5.8 * dt` metres this frame. At 60 fps that's 0.097 m a frame, at 120 fps 0.048 m, and both add up to 5.8 m every second.
+
+The surprise comes from big deltas. Come back to a tab after a minute and the first `dt` is 60 seconds. Even a hitch of 300 ms means a shot at 14 m/s jumps 4.2 m in one step. Most game collision, EdgeWrath's included, is **discrete**: it checks where things are after the step, not the path between. A jump longer than the obstacle is thick goes straight through it. This is called **tunnelling**.
+
+The simplest fix is a **cap**: never simulate more than a fixed amount of time in one frame. EdgeWrath's cap is 0.08 s. A 300 ms hitch then simulates as an 80 ms one: the game loses a little time (it runs in slow motion for that frame) instead of teleporting. Below 12.5 fps the whole game slows down, which is a fair trade: at that frame rate nobody could play it properly anyway.
+
+<LoopStepper client:visible />
+
+<Aside type="tip" title="Try it">
+Turn the cap off and press "Stall 300 ms near the wall". The page freezes for 300 ms, a red bar appears in the frame-time chart, and the dot reappears beyond the wall. Turn the cap back on and stall again: the bar is just as tall, but the dot moves at most 0.64 m and bounces. Then pause, and use "Step one frame" to walk through the motion 1/60 s at a time.
+</Aside>
+
+## In the game
+
+The main frame loop in `Game.tsx` is one `useFrame`. Near its top, after handling the pause key and adjusting the camera's field of view for portrait screens, it works out the frame's delta:
+
+<SourceExcerpt file="Game.tsx" start="// Main Per-Frame Simulation Loop" end="const dt = feelTimeScale(Math.min(delta, 0.08));" title="Game.tsx · the top of the frame loop" />
+
+Read the last line from the inside out:
+
+<Steps>
+1. `delta` is R3F's seconds since the last frame.
+2. `Math.min(delta, 0.08)` is the cap.
+3. `feelTimeScale(...)` slows time to 6% while a hit-stop is running (the subject of [Feel: hit-stop and smoothing](/edgewrath-arena/game-loop/game-feel/)). Outside a hit-stop it returns the capped delta unchanged.
+</Steps>
+
+Everything after that line uses `dt`, never `delta`: the hero, the foes, shots, timers, the camera. That one variable is why the stall in the demo can't throw a foe through a wall in the real game.
+
+The other systems that animate on their own cap their deltas too. Hero rigs, Sir Bumbles, the dragon and floating damage numbers use `Math.min(rawDt, 0.1)`, and the fire particles use `1 / 20`. Each picks the largest step its own maths stays stable at.
+
+Pausing is the simplest part of the loop. Right after the delta is computed, any status other than `PLAYING`, or the pause flag, returns early, so nothing in the fight advances:
+
+<SourceExcerpt file="Game.tsx" start="// Idle scenic orbit on START / Armory / Victory / Game Over" title="Game.tsx · paused or in a menu: return early" />
+
+### Variable step and fixed step
+
+The fight runs on a **variable step**: one update per rendered frame, with whatever `dt` that frame had. The physics library doesn't. Rapier, which moves the hero's body and stops it at walls, is given a **fixed** time step:
+
+<SourceExcerpt file="Game.tsx" start="<Physics" end="paused={isPaused" title="Game.tsx · physics steps at a fixed 1/60 s" />
+
+A fixed step keeps physics deterministic and stable: the solver behaves the same at 30 fps and 144 fps, because it always integrates 1/60 s at a time, running several steps in a slow frame and none in some fast ones. Physics is also paused with the game and while the upgrade cards are open.
+
+The repo's shared utilities include a general fixed-step helper. The fight doesn't use it, but it's the standard accumulator pattern and worth knowing:
+
+<SourceExcerpt file="utils/helper.tsx" start="export const createFixedStepper" title="utils/helper.tsx · a fixed-step accumulator" />
+
+Notice that it caps too: `Math.min(time - lastTime, stepMs * maxSubSteps)` limits a long frame to five steps, so a slow machine can't fall into a spiral where each frame has more catching up to do than the last.
+
+## Build it
+
+A complete, framework-free loop with the cap, a pause flag and single-stepping, ready for a canvas game:
+
+```ts
+export function startLoop(update: (dt: number) => void, render: () => void, {cap = 0.08} = {}) {
+  let last = performance.now();
+  let raf = 0;
+  const ctl = {paused: false, stepOnce: false, stop: () => cancelAnimationFrame(raf)};
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    // Seconds since the last frame, capped so a hitch or a hidden tab can't make things jump.
+    const dt = Math.min((now - last) / 1000, cap);
+    last = now;
+    if (!ctl.paused) update(dt);
+    else if (ctl.stepOnce) {
+      ctl.stepOnce = false;
+      update(1 / 60);
+    }
+    render();
+  };
+  raf = requestAnimationFrame(frame);
+  return ctl;
+}
+
+// Usage: const loop = startLoop((dt) => { hero.x += hero.speed * dt; }, draw);
+// loop.paused = true; loop.stepOnce = true;  // advance exactly one 1/60 s frame
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Using delta after you've capped it">
+Once you've computed `dt`, use only `dt`. A single stray `delta` in a timer or a movement line brings tunnelling back for that one system, and it will only show up on slow machines.
+</Aside>
+
+<Aside type="caution" title="Lerping by a fixed factor">
+`x += (target - x) * 0.1` per frame is frame-rate dependent even though it has no `dt` in it to forget: at 120 fps it converges twice as fast as at 60. The fix is in [Feel: hit-stop and smoothing](/edgewrath-arena/game-loop/game-feel/).
+</Aside>
+
+<Aside type="caution" title="The cap isn't collision">
+The cap limits a step to `speed * 0.08`, so it only prevents tunnelling for objects whose capped step is shorter than what they might pass through. A shot at 20 m/s still moves 1.6 m in a capped frame. Fast projectiles need a swept check (test the segment from old to new position) or a radius generous enough to cover the step.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the demo, the dot moves at 8 m/s and the wall plus the dot's diameter is 1.0 m thick. What's the longest `dt` that can never tunnel through it? Check your answer against the 0.08 s cap.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a swept check to the Build it loop for a dot moving along x: if the old and new positions are on opposite sides of the wall, put the dot against the wall. Turn the cap off and confirm the stall no longer gets through.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Remove the cap from the Build it loop, switch to another tab for ten seconds, and come back. Log the first `dt`. What would a 5.8 m/s hero do with it in a 40 m arena?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What happens to requestAnimationFrame while the tab is hidden?',
+      options: ['It keeps running at 60 fps', 'It stops, so the first frame back has a huge delta', 'It runs once a second', 'It throws an error'],
+      answer: 1,
+      why: 'Browsers stop animation frames in hidden tabs. That’s one reason to cap the delta.',
+    },
+    {
+      q: 'What does Math.min(delta, 0.08) do after a 300 ms hitch?',
+      options: ['Simulates 0.3 s in one step', 'Simulates 0.08 s, so the game loses a little time instead of jumping', 'Skips the frame', 'Runs four steps of 0.08 s'],
+      answer: 1,
+      why: 'The cap clips the step. The game falls slightly behind real time for that frame, which is invisible compared with a teleport.',
+    },
+    {
+      q: 'Why does the physics world use a fixed timeStep of 1/60?',
+      options: ['To save battery', 'So the solver integrates the same step every time, staying stable and repeatable at any frame rate', 'Because Rapier can’t read delta', 'To lock the game to 60 fps'],
+      answer: 1,
+      why: 'Fixed steps make physics behave the same however fast frames arrive. The rendering still runs at the display’s rate.',
+    },
+    {
+      q: 'A shot moves at 14 m/s. How far can it move in one capped frame?',
+      options: ['0.14 m', '0.23 m', '1.12 m', '4.2 m'],
+      answer: 2,
+      why: '14 × 0.08 = 1.12 m. Without the cap, a 300 ms frame would move it 4.2 m.',
+    },
+  ]}
+/>
+
+## Recap
+
+- `requestAnimationFrame` paces frames to the display and stops in hidden tabs; R3F's `useFrame` gives you its delta.
+- Move everything by `speed * dt`, and use one capped `dt` throughout the frame.
+- EdgeWrath caps at 0.08 s, so a hitch slows the game for a frame instead of letting things tunnel through walls.
+- The fight runs on a variable step; physics runs on a fixed 1/60 s step.
+
+**Further reading:** [MDN: requestAnimationFrame](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame) · [Glenn Fiedler: Fix your timestep!](https://gafferongames.com/post/fix_your_timestep/) · [Game Programming Patterns: Game Loop](https://gameprogrammingpatterns.com/game-loop.html) · next: [Splitting the loop into step functions](/edgewrath-arena/game-loop/step-functions/)
+
+<MarkComplete client:load />

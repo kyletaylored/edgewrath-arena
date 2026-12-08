@@ -1,0 +1,182 @@
+---
+title: Garbage-free frames
+description: Why allocating objects every frame causes stutter, and the scratch-object, pooling and caching patterns EdgeWrath uses to keep its frame loop from making garbage.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import GarbageLab from '../../../components/demos/performance/GarbageLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Splitting the loop into step functions', 'Object pools']} files={['Game.tsx', 'feel.tsx', 'crowd.tsx']} />
+
+<Objectives>
+- Explain how garbage collection turns per-frame allocations into dropped frames.
+- Spot the hidden allocations in typical three.js code (`new Vector3`, `.clone()`, colour strings, array spreads).
+- Replace them with module-level scratch objects, returned shared objects and caches.
+- Know why a function that's too big for the JavaScript engine to optimise can allocate even when your code doesn't.
+</Objectives>
+
+## Why it matters
+
+At 60 frames per second you have 16.7 ms per frame for everything: input, AI, collision, animation, rendering. JavaScript is garbage collected: objects you stop using don't disappear straight away; the engine finds and frees them later, in a **garbage collection** (GC) pause. Small, frequent pauses for short-lived objects are cheap, but they're not free, and when garbage piles up fast enough the engine has to do bigger sweeps. A sweep that lands in the middle of a frame makes that frame late, and the player sees a hitch.
+
+A horde game is the worst case: every frame touches every foe, every shot and every particle. One `new THREE.Vector3()` inside the foe loop is 150 objects a frame, 9,000 a second. Multiply by every helper that clones a vector "just to be safe" and you're making hundreds of thousands of objects a second that live for a few microseconds each.
+
+## The concept
+
+The fix is to stop making short-lived objects in the hot path. Three patterns cover nearly every case:
+
+<Steps>
+1. **Scratch objects.** Create a vector, matrix or colour once at module level and reuse it with `.set()` / `.copy()` every time. Its value is only meaningful until the next use, which is fine for intermediate maths.
+2. **Return a shared object.** A helper that "returns a vector" can return the same object every call, updated in place, as long as callers read it straight away and don't keep it.
+3. **Pools and caches.** For things that do need to live for a while (shots, particles, gem crystals) keep a fixed array and recycle slots; for things computed from strings (colours), parse once and cache.
+</Steps>
+
+The demo below runs the same vector maths both ways. With "new each time" on, each point makes two vectors per frame; off, two module-level vectors are reused for all of them.
+
+<GarbageLab client:visible />
+
+<Aside type="tip" title="Try it">
+In Chrome, set 60,000 points with allocation on and watch the green heap line: it climbs steadily, then drops sharply as the collector sweeps, over and over. That sawtooth is garbage. Turn allocation off and the line goes flat. Now look at the red frame-time line in both modes: the spikes that line up with the drops are GC pauses.
+</Aside>
+
+<Aside type="note" title="If the heap line looks flat in both modes">
+Chrome rounds and caches `performance.memory` for privacy unless it's started with `--enable-precise-memory-info`. Firefox and Safari don't expose it at all. The frame-time line still works everywhere, and the DevTools Memory panel (see [Profiling](/edgewrath-arena/performance/profiling/)) shows the real numbers.
+</Aside>
+
+## In the game
+
+The top of `Game.tsx` declares the scratch objects its frame loop uses, with a comment saying exactly what they're for:
+
+<SourceExcerpt file="Game.tsx" start="// Module-scope allocation-free scratch variables for useFrame" end="const _enemyGrid = new SpatialGrid(2.5);" title="Game.tsx · module-level scratch objects" />
+
+Three of the patterns are in that one block. `_moveDir`, `_camDesired` and friends are scratch vectors. `cachedColor` is a cache: as its comment says, parsing a colour string like `'#f59e0b'` into a `THREE.Color` every frame allocated garbage, so now each distinct string is parsed once. And `_enemyGrid` is a whole data structure kept for the life of the page and rebuilt in place.
+
+The follow camera shows the second pattern, a helper returning a shared object. `cameraLead` in `feel.tsx` smooths the camera's lead and returns `feel.lead`, the same object every time:
+
+<SourceExcerpt file="feel.tsx" start="export function cameraLead(" title="feel.tsx · cameraLead returns one shared object" />
+
+<SourceExcerpt file="Game.tsx" start="const lead = cameraLead(sim.velX, sim.velZ, dt);" end="camera.lookAt(_camLookAt);" title="Game.tsx · stepCamera: no new vectors" />
+
+`followCameraTarget` writes its answer into `_camDesired` and `_camLookAt` (out-parameters) rather than returning new vectors. That's the habit to build: functions in the frame loop take a place to put their result.
+
+The spatial grid used for foe separation goes further and pools its own arrays. Each frame it empties every cell list and keeps the empty lists for reuse:
+
+<SourceExcerpt file="crowd.tsx" start="rebuild(items: ReadonlyArray" end="list.push(i);" title="crowd.tsx · SpatialGrid.rebuild reuses its cell lists" />
+
+### Garbage you didn't write
+
+There's one more source of garbage that surprised the project. Until batch 56, the whole frame loop in `Game.tsx` was one enormous function. V8, Chrome's JavaScript engine, has a size limit beyond which it won't optimise a function at all, so the loop ran in the slow interpreter. Unoptimised code stores most intermediate numbers as **heap numbers**, small objects on the heap, so nearly every number it computed was an allocation. The code had no `new` in it and still made garbage. Splitting the loop into `stepHeroMovement`, `stepEnemies`, `stepCamera` and the other step functions let each one be optimised, and the allocations vanished (see [Splitting the loop into step functions](/edgewrath-arena/game-loop/step-functions/)).
+
+## Build it
+
+A small module showing the three patterns side by side, ready to copy:
+
+```ts
+import * as THREE from 'three';
+
+// 1. Scratch objects: created once, reused every call.
+const _toTarget = new THREE.Vector3();
+
+/** Moves `pos` towards `target` by up to `step` metres, in place. Allocates nothing. */
+export function stepTowards(pos: THREE.Vector3, target: THREE.Vector3, step: number) {
+  _toTarget.subVectors(target, pos);
+  const d = _toTarget.length();
+  if (d <= step || d === 0) return pos.copy(target);
+  return pos.addScaledVector(_toTarget, step / d);
+}
+
+// 2. A shared result: callers must read it straight away, not keep it.
+const _aim = {x: 0, z: 0};
+export function aimAt(fromX: number, fromZ: number, toX: number, toZ: number) {
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  const len = Math.hypot(dx, dz) || 1;
+  _aim.x = dx / len;
+  _aim.z = dz / len;
+  return _aim;
+}
+
+// 3. A cache for values parsed from strings.
+const _colours = new Map<string, THREE.Color>();
+export function colour(css: string) {
+  let c = _colours.get(css);
+  if (!c) _colours.set(css, (c = new THREE.Color(css)));
+  return c;
+}
+```
+
+## Pitfalls
+
+<Aside type="caution" title="Keeping a scratch object">
+A scratch vector's value is overwritten by the next caller. If you store it (`foe.target = _toTarget`), every foe ends up pointing at the same, constantly changing vector. Copy it into an object you own: `foe.target.copy(_toTarget)`.
+</Aside>
+
+<Aside type="caution" title="Hidden allocations">
+`vec.clone()`, `[...array]`, `array.map`, `array.filter`, `Object.keys(obj)` in a loop, template strings, closures created inside the loop, and `new THREE.Color('#fff')` all allocate. They're fine at set-up or a few times a second; not per foe per frame.
+</Aside>
+
+<Aside type="caution" title="Scratch objects across async code">
+Scratch objects only work because the frame loop is synchronous: nothing else runs between `.set()` and the last read. Never hold one across an `await` or a timer.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Find three allocations in this snippet and rewrite it with scratch objects: `for (const e of foes) { const d = new THREE.Vector3(e.x, 0, e.z).sub(hero.clone()); if (d.length() < 2) hits.push({id: e.id, dir: d.normalize()}); }`.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+In the GarbageLab code, add a third mode that allocates one plain object `{x, z}` per point instead of two `Vector3`s. Is the heap sawtooth smaller? Why might it be?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change `aimAt` from the Build it section to be used like this: `const a = aimAt(0, 0, 1, 0); const b = aimAt(0, 0, 0, 1); console.log(a.x, b.x);`. Predict the output before you run it, then explain it.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does allocating many short-lived objects per frame cause stutter?',
+      options: ['Each allocation draws a triangle', 'The garbage collector must pause to free them, and a pause inside a frame makes it late', 'Objects are slower to read than numbers', 'The browser limits how many objects exist'],
+      answer: 1,
+      why: 'Allocation itself is cheap; the collection pauses it causes are what land in the middle of frames.',
+    },
+    {
+      q: 'What does `cameraLead` in feel.tsx return?',
+      options: ['A new {x, z} each call', 'A new THREE.Vector3', 'The same `feel.lead` object, updated in place', 'Nothing; it writes to the camera'],
+      answer: 2,
+      why: 'It updates and returns one shared object, so the camera step makes no garbage.',
+    },
+    {
+      q: 'Before batch 56, the frame loop allocated even where the code had no `new`. Why?',
+      options: ['React re-rendered it', 'It was too big for V8 to optimise, and unoptimised code boxes numbers as heap objects', 'three.js cloned every vector', 'The HUD push made strings'],
+      answer: 1,
+      why: 'Unoptimised code stores many intermediate numbers as heap numbers. Splitting the loop into step functions let V8 optimise it.',
+    },
+    {
+      q: 'Which of these is safe inside a per-foe loop?',
+      options: ['`hero.position.clone()`', '`_tmp.copy(hero.position)` with a module-level `_tmp`', '`[...foes].sort()`', '`new THREE.Color(foe.colour)`'],
+      answer: 1,
+      why: 'Copying into a scratch object reuses memory. The others create new objects every time.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Garbage collection pauses are what make per-frame allocations hurt.
+- Reuse module-level scratch objects, have helpers write into out-parameters or a shared result, and pool or cache anything that lives longer.
+- Watch for hidden allocations: clones, spreads, array helpers, colour strings.
+- A function too big to optimise can allocate on its own; keep frame-loop functions small.
+
+**Further reading:** [MDN: memory management](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management) · [V8 blog: trash talk, the Orinoco garbage collector](https://v8.dev/blog/trash-talk) · [Game Programming Patterns: Object Pool](https://gameprogrammingpatterns.com/object-pool.html)
+
+<MarkComplete client:load />

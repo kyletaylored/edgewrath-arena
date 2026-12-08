@@ -1,0 +1,202 @@
+---
+title: Drawing shots by colour
+description: How one shared shot pool is drawn as glowing balls, spinning tomahawks, daggers, bolts and trailing chi rings, each kind by its own instanced mesh that picks its shots out by colour, so the fight code never needs to know what a shot looks like.
+sidebar:
+  order: 2
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import ShotsByColourLab from '../../../components/demos/weapons/ShotsByColourLab.tsx';
+
+<LessonHeader time="25 min" level="Intermediate" prereqs={['Object pools', 'Draw calls and instancing']} files={['Game.tsx', 'chiRingShots.tsx', 'rogueShots.tsx', 'tomahawkShots.tsx']} />
+
+<Objectives>
+- Draw a whole pool of shots with one `InstancedMesh`, one matrix per pool slot.
+- Hide a slot by giving it a scale of 0, and pack visible instances with `mesh.count` instead.
+- Add a new look for one kind of shot as a separate renderer that filters the shared pool, without touching the fight code.
+- Weigh the trade-offs of identifying shots by colour.
+</Objectives>
+
+## Why it matters
+
+Every class in EdgeWrath has shots that should look like what they are: the Barbarian's tomahawks spin end over end, the Rogue's blades fly point first, the Monk's chi rings trail one behind another. But all of them are the same thing to the fight code: a position, a velocity, a radius, some power and a colour, in the one projectile pool from [Object pools](/edgewrath-arena/weapons/object-pools/).
+
+The fight code is the most delicate code in the game (it's over 100k characters in one file, edited through find-and-replace messages to Playground). Every new field on the shot type is a change to that file, its spawn calls and its pool. The renderers, on the other hand, are small, separate files. So the game draws each special shot by asking one question in the renderer: *is this my colour?*
+
+## The concept
+
+### One mesh, one slot per shot
+
+A `THREE.InstancedMesh` draws the same geometry many times in one draw call, each copy with its own matrix (and optionally colour). The game's round shots use one with `MAX_PROJ` instances: instance `i` always shows pool entry `i`. An inactive shot, or one drawn by another renderer, is given a scale of 0 and parked under the floor. It's still "drawn", but as nothing, which costs almost nothing.
+
+### Packing with count
+
+A special renderer has its own instanced mesh with room for, say, 40 shots. Each frame it walks the whole pool, picks out the shots it draws, writes their matrices into instances 0, 1, 2… in order, and sets `mesh.count` to how many it found. Instances past `count` aren't drawn at all.
+
+### Claiming by colour
+
+Each renderer exports a test (`isChiRingShot`, `isRogueShot`, `isTomahawkShot`) that checks `fromPlayer` and the shot's colour against its weapon's `accentColor`. The round-shot mesh uses the same tests to give those shots a scale of 0, so they aren't drawn twice.
+
+<ShotsByColourLab client:visible />
+
+<Aside type="tip" title="Try it">
+Turn `<ChiRingShots>` off: the chi rings and the chi wave fall back to plain round shots in their colour. Now turn **hide claimed shots** off with both renderers on: every special shot is drawn twice, once as itself and once as a ball. Watch the draw calls in the corner: they depend on how many renderers are mounted, not on how many shots are flying.
+</Aside>
+
+## In the game
+
+Each frame, the shot step writes every pool slot into the round-shot mesh. Inactive slots are scaled to 0 under the floor:
+
+<SourceExcerpt file="Game.tsx" start="const projMesh = projMeshRef.current;" end="continue;" title="Game.tsx · stepShots, hiding free slots" />
+
+Active shots that another renderer claims get a scale of 0 too. Everything else is drawn at its own size and colour (through `cachedColor`, so no new `THREE.Color` is made per shot):
+
+<SourceExcerpt file="Game.tsx" start="// Fire shots are drawn as flames instead" end="projMesh.setColorAt(i, cachedColor(p.color));" title="Game.tsx · stepShots, the round-shot mesh" />
+
+The special renderers sit next to the round-shot mesh in the scene and are handed the very same array:
+
+<SourceExcerpt file="Game.tsx" start="<TomahawkShots shots={simRef.current.projectiles} />" end="<ChiRingShots shots={simRef.current.projectiles} />" title="Game.tsx · one pool, three more renderers" />
+
+Here's the whole claim for the Monk's shots. The chi wave from his punches uses a colour of its own, `CHI_WAVE`, which `Game.tsx` imports when it spawns those waves:
+
+<SourceExcerpt file="chiRingShots.tsx" start="export function isChiRingShot" title="chiRingShots.tsx · isChiRingShot" />
+
+And the renderer's frame: walk the pool, skip anything that isn't active or isn't a chi ring, write up to three tiers of ring per shot into the next free instances, and finally set `count`:
+
+<SourceExcerpt file="chiRingShots.tsx" start="useFrame(() => {" end="return <instancedMesh" title="chiRingShots.tsx · ChiRingShots, packing instances" />
+
+Note `_obj`, a single `THREE.Object3D` made when the module loads, used to build every matrix. And the tier colours are `THREE.Color`s made once in the `TIERS` table, so the loop allocates nothing.
+
+The Rogue's renderer draws two kinds (daggers and bolts) from four colours. Its models are baked from parts like the heroes', one geometry per material, so each kind is a few instanced meshes sharing one count:
+
+<SourceExcerpt file="rogueShots.tsx" start="const DAGGER_COLORS" end="const BOLT_COLORS" title="rogueShots.tsx · its colours" />
+
+<SourceExcerpt file="rogueShots.tsx" start="function isDagger(p: Shot)" end="return isDagger(p) || isBolt(p);" title="rogueShots.tsx · the tests" />
+
+<Steps>
+1. The fight code spawns a shot with the weapon's `accentColor` and knows nothing about how it looks.
+2. The round-shot mesh draws every slot, scaling free and claimed slots to 0.
+3. Each special renderer filters the pool by colour, packs its instances and sets `count`.
+4. Adding a new look means a new renderer file and one more `isXShot(p)` in the round-shot mesh's list.
+</Steps>
+
+## Build it
+
+A generic "draw these shots as this mesh" component for any R3F game:
+
+```tsx
+import {useFrame} from '@react-three/fiber';
+import {useRef} from 'react';
+import * as THREE from 'three';
+
+interface Shot { active: boolean; x: number; y: number; z: number; vx: number; vz: number; color: string }
+
+const _obj = new THREE.Object3D();
+
+/** Draws every active shot that `claims` accepts as one instanced mesh, pointing along its flight. */
+export function ShotsAs({shots, claims, geometry, material, max = 40, size = 1}: {
+  shots: Shot[];
+  claims: (p: Shot) => boolean;
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  max?: number;
+  size?: number;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useFrame(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    let n = 0;
+    for (let i = 0; i < shots.length && n < max; i++) {
+      const p = shots[i];
+      if (!p.active || !claims(p)) continue;
+      _obj.position.set(p.x, p.y, p.z);
+      _obj.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
+      _obj.scale.setScalar(size);
+      _obj.updateMatrix();
+      mesh.setMatrixAt(n++, _obj.matrix);
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <instancedMesh ref={ref} args={[geometry, material, max]} frustumCulled={false} />;
+}
+
+// const isArrow = (p: Shot) => p.color === '#a3e635';
+// <ShotsAs shots={pool} claims={isArrow} geometry={arrowGeo} material={arrowMat} />
+```
+
+Make `claims`, `geometry` and `material` once (outside the component, or with `useMemo`), and dispose of the geometry and material when you're done with them.
+
+## Pitfalls
+
+<Aside type="caution" title="Two weapons, one colour">
+Colour is now an identity. If a new weapon happens to share a chi ring's `accentColor`, its shots turn into chi rings. Keep shot colours unique per look, or reach for a proper `kind` field once you have more than a handful of special renderers.
+</Aside>
+
+<Aside type="caution" title="frustumCulled={false}">
+three.js culls an instanced mesh using the bounding sphere of its geometry at the origin, not of its instances. Shots flying round a 40 m arena would vanish whenever the origin left the view. Every shot renderer in the game turns culling off.
+</Aside>
+
+<Aside type="caution" title="Forget needsUpdate and nothing moves">
+`setMatrixAt` writes into a typed array on the CPU. Until you set `instanceMatrix.needsUpdate = true` (and `instanceColor.needsUpdate` if you used `setColorAt`), the GPU keeps last frame's copy and the shots freeze in place.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+List every check in the round-shot mesh's `ps = …` line in `Game.tsx` and find which file each test comes from. Which weapons' shots are never drawn as round shots?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Using `ShotsAs`, give the demo a sixth kind of shot (a cone pointing along its flight, say) with a colour of your choosing, and add its test to the round-shot mesh's list so it isn't drawn twice. How many draw calls did it add?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the Build it code, remove `mesh.count = n`. Spawn ten shots, then let five expire. What do the last five instances show, and why does setting `count` fix it where the round-shot mesh uses a scale of 0 instead?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'How does ChiRingShots know which shots are chi rings?',
+      options: ['Each shot has a kind field', 'It checks fromPlayer and the shot’s colour against the chi ring’s accentColor or CHI_WAVE', 'Game.tsx passes it a separate list', 'It looks at the shot’s radius'],
+      answer: 1,
+      why: 'isChiRingShot compares colours, so the fight code needs no extra fields and the renderer can be added without touching the shot type.',
+    },
+    {
+      q: 'Why does the round-shot mesh give claimed shots a scale of 0 instead of skipping them?',
+      options: ['Scale 0 is faster to compute', 'Its instance i always shows pool slot i, so every slot gets written; scale 0 hides it', 'To make them glow', 'Three.js requires it'],
+      answer: 1,
+      why: 'The round-shot mesh maps slots one to one. Hidden slots still need a matrix, and a zero scale draws nothing.',
+    },
+    {
+      q: 'A special renderer finds 7 of its shots this frame. What stops it drawing stale shots in instances 7 to 39?',
+      options: ['frustumCulled', 'Setting mesh.count = 7', 'needsUpdate', 'The geometry is disposed'],
+      answer: 1,
+      why: 'count tells the GPU how many instances to draw. Instances past it aren’t drawn, whatever their matrices hold.',
+    },
+    {
+      q: 'What does adding a new shot look cost in draw calls?',
+      options: ['One per shot', 'About one per material of the new renderer, whatever the number of shots', 'Nothing at all', 'It doubles the draw calls'],
+      answer: 1,
+      why: 'Each renderer is one instanced mesh per material, drawing all its shots at once.',
+    },
+  ]}
+/>
+
+## Recap
+
+- All shots share one pool; the fight code only knows position, velocity, radius, power and colour.
+- The round-shot mesh writes every slot (scale 0 for free and claimed ones); each special renderer filters by colour, packs its instances and sets `count`.
+- A new look is a new renderer file plus one test in the round-shot list, with no change to the fight code; the price is that colours must stay unique.
+
+**Further reading:** [three.js: InstancedMesh](https://threejs.org/docs/#api/en/objects/InstancedMesh) · [React Three Fiber: performance pitfalls](https://r3f.docs.pmnd.rs/advanced/pitfalls) · [Draw calls and instancing](/edgewrath-arena/performance/draw-calls-and-instancing/)
+
+<MarkComplete client:load />

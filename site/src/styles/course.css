@@ -1,0 +1,111 @@
+/* EdgeWrath Academy theme: the game's gold and ember on dark stone, with a warm parchment light mode. */
+:root {
+  --sl-font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sl-color-accent-low: #3b2306;
+  --sl-color-accent: #f59e0b;
+  --sl-color-accent-high: #fde68a;
+  --sl-color-white: #fff8ec;
+  --sl-color-gray-1: #f1e6d6;
+  --sl-color-gray-2: #d6c4ad;
+  --sl-color-gray-3: #a8927a;
+  --sl-color-gray-4: #6e5a47;
+  --sl-color-gray-5: #463626;
+  --sl-color-gray-6: #2a1f16;
+  --sl-color-black: #1a130d;
+  --ew-ember: #f97316;
+  --ew-card: #241a12;
+  --ew-card-edge: #4a3624;
+  --ew-good: #34d399;
+  --ew-bad: #f87171;
+  --ew-demo-bg: #140e09;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #fde9c2;
+  --sl-color-accent: #b45309;
+  --sl-color-accent-high: #5b2b05;
+  --sl-color-white: #1a130d;
+  --sl-color-gray-1: #2a1f16;
+  --sl-color-gray-2: #463626;
+  --sl-color-gray-3: #6e5a47;
+  --sl-color-gray-4: #a8927a;
+  --sl-color-gray-5: #d6c4ad;
+  --sl-color-gray-6: #f3eadc;
+  --sl-color-gray-7: #faf5ec;
+  --sl-color-black: #fffaf2;
+  --ew-card: #fbf3e5;
+  --ew-card-edge: #e2cfb4;
+  --ew-good: #047857;
+  --ew-bad: #b91c1c;
+  --ew-demo-bg: #1d150e;
+}
+
+/* Lesson header strip */
+.ew-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ew-card-edge);
+  border-radius: 0.6rem;
+  background: var(--ew-card);
+  font-size: var(--sl-text-sm);
+}
+.ew-meta dt { color: var(--sl-color-gray-3); font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.06em; }
+.ew-meta dd { margin: 0; }
+.ew-meta div { display: flex; flex-direction: column; gap: 0.1rem; min-width: 7rem; }
+.ew-meta code { font-size: 0.8em; }
+
+.ew-objectives { border-left: 4px solid var(--sl-color-accent); padding: 0.6rem 1rem; background: var(--ew-card); border-radius: 0 0.5rem 0.5rem 0; }
+.ew-objectives > p:first-child { margin: 0 0 0.3rem; font-weight: 700; color: var(--sl-color-accent-high); }
+.ew-objectives ul { margin: 0; }
+
+/* Demo frame */
+.ew-demo { border: 1px solid var(--ew-card-edge); border-radius: 0.75rem; overflow: hidden; background: var(--ew-card); margin-block: 1.25rem; }
+.ew-demo:fullscreen { display: flex; flex-direction: column; border-radius: 0; }
+.ew-demo:fullscreen .ew-demo-stage { flex: 1; height: auto !important; }
+.ew-demo-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.75rem; border-bottom: 1px solid var(--ew-card-edge); font-size: var(--sl-text-sm); }
+.ew-demo-bar strong { flex: 1; color: var(--sl-color-white); }
+.ew-demo-bar .ew-badge { font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); white-space: nowrap; }
+.ew-demo-stage { position: relative; background: var(--ew-demo-bg); touch-action: none; user-select: none; }
+.ew-demo-stage canvas { display: block; width: 100%; height: 100%; }
+.ew-demo-stats { position: absolute; top: 0.4rem; left: 0.4rem; padding: 0.2rem 0.45rem; border-radius: 0.35rem; background: rgb(0 0 0 / 0.6); color: #fde68a; font: 600 0.72rem/1.35 ui-monospace, monospace; pointer-events: none; white-space: pre; }
+.ew-demo-controls { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; padding: 0.7rem 0.9rem; font-size: var(--sl-text-sm); }
+.ew-demo-controls label { display: flex; flex-direction: column; gap: 0.15rem; min-width: 9.5rem; flex: 1 1 9.5rem; }
+.ew-demo-controls label.ew-check { flex-direction: row; align-items: center; gap: 0.45rem; min-width: auto; flex: 0 0 auto; }
+.ew-demo-controls input[type='range'] { width: 100%; accent-color: var(--sl-color-accent); min-height: 28px; }
+.ew-demo-controls output { font-variant-numeric: tabular-nums; color: var(--sl-color-accent-high); }
+.ew-demo-note { padding: 0 0.9rem 0.8rem; margin: 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
+
+.ew-btn { appearance: none; border: 1px solid var(--ew-card-edge); background: var(--sl-color-gray-6); color: var(--sl-color-white); border-radius: 0.45rem; padding: 0.35rem 0.75rem; min-height: 36px; font: inherit; font-size: var(--sl-text-sm); cursor: pointer; }
+.ew-btn:hover { border-color: var(--sl-color-accent); }
+.ew-btn[aria-pressed='true'], .ew-btn.ew-primary { background: var(--sl-color-accent); color: #1a130d; border-color: var(--sl-color-accent); font-weight: 700; }
+.ew-btn:focus-visible { outline: 2px solid var(--sl-color-accent-high); outline-offset: 2px; }
+
+/* Quiz */
+.ew-quiz { border: 1px solid var(--ew-card-edge); border-radius: 0.75rem; padding: 1rem; background: var(--ew-card); }
+.ew-quiz h3 { margin-top: 0; }
+.ew-quiz fieldset { border: 0; padding: 0; margin: 0 0 1rem; }
+.ew-quiz legend { font-weight: 600; margin-bottom: 0.4rem; color: var(--sl-color-white); }
+.ew-quiz-opt { display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.45rem 0.6rem; border: 1px solid var(--ew-card-edge); border-radius: 0.45rem; margin-top: 0.35rem; cursor: pointer; }
+.ew-quiz-opt[data-state='right'] { border-color: var(--ew-good); }
+.ew-quiz-opt[data-state='wrong'] { border-color: var(--ew-bad); }
+.ew-quiz-why { margin: 0.4rem 0 0; font-size: var(--sl-text-sm); }
+.ew-quiz-why[data-ok='true'] { color: var(--ew-good); }
+.ew-quiz-why[data-ok='false'] { color: var(--ew-bad); }
+
+/* Mark complete */
+.ew-complete { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 2rem; padding: 0.9rem 1rem; border: 1px dashed var(--ew-card-edge); border-radius: 0.75rem; }
+.ew-complete span { color: var(--sl-color-gray-2); font-size: var(--sl-text-sm); }
+
+/* Sidebar ticks for finished lessons */
+.sidebar-content a[data-ew-done]::after { content: '✓'; margin-inline-start: auto; padding-inline-start: 0.4rem; color: var(--ew-good); font-weight: 700; }
+
+/* Course home */
+.ew-progress { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.ew-progress-bar { flex: 1 1 12rem; height: 0.7rem; border-radius: 999px; background: var(--sl-color-gray-5); overflow: hidden; }
+.ew-progress-bar > div { height: 100%; background: linear-gradient(90deg, var(--ew-ember), var(--sl-color-accent)); transition: width 0.3s; }
+.ew-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.9rem; padding: 0; list-style: none; }
+.ew-modules li { margin: 0 !important; border: 1px solid var(--ew-card-edge); border-radius: 0.7rem; padding: 0.85rem 1rem; background: var(--ew-card); }
+.ew-modules a { text-decoration: none; font-weight: 700; }
+.ew-modules p { margin: 0.3rem 0 0; font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
+.ew-modules small { color: var(--sl-color-gray-3); }

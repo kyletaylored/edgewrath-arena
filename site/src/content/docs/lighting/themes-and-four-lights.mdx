@@ -1,0 +1,181 @@
+---
+title: Arena themes and the four-light rule
+description: How one arena becomes a colosseum, a forest, a frozen ring and a crypt by changing colours and numbers, and why every one of them has exactly four real fire lights.
+sidebar:
+  order: 3
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import LightRigLab from '../../../components/demos/lighting/LightRigLab.tsx';
+import FourLightsLab from '../../../components/demos/lighting/FourLightsLab.tsx';
+
+<LessonHeader time="30 min" level="Advanced" prereqs={['Image-based light', 'Post-processing']} files={['arenaThemes.ts', 'arenaFire.tsx', 'arenaShell.tsx', 'steadyShaderVariants.tsx']} />
+
+<Objectives>
+- Describe an arena's look as data: sky, fog, three light colours and intensities, and tints for foes and props.
+- Retint shared materials without changing their shaders.
+- Explain why adding or removing a light at runtime recompiles every lit material, and measure the hitch.
+- Keep the light count fixed (four fires, flickering by intensity) and fake the rest with glow sprites.
+</Objectives>
+
+## Why it matters
+
+A run in EdgeWrath travels: two stages in the sun-baked colosseum, two in a forest clearing, two in a snowbound ring, two in a torch-lit crypt, and home to the colosseum for the last champions. Each arena has to *feel* different, but they share the same shape, colliders, tunnels and front cutaway, and switching between them must not stall the game.
+
+The stall is the interesting part. In three.js, the number of lights in a scene is compiled into every lit material's shader. Add a torch when the dungeon loads and, on the next frame, every lit material in the scene compiles again. On a phone that can be a visible freeze, right as the stage starts. EdgeWrath's answer is a rule: every arena has exactly four real fire lights, and anything else that glows is faked.
+
+## The concept
+
+**Themes are data.** An arena's lighting is ten values: the sky colour, fog near and far, and a colour and intensity each for the ambient light, the hemisphere light (sky and ground colours) and the sun. Foes and props also get a *tint*: a colour multiplied into their materials and a faint glow added on top (frosty blue in the snow, mossy green in the forest). Changing a colour or an intensity is a **uniform**: a value handed to an existing shader. It's free.
+
+**Light counts are code.** three.js writes "this scene has 4 point lights" into the shader source as a constant, so it can unroll the lighting loop. A different count is a different shader, which has to be compiled and linked before it can draw. three.js caches the programs it has built, so returning to a count it has already seen is cheap; the *first* time a count appears, every lit material pays.
+
+There's a trap hidden in that: three.js counts the lights it *draws*, and it skips anything with `visible = false`. Hiding a light to "turn it off" changes the count just as surely as removing it. Setting its intensity to 0 doesn't.
+
+First, see the four themes. Their colours come straight from `arenaThemes.ts`:
+
+<LightRigLab client:visible />
+
+Now the cost of breaking the rule:
+
+<FourLightsLab client:visible />
+
+<Aside type="tip" title="Try it">
+Press "Dim fire 1" a few times: the frame stays fast and the programs count doesn't move. Now press "Add a point light": the count jumps and that frame takes many times longer. Add a second, then remove both: going back to four is quick, because three.js still has those programs. Press Reset for a fresh renderer and try "Hide fire 2" first.
+</Aside>
+
+## In the game
+
+The run's route through the arenas is one table:
+
+<SourceExcerpt file="arenaThemes.ts" start="export const STAGE_THEMES" end="];" title="arenaThemes.ts · which arena each stage uses" />
+
+The themed arenas' lighting is plain data. Here's the forest:
+
+<SourceExcerpt file="arenaThemes.ts" start="const FIXED_LIGHTING" lines={13} title="arenaThemes.ts · the forest's light" />
+
+`themeLighting()` returns one of those, or, for the colosseum, reads the same ten values from the Game Editor settings (`getConfig('sunColor')` and so on), so the creator can still tune the home arena with Playground's sliders. `Game.tsx` feeds the result straight into its lights, sky and fog, as you saw in [Image-based light](/edgewrath-arena/lighting/image-based-light/).
+
+Foes, rival champions, props and tunnel rims share materials, so a theme retints those materials rather than swapping them:
+
+<SourceExcerpt file="arenaThemes.ts" start="export function tintMaterial(" title="arenaThemes.ts · tinting without recompiling" />
+
+It saves each material's original colours on first use, so a later theme (or `null`) can put them back, and it only touches `color`, `emissive` and `emissiveIntensity`. Materials that already glow (eyes, flames) keep their own emissive, so the theme doesn't dull them. The doc comment says it outright: "Only colour and emissive change, so no shader recompiles."
+
+Then the rule itself. Each themed arena places four fires where the colosseum puts its four braziers:
+
+<SourceExcerpt file="arenaFire.tsx" start="* A themed fire for the themed arenas" end="*/" title="arenaFire.tsx · four fires, same shaders" />
+
+Each fire flickers, but only by intensity, which is a uniform:
+
+<SourceExcerpt file="arenaFire.tsx" start="const lightRef = useRef<THREE.PointLight>(null);" end="<pointLight ref={lightRef}" title="arenaFire.tsx · ThemeFire" />
+
+The colosseum's braziers do the same (`18 + Math.sin(t * 15) * 4 + Math.sin(t * 27) * 2`), and one more point light travels with the hero, so every arena draws the same five point lights from the first frame to the last:
+
+<SourceExcerpt file="Game.tsx" start="{/* Subtle Warm Player Aura Light" end="castShadow={false}" title="Game.tsx · the hero's own light" />
+
+Everything else that looks lit is a sprite. The dungeon has a torch on every pillar, and none of them is a light:
+
+<SourceExcerpt file="arenaShell.tsx" start="* Many fake lights in two draw calls" end="export function GlowSpots(" title="arenaShell.tsx · GlowSpots" />
+
+One instanced mesh of camera-facing, additive halos that flicker, and one of soft pools on the floor. They don't light the foes walking past, but at the game camera's distance the eye reads a bright halo above a warm patch of floor as "a torch lighting the ground".
+
+The same worry, shaders being rebuilt when nothing important changed, led to one more fix, for a less obvious cause:
+
+<SourceExcerpt file="steadyShaderVariants.tsx" start="* Keeps three.js from re-deriving shader programs" end="* Mount it once inside the Canvas." title="steadyShaderVariants.tsx · the other source of churn" />
+
+## Build it
+
+A light that can be "switched off" without ever changing the scene's light count, and a check you can run in DevTools:
+
+```tsx
+import {useFrame} from '@react-three/fiber';
+import {useRef} from 'react';
+import * as THREE from 'three';
+
+/** Always mounted, always visible. `on` only moves the intensity, so no material ever recompiles. */
+export function SteadyFire({position, on = true, base = 18}: {position: [number, number, number]; on?: boolean; base?: number}) {
+  const ref = useRef<THREE.PointLight>(null);
+  useFrame(({clock}) => {
+    const t = clock.getElapsedTime();
+    if (ref.current) ref.current.intensity = on ? base + Math.sin(t * 15) * base * 0.22 + Math.sin(t * 27) * base * 0.1 : 0;
+  });
+  return <pointLight ref={ref} position={position} color="#ff9933" distance={13} decay={1.4} castShadow={false} />;
+}
+
+/** Log how many shader programs the renderer holds; call it before and after a change. */
+export const countPrograms = (gl: THREE.WebGLRenderer) => gl.info.programs?.length ?? 0;
+```
+
+## Pitfalls
+
+<Aside type="caution" title="visible = false changes the light count">
+three.js skips invisible objects when it gathers lights, so hiding one recompiles everything just like removing it. Dim it to 0 instead, as `SteadyFire` does.
+</Aside>
+
+<Aside type="caution" title="Shadows count too">
+A light that casts shadows needs extra shader code and its own shadow map. Turning `castShadow` on at runtime recompiles, and every shadow-casting point light renders the scene six more times. The game's fires all have `castShadow={false}`; only the sun casts shadows.
+</Aside>
+
+<Aside type="caution" title="It isn't only lights">
+Fog on or off, a material's `flatShading`, `vertexColors` or `transparent`, a mesh switching between instanced and plain: all of these pick a different program. Settle them when the scene is built and change only colours and numbers while the game runs.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+In the four-light lab, press Reset and record the programs count. Add three lights one at a time, then remove them. Write down which actions compiled something and which didn't, and explain the pattern.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Add a fifth theme to your own copy of the `FIXED_LIGHTING` table (a desert at dusk, say) and wire it into the light rig lab's buttons. You should only need new numbers and colours, no new lights.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In your copy of `SteadyFire`, replace the intensity change with `ref.current.visible = on`. Toggle it in a scene with several materials and watch `countPrograms` and the frame time in the Performance panel.
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does adding a point light at runtime cause a hitch?',
+      options: ['Lights are expensive to create', 'The light count is compiled into every lit shader, so each lit material compiles again', 'It resets the camera', 'It reloads the textures'],
+      answer: 1,
+      why: 'three.js builds each lit program for a specific number of lights. A new count means new programs, built on the next frame.',
+    },
+    {
+      q: 'Which of these is free to change every frame?',
+      options: ['The number of point lights', 'A light’s visible flag', 'A light’s intensity', 'Whether a light casts shadows'],
+      answer: 2,
+      why: 'Intensity is a uniform. The others change which shader program is needed.',
+    },
+    {
+      q: 'How many real point lights does every arena draw?',
+      options: ['One per torch', 'Four fires plus the hero’s aura light', 'None', 'It depends on the theme'],
+      answer: 1,
+      why: 'Four braziers or themed fires, always, plus the warm light that follows the hero. The dungeon’s torches are GlowSpots sprites.',
+    },
+    {
+      q: 'Why does tintMaterial only change colour and emissive?',
+      options: ['Those are the only properties materials have', 'So switching arenas retints materials without picking new shader programs', 'Because textures are not allowed', 'To save memory'],
+      answer: 1,
+      why: 'Colours and intensities are uniforms. Changing them leaves the compiled program as it is.',
+    },
+  ]}
+/>
+
+## Recap
+
+- An arena's look is data: sky, fog, three lights and two tints. Colours and intensities are uniforms, so changing them is free.
+- The light count is part of every lit shader. Change it and everything recompiles, the first time each count appears.
+- EdgeWrath fixes the count at four fires plus the hero's light, flickers by intensity, and fakes every other light with sprites.
+
+**Further reading:** [three.js manual: optimise lots of objects](https://threejs.org/manual/#en/optimize-lots-of-objects) · [three.js docs: WebGLRenderer.info](https://threejs.org/docs/#api/en/renderers/WebGLRenderer.info) · [Next: fake light and particle fire](/edgewrath-arena/lighting/particle-fire/)
+
+<MarkComplete client:load />

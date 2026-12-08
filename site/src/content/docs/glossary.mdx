@@ -1,0 +1,35 @@
+---
+title: Glossary
+description: Short definitions of the game-development and graphics terms used across the course.
+---
+
+| Term | Meaning |
+| --- | --- |
+| **Arc (melee)** | The lowest dot product between a swing's aim and the direction to a foe that still counts as a hit. `-0.15` is a wide swing, `0.42` a forward jab. See [The melee arc](/edgewrath-arena/collision/melee-arc/). |
+| **Auto-aim** | Picking a target for the hero automatically, so the player only has to steer. |
+| **Baking (geometry)** | Merging many small meshes into one geometry ahead of time, so they draw in one call. |
+| **Bloom** | A post-processing glow around colours brighter than a threshold. EdgeWrath's threshold is above 1.0, so only deliberately bright things glow. |
+| **Champion** | A stage's boss: a rival hero or the dragon, with a telegraphed move set. |
+| **Delta time (dt)** | The seconds since the last frame. Multiplying movement by it makes the game run at the same speed at any frame rate. |
+| **Dot product** | For two unit vectors, the cosine of the angle between them: 1 same way, 0 at right angles, -1 opposite. |
+| **Draw call** | One request from the CPU to the GPU to draw something. Fewer is faster; a few hundred is a good budget for phones. |
+| **Enrage** | A champion getting faster and calling in help as its health drops past set points. |
+| **Exponential smoothing** | Moving a value toward a target by a fraction that depends on dt, `1 - exp(-rate * dt)`, so it feels the same at any frame rate. |
+| **Frame budget** | The time one frame may take: about 16.7 ms at 60 fps. |
+| **Garbage collection (GC)** | The JavaScript engine freeing objects nothing uses any more. A big collection mid-fight shows up as a stutter. |
+| **Hit-stop** | Freezing or slowing the game for a split second when a big hit lands, to sell its weight. |
+| **Horde** | The crowd of ordinary foes that spawns throughout a stage. |
+| **Instancing** | Drawing many copies of one mesh in a single draw call, each with its own position, rotation and colour. |
+| **Knockback** | A push applied to a foe when it's hit, which then decays over time. |
+| **Object pool** | A fixed set of reusable objects (shots, particles) switched on and off, instead of creating and discarding them. |
+| **Piercing** | A shot that passes through a set number of foes, usually for less damage each time. |
+| **Post-processing** | Effects applied to the whole rendered image: ambient occlusion, bloom, vignette, tone mapping. |
+| **Quality tier** | A preset of settings (pixel ratio, shadows, effects) chosen for the device. EdgeWrath has potato, balanced and high. |
+| **React Three Fiber (R3F)** | A React renderer for three.js: you describe the scene in JSX and run per-frame code with `useFrame`. |
+| **Scene graph** | The tree of objects in a 3D scene; a child moves with its parent. |
+| **Spatial grid** | Dividing the arena into cells so each foe only checks its neighbours, not everyone. |
+| **Survivor-like** | A genre (after Vampire Survivors) where you steer, weapons fire on their own, and you grow stronger by picking upgrades. |
+| **Telegraph** | A visible warning before an attack lands, so the player can dodge. |
+| **Tone mapping** | Squeezing bright HDR colours into what a screen can show. EdgeWrath uses ACES. |
+| **Tunnel** | A burrow hole the horde spawns from, always off screen. |
+| **Vertex colours** | A colour stored on each corner of a mesh instead of in a texture; cheap and well suited to a flat, toy-like style. |

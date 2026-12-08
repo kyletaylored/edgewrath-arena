@@ -1,0 +1,187 @@
+---
+title: Canvas, JSX scenes and drei
+description: How React Three Fiber turns JSX into a three.js scene graph, what the Canvas sets up for you, and where drei's helpers fit in.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import CanvasBasics from '../../../components/demos/r3f/CanvasBasics.tsx';
+
+<LessonHeader time="25 min" level="Beginner" prereqs={['The scene graph and transforms', 'Materials and lights']} files={['Game.tsx', 'dev/models.tsx']} />
+
+<Objectives>
+- Explain what `<Canvas>` creates for you: renderer, scene, camera and a frame loop.
+- Read a lowercase JSX tag such as `<mesh>` or `<ambientLight>` as "construct this three.js class and add it to its parent".
+- Pass constructor arguments with `args`, set nested properties with dashes, and attach non-child objects with `attach`.
+- Know where drei fits in, and why the game uses so little of it.
+</Objectives>
+
+## Why it matters
+
+In the [three.js lessons](/edgewrath-arena/threejs/renderer-scene-camera/) you built a scene by hand: make a renderer, make a scene, make a camera, make a mesh, `scene.add(mesh)`, start a `requestAnimationFrame` loop, and remember to dispose of everything when you're done. That works, but in a game with menus, a shop, a pause screen and ten stages, the hard part isn't drawing a mesh. It's keeping track of which meshes should exist right now and cleaning up the ones that shouldn't.
+
+React Three Fiber (R3F) hands that bookkeeping to React. You describe the scene as JSX, and when the description changes, R3F adds, updates or removes the three.js objects to match. EdgeWrath's arena, heroes, horde, props and effects are all JSX inside one `<Canvas>`, so switching from the colosseum to the frost arena, or from a Wizard to a Monk, is just rendering different components.
+
+## The concept
+
+R3F is a **React renderer**, like `react-dom`, except that instead of creating DOM nodes it creates three.js objects. The rule is simple:
+
+- A **lowercase** tag is a three.js class with its first letter lowercased. `<mesh>` is `new THREE.Mesh()`, `<boxGeometry>` is `new THREE.BoxGeometry()`, `<ambientLight>` is `new THREE.AmbientLight()`.
+- A **child** is added to its parent: a `<mesh>` inside a `<group>` becomes `group.add(mesh)`. Geometries and materials are the exception: a `<boxGeometry>` inside a `<mesh>` is attached as `mesh.geometry`, and a material as `mesh.material`.
+- **Props** become properties: `position={[1, 0.5, 0]}` calls `mesh.position.set(1, 0.5, 0)`. A dash reaches into a nested property, so `rotation-x={-Math.PI / 2}` sets `mesh.rotation.x`.
+- **`args`** are the constructor arguments: `<sphereGeometry args={[0.7, 32, 16]} />` is `new THREE.SphereGeometry(0.7, 32, 16)`. Changing `args` rebuilds the object, so keep them stable.
+- **`attach`** puts an object somewhere other than the child list: `<color attach="background" args={['#140e09']} />` sets `scene.background`.
+- An **uppercase** tag is an ordinary React component, which can render more JSX, hold state and use hooks.
+
+`<Canvas>` is where the three.js world begins. It creates a `WebGLRenderer`, a `Scene`, a default perspective camera, a resize observer that keeps the drawing buffer matched to the element's size, pointer events for raycasting, and a frame loop that renders the scene every animation frame. Everything inside it is three.js, not DOM: you can't put a `<div>` there (drei's `<Html>` is the escape hatch).
+
+Try the demo below. Each checkbox mounts or unmounts one JSX element, and the listing on the right shows what's mounted right now.
+
+<CanvasBasics client:visible />
+
+<Aside type="tip" title="Try it">
+Turn off both lights and watch the crate and orb go black while the grid stays visible. `meshStandardMaterial` only shows light that reaches it; `gridHelper` uses a basic line material that ignores lighting. Then turn off the two meshes and see the draw-call count in the corner fall by one each.
+</Aside>
+
+### drei: helpers, not a framework
+
+[drei](https://drei.docs.pmnd.rs/) is a library of ready-made R3F components: camera controls, environment maps, text, HTML overlays, loaders and many more. `<OrbitControls>` in the demo is drei's wrapper round three's `OrbitControls`, wired to the Canvas camera and canvas element for you. `makeDefault` tells other drei pieces to treat it as the scene's controls.
+
+EdgeWrath uses drei sparingly. The game itself imports only `Html` (for name tags and debug labels over models), and `lookdev.tsx` uses `Environment`, `Lightformer` and `Billboard` for the image-based lighting. The dev pages add `OrbitControls` so you can turn a model round. Every extra drei component is code Playground has to accept through chat, so the game builds what it needs from plain three.js tags instead.
+
+## In the game
+
+Here is the game's Canvas, from the bottom of `Game.tsx`:
+
+<SourceExcerpt file="Game.tsx" start="<CanvasErrorBoundary>" end="timeStep={1 / 60}" title="Game.tsx · the game's Canvas" />
+
+<Steps>
+1. `shadows` turns on the renderer's shadow maps. `dpr={quality.dpr}` caps the pixel ratio from the quality tier (see [Quality tiers](/edgewrath-arena/performance/quality-tiers/)), so a phone with a 3x screen doesn't draw nine times the pixels.
+2. `gl={createGlRenderer}` is a function instead of options: the game makes its own WebGL2 context (no antialiasing, high-performance GPU) and falls back gracefully if it fails.
+3. `<color attach="background">` and `<fog attach="fog">` set `scene.background` and `scene.fog` from the current arena theme, so each stage's sky and haze are just props.
+4. The lights are plain three.js tags fed from the theme's lighting values. Change the stage and React updates their colours and intensities in place.
+5. Everything else lives inside `<Suspense>` and the physics world. `Suspense` lets slow pieces (decoded models, the environment map) appear when they're ready without blocking the rest.
+</Steps>
+
+The whole Canvas is wrapped in `CanvasErrorBoundary`, a React error boundary that catches a WebGL context failure and shows a message instead of a white screen. The demos in this course do the same.
+
+Inside the scene, even the pools are JSX. The sparks from every hit are one instanced mesh, declared once with room for `MAX_PARTICLES` (320) copies:
+
+<SourceExcerpt file="Game.tsx" start="{/* Instanced Impact & Gold Burst Particles */}" end="</instancedMesh>" title="Game.tsx · the particle pool's mesh" />
+
+`args={[undefined, undefined, MAX_PARTICLES]}` passes the `InstancedMesh` constructor's three arguments (geometry, material, count); the geometry and material come from the children. `frustumCulled={false}` stops three.js skipping the whole mesh when its original bounding box is off screen, because the instances are spread across the arena. The next lesson shows how the frame loop moves those 320 copies without React noticing.
+
+The model viewer, `dev/models.html`, is a smaller Canvas worth reading next to the demo above:
+
+<SourceExcerpt file="dev/models.tsx" start="<Canvas frameloop=" end="<planeGeometry" title="dev/models.tsx · the model viewer's Canvas" />
+
+Note `frameloop={manual ? 'never' : 'always'}`: the screenshot scripts can stop R3F's loop entirely and render frames on demand. The demos on this site use the same switch to stop drawing while they're scrolled out of view.
+
+## Build it
+
+A complete R3F scene you can paste into any React app with `three`, `@react-three/fiber` and `@react-three/drei` installed:
+
+```tsx
+import {Canvas} from '@react-three/fiber';
+import {OrbitControls} from '@react-three/drei';
+
+export function Arena({showCrate = true}: {showCrate?: boolean}) {
+  return (
+    <Canvas shadows dpr={[1, 2]} camera={{position: [4, 3.5, 6], fov: 45}} style={{height: 400}}>
+      <color attach="background" args={['#140e09']} />
+      <ambientLight intensity={0.35} />
+      <directionalLight position={[3, 6, 4]} intensity={2.2} castShadow />
+      {/* The floor: a plane turned flat with a dashed prop. */}
+      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[12, 12]} />
+        <meshStandardMaterial color="#c9a675" roughness={0.9} />
+      </mesh>
+      {/* Conditional JSX: when showCrate turns false, R3F removes the mesh from the scene. */}
+      {showCrate && (
+        <mesh position={[0, 0.5, 0]} castShadow>
+          <boxGeometry />
+          <meshStandardMaterial color="#b45309" />
+        </mesh>
+      )}
+      <OrbitControls makeDefault />
+    </Canvas>
+  );
+}
+```
+
+There's no `scene.add`, no `renderer.render`, no resize handler and no cleanup: unmount `<Arena>` and R3F disposes of the geometries and materials it created.
+
+## Pitfalls
+
+<Aside type="caution" title="New args mean a new object">
+`args={[0.7, 32, 16]}` written inline is fine, because R3F compares the values. But computing args from something that changes every render (a random number, a size that jitters) rebuilds the geometry each time and throws the old one away. Keep args stable, and animate with props or refs instead.
+</Aside>
+
+<Aside type="caution" title="DOM inside the Canvas">
+A `<div>` or `<button>` inside `<Canvas>` is an error, because R3F tries to find a three.js class called `Div`. Put HUD and menus beside the Canvas, as EdgeWrath does with `GameHud` and the touch layer, or use drei's `<Html>` for a label that follows a 3D point.
+</Aside>
+
+<Aside type="caution" title="Unmounting is cleanup, so use it">
+Hiding something with `visible={false}` keeps it in memory and in the scene graph; leaving it out of the JSX disposes of it. Use `visible` for things that come back often (the game hides its shot and spark meshes during the round intro) and conditional JSX for things that go away for good.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Add a third mesh to the Build it scene: a `<cylinderGeometry args={[0.4, 0.4, 1.2, 24]} />` pillar at `[2, 0.6, -1]`. Then give it `rotation-z={0.3}` and explain which three.js property the dashed prop set.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Wrap the crate and the pillar in a `<group position={[0, 0, -2]}>` and move the group with a slider. Check in the React DevTools that only the group's props change when you drag it.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+Change the crate's geometry to `<boxGeometry args={[Math.random() + 0.5, 1, 1]} />` and make the parent re-render once a second. What happens to the crate, and what would that cost in a scene with 150 foes?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'What does <ambientLight intensity={0.35} /> do inside a Canvas?',
+      options: ['Renders a DOM element', 'Creates a THREE.AmbientLight, sets intensity to 0.35 and adds it to the scene', 'Loads a light from drei', 'Sets the renderer’s exposure'],
+      answer: 1,
+      why: 'Lowercase tags are three.js classes. Props become properties, and the object is added to its parent.',
+    },
+    {
+      q: 'How do you set scene.background with JSX?',
+      options: ['<background color="#000" />', '<color attach="background" args={["#000"]} />', '<scene background="#000" />', 'You can’t; it needs a ref'],
+      answer: 1,
+      why: 'attach puts the object on a property of the parent instead of adding it as a child. args are the Color constructor’s arguments.',
+    },
+    {
+      q: 'Why does the particle mesh set frustumCulled={false}?',
+      options: ['To make it render faster', 'Because its instances spread across the arena, far outside the bounding box three.js would test', 'Because particles have no geometry', 'To turn off shadows'],
+      answer: 1,
+      why: 'three.js culls a mesh by its geometry’s bounds. Instances moved far from the origin would vanish when that small box left the view.',
+    },
+    {
+      q: 'What does frameloop="never" do?',
+      options: ['Crashes the Canvas', 'Stops R3F rendering every frame, so frames are drawn only on demand', 'Disables useFrame forever', 'Turns off WebGL'],
+      answer: 1,
+      why: 'The screenshot tools and these demos use it to stop the loop while nothing needs drawing.',
+    },
+  ]}
+/>
+
+## Recap
+
+- `<Canvas>` creates the renderer, scene, camera, resizing and frame loop; inside it, JSX is three.js.
+- Lowercase tags are three.js classes, children are added to parents, props become properties, `args` are constructor arguments and `attach` targets a property.
+- Conditional JSX adds and disposes of objects for you; `visible` only hides them.
+- drei is a toolbox. EdgeWrath takes `Html`, a few lighting helpers and dev-page `OrbitControls`, and builds the rest from plain tags.
+
+**Further reading:** [React Three Fiber: your first scene](https://r3f.docs.pmnd.rs/getting-started/your-first-scene) · [R3F: objects, properties and constructor arguments](https://r3f.docs.pmnd.rs/api/objects) · [drei documentation](https://drei.docs.pmnd.rs/) · next: [useFrame, refs and state](/edgewrath-arena/r3f/useframe-and-refs/)
+
+<MarkComplete client:load />

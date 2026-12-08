@@ -1,0 +1,185 @@
+---
+title: Draw calls and instancing
+description: Why the number of draw calls matters more than the number of triangles, and how one InstancedMesh per part lets EdgeWrath draw 150 foes for the price of a few.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import InstancingLab from '../../../components/demos/performance/InstancingLab.tsx';
+import CrowdStressLab from '../../../components/demos/performance/CrowdStressLab.tsx';
+
+<LessonHeader time="30 min" level="Intermediate" prereqs={['Baking one geometry per material', 'useFrame, refs and state']} files={['crowd.tsx', 'dev/models.tsx']} />
+
+<Objectives>
+- Explain what a draw call is and why each one has a cost on the CPU, separate from the triangles it draws.
+- Count the draw calls a scene will make before you run it.
+- Draw many copies of one shape with a single `THREE.InstancedMesh` and move them with `setMatrixAt`.
+- Read how `CrowdRenderer` keeps the horde's cost flat however many foes are on screen.
+</Objectives>
+
+## Why it matters
+
+A survivor game lives or dies on crowds. EdgeWrath's crowd renderer is built for 150 foes on screen at once, and each one is a small rig of a few bones, each bone made of several primitive parts. If every part of every foe were its own `THREE.Mesh`, a busy moment would ask the browser for thousands of separate draws every frame. On a phone that alone can blow the whole frame budget before a single pixel is shaded.
+
+The surprising part is that the GPU is rarely the problem. A modern phone GPU can push a few hundred thousand small triangles without breaking a sweat. What it can't do is accept thousands of separate, tiny requests from JavaScript quickly. That's the **draw call** problem, and instancing is the classic fix.
+
+## The concept
+
+Each time three.js renders a mesh it has to tell WebGL, in order: use this shader program, bind these buffers, set these uniforms (the mesh's matrix, the material's colour), then *draw*. That last `drawElements` call is the draw call, but all the set-up before it is what really costs: every step crosses from JavaScript into the browser's graphics layer, gets validated, and is queued for the GPU driver. Doing it for one mesh takes a few microseconds. Doing it for 6,000 meshes takes many milliseconds, every frame.
+
+So the rule of thumb is: **count meshes, not triangles.** A scene of 3,000 meshes of 20 triangles each is usually far slower than one mesh of 60,000 triangles.
+
+An **instanced mesh** draws the same geometry with the same material many times in one call. Instead of a single model matrix uniform, it carries a buffer with one matrix per copy (and optionally one colour per copy). The vertex shader picks the right matrix for each copy, so the GPU does the repetition, not JavaScript. In three.js that's `THREE.InstancedMesh(geometry, material, capacity)`, with `setMatrixAt(i, matrix)` to place copy `i` and `count` to say how many copies to draw this frame.
+
+Try it below. Each little figure is a cylinder, a sphere and a cone, so drawn as plain meshes it costs three draw calls. Instanced, the whole crowd costs three.
+
+<InstancingLab client:visible />
+
+<Aside type="tip" title="Try it">
+Set 2000 figures with instancing off and watch the fps and draw-call readout in the corner (6,000 calls). Flip the toggle: the count drops to 3 and the frame rate jumps, even though the GPU is drawing exactly the same triangles. Then set 10 figures and flip it again: at that size it makes no visible difference, which is why you instance crowds, not hero props.
+</Aside>
+
+Two things the demo does that you'll want to copy. It shares one geometry and one material between every plain mesh, which saves memory but **doesn't** save draw calls: sharing and instancing are different things. And it reuses the same scratch `Matrix4`, `Vector3` and `Quaternion` for every `setMatrixAt`, so moving 6,000 parts allocates nothing per frame (more on that in [Garbage-free frames](/edgewrath-arena/performance/garbage-free-frames/)).
+
+## In the game
+
+`crowd.tsx` draws every horde foe. Each kind (skeleton, goblin, brute and the four newer kinds) is a rig of bones, and each bone's parts are baked into one geometry per material, as in [Baking one geometry per material](/edgewrath-arena/models/baking/). Then each of those baked pieces becomes one `InstancedMesh` with room for 160 copies:
+
+<SourceExcerpt file="crowd.tsx" start="/** Max simultaneous enemies drawn per kind. */" end="const CROWD_CAPACITY = 160;" title="crowd.tsx · capacity per kind" />
+
+<SourceExcerpt file="crowd.tsx" start="const mesh = new THREE.InstancedMesh(bake(parts, pivot), materials[key], CROWD_CAPACITY);" end="built.meshes.push(mesh);" title="crowd.tsx · buildRig: one InstancedMesh per bone per material" />
+
+Read the set-up line by line:
+
+<Steps>
+1. `setUsage(THREE.DynamicDrawUsage)` tells WebGL the matrix buffer changes every frame, so the driver can place it in memory that's cheap to rewrite.
+2. Every slot's colour starts white, so `setColorAt` can later brighten a foe for its hit flash without a second material.
+3. `frustumCulled = false`: the instanced mesh's bounding sphere would be computed once from the first copies, and stay wrong as foes move. Turning culling off costs nothing here, since the crowd is nearly always on screen.
+4. `count = 0` and `visible = false` until a foe of that kind exists, so an unused kind makes no draw calls at all.
+</Steps>
+
+Each frame, `sync()` walks the foes once, writes each bone's world matrix into slot `idx` of that bone's meshes, and then sets `count` to the number actually used:
+
+<SourceExcerpt file="crowd.tsx" start="for (const kind of Object.keys(built.rigs) as CrowdKind[]) {" title="crowd.tsx · end of sync(): count and upload" />
+
+`needsUpdate = true` is what uploads the changed matrices and colours to the GPU, once per mesh per frame, rather than once per foe. The result is that a kind costs the same handful of draw calls whether 3 or 150 of them are out.
+
+Now try the real thing. This demo runs the game's own `CrowdRenderer`, driven the same way as the `?crowd=150` stress test in `dev/models.tsx`:
+
+<CrowdStressLab client:visible />
+
+Notice what moves the draw-call number: adding a **kind** adds that rig's bones times its materials; adding foes of a kind already shown adds nothing. That's the shape you want. Past 160 of one kind, extra foes are simply not drawn (`if (idx >= CROWD_CAPACITY) continue;`), which is a deliberate safety valve rather than a bug.
+
+## Build it
+
+A minimal instanced crowd you can drop into any R3F scene. It draws `n` boxes in one call and bobs them, allocating nothing per frame:
+
+```tsx
+import {useFrame} from '@react-three/fiber';
+import {useLayoutEffect, useMemo} from 'react';
+import * as THREE from 'three';
+
+const _m = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3(1, 1, 1);
+
+export function BoxCrowd({n = 500}: {n?: number}) {
+  const mesh = useMemo(() => {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 1, 0.5), new THREE.MeshStandardMaterial({color: '#f59e0b'}), n);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    return m;
+  }, [n]);
+  useLayoutEffect(() => () => (mesh.geometry.dispose(), (mesh.material as THREE.Material).dispose()), [mesh]);
+
+  useFrame(({clock}) => {
+    const t = clock.elapsedTime;
+    const cols = Math.ceil(Math.sqrt(n));
+    for (let i = 0; i < n; i++) {
+      _p.set((i % cols) - cols / 2, Math.abs(Math.sin(t * 3 + i)) * 0.3, Math.floor(i / cols) - cols / 2);
+      mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return <primitive object={mesh} />;
+}
+```
+
+If you need different shapes, use one `InstancedMesh` per shape, like the game's one per bone per material. If you need different colours, call `mesh.setColorAt(i, color)` and set `mesh.instanceColor.needsUpdate = true`.
+
+## Pitfalls
+
+<Aside type="caution" title="Sharing a material is not instancing">
+A thousand `Mesh` objects that share one geometry and one material still make a thousand draw calls. Sharing saves memory and shader compiles; only `InstancedMesh` (or merging geometry) saves draw calls.
+</Aside>
+
+<Aside type="caution" title="Shadows and post-processing multiply draws">
+A mesh that casts shadows is drawn again into the shadow map, and an ambient-occlusion pass can draw the scene again. The demos here turn those off so the count is honest; in the game, `castShadow` is off for the glow pieces (`key !== 'glow'`) for exactly this reason.
+</Aside>
+
+<Aside type="caution" title="Forgetting needsUpdate">
+`setMatrixAt` only writes to a JavaScript array. Without `instanceMatrix.needsUpdate = true` nothing reaches the GPU and your crowd freezes in its first pose.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Open `dev/models.html?crowd=150` locally and read the perf overlay's `draws` line. Then work out, from `crowdRigs.ts`, how many bones and materials the skeleton has, and check your sum against the difference the CrowdStressLab shows when you go from 1 kind to 2.
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Give `BoxCrowd` a hit flash: a `Float32Array` of flash timers, decaying each frame, and `setColorAt` with a colour scaled by `1 + 2.2 * flash` like `crowd.tsx` does.
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In `BoxCrowd`, leave `frustumCulled` at its default and move the boxes far from where they started. Pan the camera until the original spot leaves the screen. What happens to the crowd, and why?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'A scene has 2,000 meshes sharing one geometry and one material. Roughly how many draw calls does it make?',
+      options: ['1', '3', 'About 2,000', 'It depends only on the triangle count'],
+      answer: 2,
+      why: 'Each Mesh is drawn separately. Sharing geometry and material saves memory, not draw calls.',
+    },
+    {
+      q: 'Why is a draw call expensive even for a tiny mesh?',
+      options: ['The GPU shades every pixel twice', 'Each call crosses from JavaScript into WebGL and the driver with its own set-up and checks', 'It allocates a new geometry', 'It recompiles the shader'],
+      answer: 1,
+      why: 'The fixed cost per call (binding, uniforms, validation, queueing) is paid on the CPU, regardless of how few triangles are drawn.',
+    },
+    {
+      q: 'In CrowdRenderer, what changes the number of draw calls?',
+      options: ['How many foes of a kind are alive', 'How many foe kinds are on screen', 'How fast the foes move', 'The hit flash'],
+      answer: 1,
+      why: 'Each kind has a fixed set of instanced meshes (bones × materials). Extra foes of a kind fill more slots in the same meshes.',
+    },
+    {
+      q: 'What does `mesh.count = n` do on an InstancedMesh?',
+      options: ['Resizes the buffers', 'Draws only the first n copies this frame', 'Sets the capacity', 'Clears the matrices'],
+      answer: 1,
+      why: 'Capacity is fixed when the mesh is created (160 per kind in the game). `count` says how many of those slots to draw.',
+    },
+  ]}
+/>
+
+## Recap
+
+- A draw call has a fixed CPU cost, so count meshes before triangles.
+- `InstancedMesh` draws many copies of one geometry and material in one call, with a matrix (and colour) per copy.
+- `CrowdRenderer` builds one instanced mesh per bone per material, 160 slots each, so the horde's cost grows with kinds, not with foes.
+- Reuse scratch objects when you write matrices, and set `needsUpdate` once per mesh per frame.
+
+**Further reading:** [three.js docs: InstancedMesh](https://threejs.org/docs/#api/en/objects/InstancedMesh) · [MDN: WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices) · [R3F: scaling performance](https://r3f.docs.pmnd.rs/advanced/scaling-performance)
+
+<MarkComplete client:load />

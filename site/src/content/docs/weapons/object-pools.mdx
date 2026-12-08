@@ -1,0 +1,204 @@
+---
+title: Object pools
+description: Why EdgeWrath never makes a new object for a shot, a spark or a crystal during a fight, and how fixed pools with active flags, a ring buffer and a dummy "sink" keep every frame free of garbage.
+sidebar:
+  order: 1
+---
+
+import {Aside, Steps} from '@astrojs/starlight/components';
+import LessonHeader from '../../../components/lesson/LessonHeader.astro';
+import Objectives from '../../../components/lesson/Objectives.astro';
+import SourceExcerpt from '../../../components/lesson/SourceExcerpt.astro';
+import Quiz from '../../../components/lesson/Quiz.tsx';
+import MarkComplete from '../../../components/lesson/MarkComplete.tsx';
+import PoolLab from '../../../components/demos/weapons/PoolLab.tsx';
+
+<LessonHeader time="25 min" level="Intermediate" prereqs={['useFrame, refs and state', 'Piercing, knockback and falloff']} files={['Game.tsx', 'survivor.ts', 'fxPool.ts']} />
+
+<Objectives>
+- Explain what garbage collection is and why its pauses show up as stutters in a game.
+- Build a fixed pool of objects with `active` flags, and spawn by reusing a free entry.
+- Choose what to do when the pool is full: drop, overwrite the oldest, or return a dummy.
+- Find the hidden allocations (arrays, strings, colours) that pools alone don't fix.
+</Objectives>
+
+## Why it matters
+
+JavaScript cleans up after you. When nothing refers to an object any more, the garbage collector (GC) eventually frees its memory. That's convenient, but it isn't free: the collector has to stop your code, or share the CPU with it, while it works. Most collections are quick. But a game that makes thousands of short-lived objects a second gives the collector a lot to do, and every so often a frame takes noticeably longer than the rest. On a 60 fps game a frame has 16.7 ms; a 10 ms pause on top of a busy frame is a visible hitch, just as a crowd of foes arrives.
+
+A fight in EdgeWrath is exactly that kind of workload: every shot, every spark, every crystal lives for a second or two. If each were a new object, the game would make garbage at a steady rate for the whole stage. Instead, everything short-lived lives in a **pool**: a fixed array made once, whose entries are switched on and off.
+
+## The concept
+
+A pool is an array of ready-made objects, each with an `active` (or `live`) flag:
+
+<Steps>
+1. **Make them all up front.** When the scene starts, fill an array with `MAX` blank objects. This is the only time memory is allocated.
+2. **Spawn by reuse.** To fire a shot, find an entry whose flag is off, overwrite its fields, and switch the flag on.
+3. **Retire by flag.** When the shot ends, switch the flag off. Nothing is freed, so there's nothing for the collector to do.
+4. **Skip the inactive ones.** Every loop over the pool starts with `if (!p.active) continue`.
+</Steps>
+
+The cost is a cap. A pool of 200 shots can't hold 201. What happens then is a design decision: EdgeWrath's shots simply aren't spawned (a player can't see the 201st shot in a storm of 200), its crystals overwrite the oldest one, and its special-move effects write into a dummy that's never drawn.
+
+<PoolLab client:visible />
+
+<Aside type="tip" title="Try it">
+Open this page in Chrome to get the heap graph. With the pool off, raise the rate to 2,000 shots a second and watch the heap climb in a sawtooth: each drop is a collection. Switch the pool on and the line goes flat. Then look at "dropped": past 200 live shots, the pool turns the extras away.
+</Aside>
+
+## In the game
+
+The pool sizes are constants at the top of `Game.tsx`:
+
+<SourceExcerpt file="Game.tsx" start="const MAX_PROJ = 200;" end="const MAX_RINGS = 10;" title="Game.tsx · pool sizes" />
+
+The pools are made once, inside the `sim` object that `Game.tsx` creates with `useState(() => ({...}))`, so they survive re-renders. Every entry starts inactive, with every field the shot will ever need already present (including the `hitIds` array, so a shot never has to make one):
+
+<SourceExcerpt file="Game.tsx" start="projectiles: Array.from({length: MAX_PROJ}" end="hitIds: []," title="Game.tsx · the projectile pool" />
+
+Spawning walks the pool for the first free entry and overwrites it. If every entry is in use, the loop ends and nothing happens:
+
+<SourceExcerpt file="Game.tsx" start="const spawnProjectile = useCallback(" title="Game.tsx · spawnProjectile" />
+
+Retiring is a flag. In the shot step, a shot that runs out of life or leaves the arena is switched off where it stands, and the next spawn may reuse it on the same frame:
+
+<SourceExcerpt file="Game.tsx" start="const outOfBounds = Math.hypot(p.x, p.z) > arenaR + 0.5;" end="p.active = false;" title="Game.tsx · stepShots, retiring a shot" />
+
+### A ring buffer for crystals
+
+XP crystals are dropped by every knockout, can pile up, and the oldest matter least. So `survivor.ts` doesn't search for a free one at all: it keeps a cursor, `nextGem`, takes whichever crystal is under it, and moves the cursor on, wrapping at 300. If all 300 are on the floor, the oldest is quietly reused. Spawning is constant time, with no search:
+
+<SourceExcerpt file="survivor.ts" start="export function dropSurvivorXp" title="survivor.ts · dropSurvivorXp, a ring buffer" />
+
+### A sink for when it's full
+
+The special-move effects in `fxPool.ts` return the piece they spawned, so the caller can set its colour, spin and size. A full pool would have to return `null`, and every caller would need a check. Instead it returns `sink`, a spare piece that isn't in the pool and is never drawn. Callers write to it freely and nothing happens:
+
+<SourceExcerpt file="fxPool.ts" start="const blank = (): FxPiece" end="let liveCount = 0;" title="fxPool.ts · the pool and its sink" />
+
+<SourceExcerpt file="fxPool.ts" start="export function emit(" end="if (!p) return sink;" title="fxPool.ts · emit" />
+
+### The allocations pools don't catch
+
+Pooling the big objects is only half the job. Small, sneaky allocations add up just as surely: a `new THREE.Color(p.color)` per shot per frame, a string built for a map key, a closure made inside a loop, an array from `filter`. EdgeWrath keeps scratch objects at module level (`_dummyObj`, `_moveDir` and friends) and caches colours by string the first time it sees them:
+
+<SourceExcerpt file="Game.tsx" start="// Colours parsed once per distinct string" title="Game.tsx · cachedColor" />
+
+The lesson [Garbage-free frames](/edgewrath-arena/performance/garbage-free-frames/) shows how to find the rest with a heap profiler.
+
+## Build it
+
+A small, generic pool with all three full-pool policies:
+
+```ts
+export class Pool<T extends {active: boolean}> {
+  readonly items: T[];
+  private cursor = 0;
+  /** Written to (and ignored) when the pool is full and the policy is 'sink'. */
+  readonly sink: T;
+
+  constructor(size: number, make: () => T, private whenFull: 'drop' | 'oldest' | 'sink' = 'drop') {
+    this.items = Array.from({length: size}, make);
+    this.sink = make();
+  }
+
+  /** A free entry, switched on, or null / the oldest / the sink when full. */
+  spawn(): T | null {
+    const n = this.items.length;
+    for (let k = 0; k < n; k++) {
+      const p = this.items[(this.cursor + k) % n];
+      if (!p.active) {
+        this.cursor = (this.cursor + k + 1) % n;
+        p.active = true;
+        return p;
+      }
+    }
+    if (this.whenFull === 'oldest') {
+      const p = this.items[this.cursor];
+      this.cursor = (this.cursor + 1) % n;
+      return p;
+    }
+    return this.whenFull === 'sink' ? this.sink : null;
+  }
+
+  /** Calls fn for every active entry. */
+  forEach(fn: (p: T) => void) {
+    for (let i = 0; i < this.items.length; i++) if (this.items[i].active) fn(this.items[i]);
+  }
+}
+
+// const shots = new Pool(200, () => ({active: false, x: 0, z: 0, vx: 0, vz: 0, life: 0, hitIds: [] as number[]}));
+// const p = shots.spawn(); if (p) { p.x = hx; p.z = hz; p.life = 1; p.hitIds.length = 0; }
+```
+
+Starting the search at a cursor rather than at 0 means a nearly-full pool doesn't re-scan the same busy entries every time. Pass `forEach` a function made once, not an arrow written inside the frame loop, or the closure itself becomes per-frame garbage.
+
+## Pitfalls
+
+<Aside type="caution" title="Reset every field on spawn">
+A reused object still holds its previous life's values. If you forget to reset a field (a pierce counter, a hit list, a colour, a timer), the new shot inherits it. `spawnProjectile` copies the full set of options with `Object.assign`, then resets `pierceLeft` and empties `hitIds` explicitly.
+</Aside>
+
+<Aside type="caution" title="Size the pool from a real worst case">
+Too small and shots vanish in the busiest moments, which is exactly when players notice. Too big and every loop over it does extra work. Measure the most shots you've seen in a heavy stage with a bot run, and leave headroom.
+</Aside>
+
+<Aside type="caution" title="Don't keep references to retired entries">
+Anything that holds a pooled object after it's retired (a homing bee's target, a sound tied to a shot) may find a different shot in the same slot next frame. Check `active`, or store an id with the entry and compare it.
+</Aside>
+
+## Exercises
+
+<Aside type="note" title="Exercise 1 · required">
+Estimate the largest number of shots the game could need at once: a weapon firing every 0.6 s (the crossbow) with a 19 m range at 30 m/s, two hands, plus specials. Is 200 enough? What would you measure to be sure?
+</Aside>
+
+<Aside type="note" title="Exercise 2 · stretch">
+Change the demo's pool to the 'oldest' policy (overwrite the oldest shot when full) and compare how a storm of 3,000 shots a second looks with 'drop'. Which suits shots, and which suits crystals, and why?
+</Aside>
+
+<Aside type="note" title="Exercise 3 · break it on purpose">
+In the demo's pooled path, replace `p.hitIds.length = 0` with `p.hitIds = []` and record a memory profile in DevTools. The shot objects are pooled, so where is the garbage coming from?
+</Aside>
+
+<Quiz
+  client:visible
+  questions={[
+    {
+      q: 'Why does making many short-lived objects cause stutters?',
+      options: ['Objects are slow to read', 'The garbage collector must eventually clean them up, and its work lands on some frames', 'The GPU has to draw them', 'They use more battery'],
+      answer: 1,
+      why: 'Each collection takes time away from your frame. More garbage means more, or longer, collections, which show up as uneven frames.',
+    },
+    {
+      q: 'What does spawnProjectile do when all 200 entries are active?',
+      options: ['Makes a new shot', 'Replaces the oldest shot', 'Nothing: the shot isn’t spawned', 'Throws an error'],
+      answer: 2,
+      why: 'The loop finds no free entry and returns without spawning. In a storm of 200 shots, one more isn’t missed.',
+    },
+    {
+      q: 'Why do XP crystals use a ring buffer instead of searching for a free entry?',
+      options: ['Crystals never expire', 'Spawning is instant, and when the floor is full, reusing the oldest crystal is the right thing to lose', 'It uses less memory', 'Ring buffers are required by three.js'],
+      answer: 1,
+      why: 'The cursor moves on by one each drop. If 300 are already down, the oldest is reused, which matters least to the player.',
+    },
+    {
+      q: 'What is fxPool.ts’s sink for?',
+      options: ['Draining old pieces', 'A dummy piece returned when the pool is full, so callers can write to it without a null check', 'Storing the hero’s position', 'Sorting pieces by depth'],
+      answer: 1,
+      why: 'emit returns sink when nothing is free. It isn’t in the pool, so whatever callers write to it is never drawn.',
+    },
+  ]}
+/>
+
+## Recap
+
+- Garbage collection pauses come from making short-lived objects; pools make them once and switch them on and off.
+- `MAX_PROJ` (200) shots, `MAX_PARTICLES` (320) sparks and 300 crystals are all fixed arrays with `active` flags.
+- When a pool is full, drop (shots), overwrite the oldest (crystals) or write into a sink (effects).
+- Watch for the small allocations too: colours, strings, closures and arrays made per frame.
+
+**Further reading:** [Game Programming Patterns: Object Pool](https://gameprogrammingpatterns.com/object-pool.html) · [MDN: Memory management](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management) · [Chrome DevTools: Fix memory problems](https://developer.chrome.com/docs/devtools/memory-problems)
+
+<MarkComplete client:load />
