@@ -382,6 +382,7 @@ function computeHeroStats(loadout: HeroLoadout) {
   }, loadout.shopLevels);
 }
 
+
 /**
  * Where Shadow Blink lands: of the spots 7 to 10 units away within about 35 degrees of the way
  * the hero is steering (dirX, dirZ), the one with the least danger close by. Big foes count three
