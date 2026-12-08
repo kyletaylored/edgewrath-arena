@@ -2713,11 +2713,11 @@ function Scene({
               </div>
             </div>
           </Html>
-          {/* Subtle Warm Player Aura Light */}
+          {/* Subtle Warm Player Aura Light, held well above the head so hats and hoods aren't lit from up close */}
           <pointLight
-            position={[0, 2.2, 0]}
+            position={[0, 3.3, 0]}
             color="#ffe4b5"
-            intensity={12}
+            intensity={16}
             distance={10}
             decay={1.4}
             castShadow={false}
