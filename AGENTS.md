@@ -7,7 +7,8 @@ Read this before changing anything. It records how these games are built, tested
 - **EdgeWrath Arena** (the repo root): a Deep Rock Galactic: Survivor-style horde game in React, three.js and @react-three/fiber. You pick one of six hero classes and survive ten colosseum stages against crowds of skeletons and goblins, with rival champions and a final dragon. It runs on **Google Playground**.
 - **Workshop Rumble** (`docs/workshop-rumble/`): a separate 2D HTML5 brawler with multiplayer, also a Playground game, optimized in its own session. See [Workshop Rumble](#workshop-rumble-docsworkshop-rumble) below.
 - **Starting a new Playground game:** `docs/playground-new-game-prompt.md` explains how to write the first prompt so Playground's agent skips its default menu and HUD and uses the art approach that works. It ends with a fill-in template.
-- Reference material: `docs/model-build-plan.md` (how concept sheets become models), `docs/art-brief.md`, `docs/holiday-game-agent-brief.md`, and the concept sheets in `assets/characters/` (with `manifest.json` holding each image's generation prompt).
+- Reference material: `docs/holiday-game-agent-brief.md` (lessons carried over to a new game) and the concept sheets in `assets/characters/` (with `manifest.json` holding each image's generation prompt). The finished briefs (character art, model build plan, prop and decor models) and the pasted handoff batches were removed once their work shipped; they're still in the history.
+- **The course** (`site/`): EdgeWrath Academy, an Astro Starlight site that teaches how the game was built, lesson by lesson, with interactive demos. It's local-only like `dev/`: `npm run docs` serves it on port 5310, and `.github/workflows/docs.yml` publishes it to GitHub Pages.
 
 ## The one big constraint: Playground
 
@@ -23,7 +24,7 @@ Rules learned the hard way:
 
 - **About 14k characters of code per message, at most.** The cap is on what Playground's agent has to write back. A 24k whole-file replacement was silently dropped, while 31k of find/replace text with small replacements went through. Keep each message's new or replaced code under about 14k. Split files that grow past about 12k into several files.
 - **Order the parts so the game works between pastes.** Early parts only add new files that nothing imports yet. The last part switches everything on. If a part must change an existing import, keep the old export alive until the part that removes its last user.
-- **Each message now runs through a prompt check and a staged build** (Game design, Implementation plan, Game creation, QA check, Finalizing, Game ready), added in Playground's 6 Dec 2026 update. A flagged message says "Your prompt could not be processed because it was flagged as potentially unsafe". Find the trigger with tiny probe messages (see `handoff/42-prop-models/probes/`) rather than guessing.
+- **Each message now runs through a prompt check and a staged build** (Game design, Implementation plan, Game creation, QA check, Finalizing, Game ready), added in Playground's 6 Dec 2026 update. A flagged message says "Your prompt could not be processed because it was flagged as potentially unsafe". Find the trigger with tiny probe messages (one short paste per suspect line, as batch 42 did) rather than guessing.
 - **Refresh Playground before each paste.** Its chat sometimes hangs after sending, and a message sent from a hung page can vanish. Confirm success from the file explorer, not the chat.
 - **Playground reformats every file it saves** (indentation, brace spacing, stray blank lines), even when told not to. The code has always come back semantically identical. Always compare with `diff -w -B`, then replace the local copy with Playground's so later find blocks match exactly.
 - Downloads sometimes start with a stray first line that is just the file name. Strip it locally; don't send a fix.
@@ -35,7 +36,7 @@ Rules learned the hard way:
 
 ## The batch workflow, step by step
 
-Batches are numbered (`handoff/01-...` up to `handoff/28-rival-walk-fix/`). Each one is a single, reviewable change.
+Batches are numbered (68 so far), each a single, reviewable change in its own `handoff/NN-short-name/` folder. **Once a batch is pasted and its returned files are adopted, delete its folder.** The history keeps it, and `handoff/` should only hold batches still waiting to be pasted.
 
 1. **Copy the original files first.** Before editing, copy every file you will touch into a base folder in your scratch directory (for example `scratch/base29/`). This is what the messages are generated against.
 2. **Make and test the change locally** (see [Local harness](#local-harness)).
@@ -55,7 +56,7 @@ Commit messages: what changed and why, with no hard wrapping and no mention of A
 
 ## Local harness
 
-The repo root mirrors Playground's file tree, plus local-only tooling that is never uploaded: `package.json`, `vite.config.ts`, `.gitignore`, `dev/`, `docs/`, `handoff/`.
+The repo root mirrors Playground's file tree, plus local-only tooling that is never uploaded: `package.json`, `vite.config.ts`, `.gitignore`, `README.md`, `.github/`, `dev/`, `docs/`, `handoff/`, `site/`.
 
 - `npm ci` once, then `npm run dev` (Vite on port 5199, root `dev/`) and `npm run typecheck`.
 - `dev/index.html` loads the game with Playground's bundled fake SDK (`utils/playground-fake.ts`) and injects `playground_config.json` values as `globalThis.playgroundConfig`.
@@ -147,7 +148,6 @@ The repo root mirrors Playground's file tree, plus local-only tooling that is ne
   5. Play a real round.
   6. Show the user a contact sheet.
 - Weapons are authored pointing up (+y). The mount tilts them **forward** (a negative x rotation), and the wrist tilt (`wr` in `heroMotion.ts`) leads the swings. A positive tilt points them backwards, which happened once.
-- `docs/model-build-plan.md` tracks what's built and what's next.
 
 ### Real 3D models as code (batch 30, confirmed working on Playground)
 
@@ -164,12 +164,12 @@ Playground's 3D games have **no asset manager yet** ("coming soon"; only 2D game
    - quantizes positions to 16 bits
    - deflates and base64-encodes the data in about 1,000-character chunks, each prefixed with its own CRC-32
 
-   The output module has no imports. The sample `docs/treasure_chest.glb` (3.5 MB, 2,407 triangles, 9 textures) became a 9.5k file at 800 triangles. 500 triangles is about 6k.
+   The output module has no imports. A sample treasure chest `.glb` (3.5 MB, 2,407 triangles, 9 textures) became a 9.5k file at 800 triangles. 500 triangles is about 6k.
 2. **Load it** with `packedModel.tsx`: `<PackedModel model={MODEL_NAME} height={1.1} position=... />`. It checks every chunk's checksum, inflates the data and builds the geometry. With **Debug mode** on (a pause-menu setting stored in `debugMode.ts`), a tag over the model says whether it decoded; otherwise it stays hidden (`showStatus` forces it on). A chunk that Playground's agent mistyped is reported by number ("chunk 2 of 9 doesn't match its checksum"), so only that part needs re-pasting.
 3. **Budget:** keep a model file under about 17k characters (hex) so it fits one message, sent on its own and before the code that uses it. Tell the agent to copy the chunks exactly.
 4. **Write models in hex and split them across messages.** Since Playground's update on 6 Dec 2026, its prompt check flags some base64 model data as unsafe: one chunk passed, but five particular chunks of the crate failed in any form, with no word in them to explain it. Hex (0-9, a-f) passes, so `glb-to-ts.py` now writes hex by default (`encoding: 'hex'` in the file; `dev/models-packed/to-hex.py` converts an older base64 file byte for byte), and `packedModel.tsx` reads both. Send each model file whole, in one message of its own (`mkpart.py ... new:modelX.ts`, with the batch 38 wording: "The file is mostly data: copy every line of the chunks list exactly..."). Hex models of 700 triangles come to about 16-17k and went through whole in batch 42, even though that is over the usual 14k; splitting into 7k messages also works (`dev/handoff/split-model.py`, `--replace` when an earlier copy is on Playground) but Playground's staged build makes every extra message slow, so split only a model over about 17k.
 
-**Props and decor:** `docs/prop-model-brief.md` is the brief for the design agent (concept prompts and 3D specs for 6 breakable props and 7 decor pieces). Its `.glb` files arrive in `docs/models/`.
+**Props and decor:** the converted prop and decor models from batches 42 and 51 are all in the game. New `.glb` files from a design agent go in `docs/models/` for converting.
 
 The earlier PNG route (batch 29: `dev/models-packed/shrink-glb.py` and `pack-png.py`) works locally but not on Playground. The image can't be saved as a project file, and `fetch` can't resolve a relative path in the game's sandboxed page ("Failed to parse URL"). Revisit it if Playground adds an asset manager for 3D games.
 
