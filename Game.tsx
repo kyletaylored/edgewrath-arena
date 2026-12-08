@@ -1291,6 +1291,12 @@ function Scene({
         sim.shakeTime = Math.max(sim.shakeTime, 0.1);
         sim.shakeAmp = Math.max(sim.shakeAmp, shot.shake);
       }
+      // Healing weapons (the Bard's harp, the Paladin's bell) mend the hero, and Sir Bumbles twice as much.
+      if (shot.heal > 0) {
+        sim.hp = Math.min(sim.maxHp, sim.hp + shot.heal);
+        const ally = allyRef.current;
+        if (ally.active && ally.hp > 0) ally.hp = Math.min(ally.maxHp, ally.hp + shot.heal * 2);
+      }
 
 
       const handOffset = hand === 'left' ? -0.45 : 0.45;
@@ -1318,7 +1324,7 @@ function Scene({
           const dist = Math.hypot(dx, dz);
           if (dist <= w.range + e.radius) {
             const dot = dist > 0.01 ? (dx * aim.dirX + dz * aim.dirZ) / dist : 1;
-            if (dot > -0.15 || dist < 1.8) {
+            if (dot > shot.arc || (dist < 1.8 && shot.arc < 0.5)) {
               damageEnemy(e, w.damage, dx, dz, w.knockback * kbMult, true);
             }
           }

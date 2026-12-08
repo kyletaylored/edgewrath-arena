@@ -34,6 +34,8 @@ export interface Particle {
   [key: string]: any;
 }
 
+import {type ClassWeaponId} from './classWeapons';
+
 // ============================================================================
 // EdgeWrath Arena RPG Types
 // ============================================================================
@@ -61,7 +63,8 @@ export type WeaponId =
   | 'tambourine'
   | 'sun_shield'
   | 'hand_crossbow'
-  | 'chi_ring';
+  | 'chi_ring'
+  | ClassWeaponId;
 
 /** Class gear: four pieces per hero, listed in classGear.ts. */
 export type ArmorId = import('./classGear').GearId;

@@ -1,0 +1,252 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 1 of 4 for batch 64 (class weapons: every class gets three new weapons of its own to buy in the armory). It only adds three new files with the models of the Barbarian's, Wizard's and Monk's new weapons; nothing uses them yet, so the game doesn't change.
+
+**1. Create a new file `heroWeaponPartsBarbarian.ts`** with exactly this code:
+
+```ts
+/**
+ * Hero weapon parts for the Barbarian's armory weapons: the quake maul, the
+ * twin hatchets and the warcry horn. Same frame as heroWeaponParts.ts: the
+ * grip is at the origin, long pieces run up +Y with flat faces on ±Z, and the
+ * horn points down -Z like the guns.
+ */
+
+import {box, cone, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
+import {BRASS, BRASS_DARK, DARK, LEATHER, STEEL, STEEL_LIGHT, type WeaponParts, WOOD, WOOD_DARK} from './heroWeaponParts';
+
+const STONE = '#8a8178';
+const STONE_DARK = '#6b635b';
+
+/** Quake Maul: a long haft with a leather grip, a big stone block bound in iron, glowing amber cracks and a spike on top. */
+export function quakeMaul(m: number): WeaponParts {
+  const head = 0.86;
+  return {
+    parts: [
+      {geo: cyl(0.045, 0.055, 1.2, 10), color: WOOD, pos: [0, 0.22, 0]},
+      {geo: cyl(0.06, 0.06, 0.3, 10), color: LEATHER, pos: [0, -0.04, 0]},
+      {geo: sphere(0.07, 10, 8), color: STEEL, mat: 'metal', pos: [0, -0.4, 0], scale: [1, 0.8, 1]},
+      ...[0.14, 0.5].map((y): Part => ({geo: torus(0.06, 0.014), color: BRASS_DARK, mat: 'metal', pos: [0, y, 0], rot: [HALF_PI, 0, 0]})),
+      // The head: a chunky stone block across the haft, iron bands round each end, rough knobs.
+      {geo: box(0.56, 0.3, 0.3), color: STONE, pos: [0, head, 0]},
+      {geo: box(0.5, 0.34, 0.26), color: STONE_DARK, pos: [0, head, 0]},
+      ...[-0.2, 0.2].map((x): Part => ({geo: box(0.06, 0.34, 0.34), color: STEEL, mat: 'metal', pos: [x, head, 0]})),
+      ...[-1, 1].map((s): Part => ({geo: box(0.08, 0.24, 0.24), color: STONE_DARK, pos: [0.32 * s, head, 0]})),
+      {geo: sphere(0.06, 8, 6), color: STONE, pos: [0.1 * m, head + 0.16, 0.08]},
+      {geo: sphere(0.05, 8, 6), color: STONE, pos: [-0.12 * m, head - 0.15, -0.09]},
+      // Glowing cracks across both faces.
+      ...[-0.152, 0.152].flatMap((z): Part[] => [
+        {geo: box(0.2, 0.025, 0.01), color: '#f59e0b', mat: 'glow', pos: [-0.02, head + 0.03, z], rot: [0, 0, 0.5]},
+        {geo: box(0.12, 0.022, 0.01), color: '#fbbf24', mat: 'glow', pos: [0.07, head - 0.05, z], rot: [0, 0, -0.6]},
+      ]),
+      {geo: cone(0.06, 0.16, 6), color: STEEL_LIGHT, mat: 'metal', pos: [0, head + 0.24, 0]},
+    ],
+  };
+}
+
+/** Twin Hatchets: a double-bitted axe with a blade either side, a red-wrapped haft and a spare hatchet's ties hanging from it. */
+export function twinHatchet(m: number): WeaponParts {
+  const head = 0.66;
+  const blade = (s: number): Part[] => [
+    {geo: box(0.16, 0.12, 0.05), color: STEEL, mat: 'metal', pos: [0.12 * s, head, 0]},
+    {geo: box(0.13, 0.34, 0.045), color: STEEL, mat: 'metal', pos: [0.24 * s, head, 0]},
+    {geo: box(0.045, 0.38, 0.05), color: STEEL_LIGHT, mat: 'metal', pos: [0.31 * s, head, 0]},
+    {geo: cone(0.06, 0.12, 4), color: STEEL, mat: 'metal', pos: [0.26 * s, head + 0.2, 0], rot: [0, 0, -0.35 * s], scale: [1, 1, 0.35]},
+    {geo: cone(0.06, 0.12, 4), color: STEEL, mat: 'metal', pos: [0.26 * s, head - 0.2, 0], rot: [Math.PI, 0, 0.35 * s], scale: [1, 1, 0.35]},
+  ];
+  return {
+    parts: [
+      {geo: cyl(0.04, 0.05, 0.96, 10), color: WOOD, pos: [0, 0.24, 0]},
+      {geo: cyl(0.054, 0.054, 0.26, 10), color: '#b91c1c', pos: [0, -0.03, 0]},
+      ...[-0.15, 0.1].map((y): Part => ({geo: torus(0.056, 0.012), color: LEATHER, pos: [0, y, 0], rot: [HALF_PI, 0, 0]})),
+      {geo: sphere(0.062, 10, 8), color: WOOD_DARK, pos: [0, -0.24, 0], scale: [1, 0.8, 1]},
+      {geo: box(0.12, 0.2, 0.1), color: STEEL, mat: 'metal', pos: [0, head, 0]},
+      ...blade(1),
+      ...blade(-1),
+      {geo: cone(0.04, 0.1, 6), color: STEEL_LIGHT, mat: 'metal', pos: [0, head + 0.15, 0]},
+      // Leather ties with a red feather.
+      {geo: cyl(0.007, 0.007, 0.16, 4), color: LEATHER, pos: [0.03 * m, 0.42, 0.05]},
+      {geo: box(0.03, 0.12, 0.008), color: '#ef4444', pos: [0.04 * m, 0.3, 0.05], rot: [0, 0, 0.2 * m]},
+    ],
+  };
+}
+
+/** Warcry Horn: a curved ivory horn pointing forward, brass bands, a dark flared bell, and a leather strap round the grip. */
+export function warHorn(m: number): WeaponParts {
+  // Segments from the mouthpiece at the hand out to the bell, rising a little then dipping.
+  const segs = 6;
+  const parts: Part[] = [];
+  for (let i = 0; i < segs; i++) {
+    const t = (i + 0.5) / segs;
+    const z = -0.06 - t * 0.6;
+    const y = 0.1 + Math.sin(t * Math.PI) * 0.1;
+    const r0 = 0.03 + (i / segs) * 0.085;
+    const r1 = 0.03 + ((i + 1) / segs) * 0.085;
+    const slope = Math.cos(t * Math.PI) * 0.5;
+    parts.push({geo: cyl(r1, r0, 0.11, 12), color: i % 2 ? '#efe2c4' : '#f5ead2', pos: [0, y, z], rot: [-HALF_PI + slope, 0, 0]});
+  }
+  return {
+    parts: [
+      ...parts,
+      {geo: cyl(0.025, 0.02, 0.08, 10), color: BRASS, mat: 'metal', pos: [0, 0.1, 0.0], rot: [HALF_PI, 0, 0]},
+      ...[[-0.2, 0.167, 0.056], [-0.4, 0.198, 0.084]].map(([z, y, r]): Part => ({geo: torus(r, 0.016), color: BRASS, mat: 'metal', pos: [0, y, z]})),
+      {geo: torus(0.12, 0.022), color: BRASS_DARK, mat: 'metal', pos: [0, 0.1, -0.66], rot: [0.5, 0, 0]},
+      {geo: cyl(0.11, 0.11, 0.01, 16), color: DARK, pos: [0, 0.1, -0.655], rot: [HALF_PI + 0.5, 0, 0]},
+      {geo: cyl(0.07, 0.07, 0.012, 14), color: '#fb923c', mat: 'glow', pos: [0, 0.1, -0.65], rot: [HALF_PI + 0.5, 0, 0]},
+      // Grip and strap under the horn.
+      {geo: box(0.07, 0.16, 0.08), color: LEATHER, pos: [0, 0.0, -0.12]},
+      {geo: torus(0.11, 0.012, Math.PI), color: LEATHER, pos: [0.02 * m, 0.08, -0.3], rot: [0, HALF_PI, Math.PI]},
+    ],
+  };
+}
+```
+
+**2. Create a new file `heroWeaponPartsWizard.ts`** with exactly this code:
+
+```ts
+/**
+ * Hero weapon parts for the Wizard's armory weapons: the runic spellblade,
+ * the frostbite wand and the comet staff. Same frame as heroWeaponParts.ts:
+ * the grip is at the origin and long pieces run up +Y with flat faces on ±Z.
+ */
+
+import {box, cone, cyl, HALF_PI, type Part, ring, sphere, torus} from './crowdShapes';
+import {BRASS, BRASS_DARK, DARK, LEATHER, type WeaponParts, WOOD, WOOD_DARK} from './heroWeaponParts';
+
+const VIOLET = '#6d28d9';
+const ICE = '#bae6fd';
+
+/** Runic Spellblade: a dark violet blade with a glowing rune line, a crescent guard with a gem, and a wrapped grip. */
+export function spellblade(m: number): WeaponParts {
+  const flat: [number, number, number] = [1, 1, 0.24];
+  return {
+    parts: [
+      {geo: cyl(0.034, 0.038, 0.26, 10), color: LEATHER, pos: [0, -0.02, 0]},
+      {geo: sphere(0.055, 10, 8), color: BRASS, mat: 'metal', pos: [0, -0.18, 0]},
+      {geo: torus(0.13, 0.03, Math.PI), color: BRASS, mat: 'metal', pos: [0, 0.1, 0], rot: [0, 0, Math.PI]},
+      {geo: sphere(0.05, 10, 8), color: '#c084fc', mat: 'glow', pos: [0, 0.14, 0], scale: [1, 1, 0.7]},
+      {geo: cyl(0.1, 0.1, 0.66, 4), color: VIOLET, mat: 'metal', pos: [0, 0.48, 0], scale: flat},
+      {geo: cone(0.1, 0.22, 4), color: VIOLET, mat: 'metal', pos: [0, 0.92, 0], scale: flat},
+      // The rune line down the middle of each face, with little glowing marks beside it.
+      ...[-0.028, 0.028].flatMap((z): Part[] => [
+        {geo: box(0.016, 0.58, 0.006), color: '#e9d5ff', mat: 'glow', pos: [0, 0.47, z]},
+        ...[0.3, 0.5, 0.7].map((y, i): Part => ({geo: box(0.05, 0.016, 0.006), color: '#c084fc', mat: 'glow', pos: [0.03 * m * (i % 2 ? -1 : 1), y, z], rot: [0, 0, 0.6]})),
+      ]),
+    ],
+  };
+}
+
+/** Frostbite Wand: a pale birch wand with a silver cap and a cluster of glowing ice crystals, with a frosty halo. */
+export function frostWand(): WeaponParts {
+  const top = 0.6;
+  const crystal = (h: number, x: number, z: number, tilt: number, glow = false): Part => ({
+    geo: cone(0.07, h, 6),
+    color: glow ? ICE : '#e0f2fe',
+    mat: glow ? 'glow' : 'metal',
+    pos: [x, top + h / 2, z],
+    rot: [tilt * 0.6, 0, -tilt],
+  });
+  return {
+    parts: [
+      {geo: cyl(0.026, 0.034, 0.74, 10), color: '#e7e5e4', pos: [0, 0.18, 0]},
+      ...[-0.05, 0.2, 0.4].map((y): Part => ({geo: box(0.03, 0.012, 0.062), color: '#57534e', pos: [0, y, 0], rot: [0, y * 4, 0]})),
+      {geo: sphere(0.04, 10, 8), color: '#cbd5e1', mat: 'metal', pos: [0, -0.2, 0]},
+      {geo: cyl(0.05, 0.034, 0.08, 12), color: '#cbd5e1', mat: 'metal', pos: [0, top - 0.04, 0]},
+      crystal(0.36, 0, 0, 0, true),
+      crystal(0.24, 0.07, 0.02, 0.45),
+      crystal(0.22, -0.07, -0.02, -0.5, true),
+      crystal(0.18, 0.01, 0.07, 0.2),
+      {geo: torus(0.16, 0.012), color: ICE, mat: 'glow', pos: [0, top + 0.14, 0], rot: [HALF_PI, 0, 0]},
+    ],
+  };
+}
+
+/** Comet Staff: a tall dark staff whose forked top holds a glowing fire orb, with little rocks circling it. */
+export function cometStaff(m: number): WeaponParts {
+  const orb = 1.0;
+  return {
+    parts: [
+      {geo: cyl(0.034, 0.044, 1.3, 10), color: WOOD_DARK, pos: [0, 0.2, 0]},
+      ...[-0.1, 0.5].map((y): Part => ({geo: cyl(0.05, 0.05, 0.05, 12), color: BRASS, mat: 'metal', pos: [0, y, 0]})),
+      {geo: cone(0.045, 0.14, 10), color: BRASS_DARK, mat: 'metal', pos: [0, -0.52, 0], rot: [Math.PI, 0, 0]},
+      // Three prongs curling up round the orb.
+      ...ring(3, 0.1, (x, z): Part => ({geo: cone(0.03, 0.34, 6), color: WOOD, pos: [x, orb - 0.06, z], rot: [z * 2.4, 0, -x * 2.4]})),
+      {geo: sphere(0.14, 16, 12), color: '#f97316', mat: 'glow', pos: [0, orb, 0]},
+      {geo: sphere(0.09, 12, 8), color: '#fde68a', mat: 'glow', pos: [0, orb, 0]},
+      {geo: cone(0.1, 0.24, 10), color: '#fb923c', mat: 'glow', pos: [0.02 * m, orb + 0.18, 0.04], rot: [0.3, 0, -0.3 * m], scale: [1, 1, 0.7]},
+      {geo: torus(0.06, 0.015), color: DARK, pos: [0, orb - 0.19, 0], rot: [HALF_PI, 0, 0]},
+      {geo: cyl(0.06, 0.04, 0.1, 10), color: WOOD, pos: [0, orb - 0.22, 0]},
+    ],
+    spin: ring(3, 0.24, (x, z): Part => ({geo: sphere(0.04, 7, 5), color: '#78716c', pos: [x, 0, z], scale: [1, 0.8, 1.1]})),
+  };
+}
+```
+
+**3. Create a new file `heroWeaponPartsMonk.ts`** with exactly this code:
+
+```ts
+/**
+ * Hero weapon parts for the Monk's armory weapons: the whirlwind bo, the
+ * rope dart and the lotus palm. Same frame as heroWeaponParts.ts: the grip is
+ * at the origin and long pieces run up +Y with flat faces on ±Z.
+ */
+
+import {capsule, cone, cyl, HALF_PI, type Part, ring, sphere, torus} from './crowdShapes';
+import {BRASS, STEEL, STEEL_LIGHT, type WeaponParts, WOOD} from './heroWeaponParts';
+
+const RED = '#b91c1c';
+
+/** Whirlwind Bo: a long wooden staff held in the middle, red wraps at the grip and near each end, brass caps. */
+export function boStaff(): WeaponParts {
+  const half = 0.92;
+  return {
+    parts: [
+      {geo: cyl(0.04, 0.04, half * 2, 10), color: WOOD, pos: [0, 0, 0]},
+      {geo: cyl(0.048, 0.048, 0.26, 10), color: RED, pos: [0, 0, 0]},
+      ...[-1, 1].flatMap((s): Part[] => [
+        {geo: cyl(0.046, 0.046, 0.12, 10), color: RED, pos: [0, (half - 0.22) * s, 0]},
+        {geo: cyl(0.05, 0.05, 0.06, 12), color: BRASS, mat: 'metal', pos: [0, (half - 0.02) * s, 0]},
+        {geo: sphere(0.045, 10, 8), color: BRASS, mat: 'metal', pos: [0, (half + 0.02) * s, 0]},
+      ]),
+      ...[-0.1, 0.1].map((y): Part => ({geo: torus(0.05, 0.01), color: '#fde047', mat: 'metal', pos: [0, y, 0], rot: [HALF_PI, 0, 0]})),
+    ],
+  };
+}
+
+/** Rope Dart: a coil of rope in the fist, a steel dart pointing up on a short length of rope, and a red tassel. */
+export function ropeDart(m: number): WeaponParts {
+  const tip = 0.62;
+  return {
+    parts: [
+      ...[-0.05, 0, 0.05].map((y, i): Part => ({geo: torus(0.075 - i * 0.008, 0.02), color: i % 2 ? '#d6b98a' : '#c9a66b', pos: [0, y, 0], rot: [HALF_PI, 0, 0]})),
+      {geo: capsule(0.03, 0.08), color: '#8b5a2b', pos: [0, 0.02, 0]},
+      // Rope rising from the coil in a gentle S to the dart.
+      {geo: cyl(0.012, 0.012, 0.24, 6), color: '#c9a66b', pos: [0.03 * m, 0.2, 0], rot: [0, 0, -0.25 * m]},
+      {geo: cyl(0.012, 0.012, 0.22, 6), color: '#c9a66b', pos: [0.03 * m, 0.41, 0], rot: [0, 0, 0.25 * m]},
+      {geo: torus(0.03, 0.01), color: BRASS, mat: 'metal', pos: [0, tip - 0.1, 0]},
+      {geo: cyl(0.03, 0.04, 0.08, 4), color: STEEL, mat: 'metal', pos: [0, tip - 0.04, 0]},
+      {geo: cone(0.05, 0.26, 4), color: STEEL_LIGHT, mat: 'metal', pos: [0, tip + 0.13, 0], scale: [1, 1, 0.45]},
+      // Tassel hanging off the dart's ring.
+      ...[-1, 0, 1].map((s): Part => ({geo: capsule(0.014, 0.1), color: RED, pos: [0.025 * s - 0.03 * m, tip - 0.2, 0.02], rot: [0, 0, 0.15 * s]})),
+    ],
+  };
+}
+
+/** Lotus Palm: a wrapped grip with a brass cup, and a glowing pink lotus with a golden chi core turning above it. */
+export function lotusPalm(): WeaponParts {
+  return {
+    parts: [
+      {geo: capsule(0.035, 0.1), color: '#7c2d12', pos: [0, 0.02, 0]},
+      {geo: cyl(0.1, 0.04, 0.1, 12), color: BRASS, mat: 'metal', pos: [0, 0.14, 0]},
+    ],
+    spin: [
+      ...ring(8, 0.2, (x, z): Part => ({geo: sphere(0.13, 10, 8), color: '#f9a8d4', pos: [x, 0, z], rot: [0, Math.atan2(x, z), 0], scale: [0.55, 0.35, 1]})),
+      ...ring(6, 0.12, (x, z): Part => ({geo: sphere(0.1, 10, 8), color: '#fbcfe8', pos: [x, 0.07, z], rot: [-0.6, Math.atan2(x, z), 0], scale: [0.6, 0.4, 1]}), 0.5),
+      {geo: sphere(0.09, 12, 8), color: '#fde047', mat: 'glow', pos: [0, 0.12, 0]},
+      {geo: torus(0.28, 0.014), color: '#fde047', mat: 'glow', rot: [HALF_PI, 0, 0]},
+    ],
+  };
+}
+```
+
+That's the full change.
