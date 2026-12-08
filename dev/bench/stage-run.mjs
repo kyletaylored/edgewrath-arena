@@ -1,5 +1,5 @@
 // Plays one stage start to finish with a simple bot and reports how it went, for balance checks.
-// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, WEAPONS=left,right (stage 2 and up), CDP_PORT, EXTRA='<js expression>' added to the summary, SHOT_BOSS=1 to screenshot the champion's arrival)
+// Usage: node dev/bench/stage-run.mjs <outDir> <url> <stage>   (env: CLASS=Wizard, SEG=2.5, CAP=260 seconds, GEAR=auto, WEAPONS=left,right (stage 2 and up), CDP_PORT, EXTRA='<js expression>' added to the summary, STILL=1 to stand still, SHOT_BOSS=1 to screenshot the champion's arrival)
 // The bot kites in wide loops (SEG seconds per direction), fires the special whenever it's ready, and takes the
 // first upgrade card. It starts each stage fresh: level 1, starting weapons, no gold or gear from earlier stages,
 // so it's weaker than a player who has been shopping, and much less clever about dodging.
@@ -79,7 +79,8 @@ const dirs = [['w'], ['w', 'd'], ['d'], ['s', 'd'], ['s'], ['s', 'a'], ['a'], ['
 const st = {...st0, stage, cls: process.env.CLASS ?? 'Wizard', outcome: 'timeout', seconds: CAP, hpMin: 1e9, hpMax: 0, level: 1, cards: 0, specials: 0, bossName: null, bossMaxHp: 0, bossIn: null, bossOut: null, bossHpAtEnd: null, foesMax: 0};
 const log = [];
 for (let s = 0; s < CAP; s++) {
-  const ks = dirs[Math.floor(s / SEG) % 8];
+  // STILL=1 stands in one spot, to see whether a class can hold its ground without moving.
+  const ks = process.env.STILL ? [] : dirs[Math.floor(s / SEG) % 8];
   for (const k of ks) await key(k, 'Key' + k.toUpperCase(), k.toUpperCase().charCodeAt(0), 'keyDown');
   await sleep(950);
   for (const k of ks) await key(k, 'Key' + k.toUpperCase(), k.toUpperCase().charCodeAt(0), 'keyUp');

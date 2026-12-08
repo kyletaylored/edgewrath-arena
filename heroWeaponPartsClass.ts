@@ -87,17 +87,24 @@ export function handCrossbow(m: number): WeaponParts {
   };
 }
 
-/** Chi Ring: a spiked golden ring with a glowing core that hovers and turns above a wrapped grip. */
+/**
+ * Chi Rings: three gold rings worn round the forearm like bracelets, a little apart from the arm,
+ * each tipped a different way and studded so their turning round the arm shows. A thin glowing
+ * band inside each one. Built round the forearm's axis (+Y, up towards the elbow).
+ */
 export function chiRing(): WeaponParts {
+  const tiers: [number, number, number][] = [
+    // [height up the forearm, radius, tilt]
+    [0, 0.158, 0.12],
+    [0.095, 0.15, -0.1],
+    [0.19, 0.143, 0.08],
+  ];
   return {
-    parts: [
-      {geo: capsule(0.035, 0.1), color: '#7c2d12', pos: [0, 0.02, 0]},
-      {geo: sphere(0.04, 10, 8), color: BRASS, mat: 'metal', pos: [0, 0.11, 0]},
-    ],
-    spin: [
-      {geo: torus(0.19, 0.03), color: BRASS, mat: 'metal'},
-      {geo: torus(0.13, 0.022), color: '#fde047', mat: 'glow'},
-      ...ring(8, 0.22, (x, y): Part => ({geo: cone(0.035, 0.09, 4), color: STEEL_LIGHT, mat: 'metal', pos: [x, y, 0], rot: [0, 0, -Math.atan2(x, y)], scale: [1, 1, 0.35]})),
-    ],
+    parts: [],
+    spin: tiers.flatMap(([y, r, tilt], k): Part[] => [
+      {geo: torus(r, 0.024), color: BRASS, mat: 'metal', pos: [0, y, 0], rot: [HALF_PI + tilt, 0, 0]},
+      {geo: torus(r - 0.022, 0.008), color: '#fde047', mat: 'glow', pos: [0, y, 0], rot: [HALF_PI + tilt, 0, 0]},
+      ...ring(4, r, (x, z): Part => ({geo: sphere(0.026, 8, 6), color: k === 1 ? '#fde047' : BRASS_DARK, mat: k === 1 ? 'glow' : 'metal', pos: [x, y - z * Math.sin(tilt), z * Math.cos(tilt)]}), k * 0.4, k * 0.4 + Math.PI * 2),
+    ]),
   };
 }

@@ -49,7 +49,8 @@ export const MOUNTS: Record<WeaponId, {pos: Vec3; rot?: Vec3; wrist?: number; gr
   tambourine: {pos: [0, -0.6, -0.24], rot: [-0.35, 0, 0.5]},
   sun_shield: {pos: [0.06, -0.58, -0.26], rot: [-0.1, 0, 0]},
   hand_crossbow: {pos: [0, -0.58, -0.22]},
-  chi_ring: {pos: [0, -0.6, -0.24], rot: [-0.15, 0, 0]},
+  // Worn round the forearm, not held, so they don't tilt with the wrist.
+  chi_ring: {pos: [0, -0.58, 0], wrist: 0},
   // Each class's armory weapons (classWeapons.ts).
   quake_maul: {pos: [0, -0.58, -0.3], rot: [-0.55, 0, 0]},
   twin_hatchet: {pos: [0, -0.58, -0.22], rot: [-0.55, Math.PI / 2, 0]},
@@ -116,7 +117,7 @@ const WEAPON_PARTS: Record<WeaponId, (m: number) => WeaponParts> = {
 const SPIN: Partial<Record<WeaponId, {center: Vec3; speed: number}>> = {
   magic_staff: {center: [0, 0.86, 0], speed: 1.6},
   duck_wand: {center: [0, 0.68, 0], speed: 2.4},
-  chi_ring: {center: [0, 0.42, 0], speed: 3.2},
+  chi_ring: {center: [0, 0, 0], speed: 2.4},
   comet_staff: {center: [0, 1.0, 0], speed: 2.0},
   lotus_palm: {center: [0, 0.36, 0], speed: 1.4},
 };

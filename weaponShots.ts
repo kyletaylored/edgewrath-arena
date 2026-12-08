@@ -39,7 +39,8 @@ const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   dragon_handcannon: {radius: 0.62, scale: 0.48, explosive: true, sound: 'gun', shake: 0.12},
   battle_lute: {radius: 0.72, scale: 0.52, pierce: true},
   sun_mace: {sound: 'punch'},
-  chi_glove: {sound: 'punch'},
+  // A jab, not a sweep: only what is in front of the fist, so the Monk can't hold a spot by punching all round.
+  chi_glove: {sound: 'punch', arc: 0.42},
   // Class signature weapons.
   throwing_axe: {radius: 0.52, scale: 0.36, sound: 'clash', shake: 0},
   tambourine: {radius: 0.4, scale: 0.26, count: 3, spread: 0.2},

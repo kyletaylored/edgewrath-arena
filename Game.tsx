@@ -89,6 +89,7 @@ import {ChestFx, clearChestFx, openChest} from './chestFx';
 import {clearEnemyArrows, EnemyArrows, spawnEnemyArrow, stepEnemyArrows} from './enemyArrows';
 import {isTomahawkShot, TomahawkShots} from './tomahawkShots';
 import {BLINK_BLADE, isRogueShot, RogueShots} from './rogueShots';
+import {CHI_WAVE, ChiRingShots, isChiRingShot} from './chiRingShots';
 import {IgnisRexModel} from './ignisRex';
 import {HeroModel} from './heroRig';
 import {cameraLead, FeelOverlay, feelOnKill, feelOnPlayerHit, feelTimeScale, hitStop} from './feel';
@@ -1328,7 +1329,7 @@ function Scene({
           false,
         );
         spawnParticles(originX, 1.1, originZ, w.accentColor, 6, 4.5, 0.16);
-        const kbMult = loadout.classId === 'monk' ? 1.45 : 1.0;
+        const kbMult = loadout.classId === 'monk' ? 1.15 : 1.0;
         for (const e of sim.enemies) {
           if (!e.alive) continue;
           const dx = e.x - sim.playerPos.x;
@@ -1353,9 +1354,9 @@ function Scene({
             vz: aim.dirZ * 16,
             radius: 0.48,
             damage: w.damage * 0.45,
-            knockback: 7,
+            knockback: 3.5,
             life: 0.42,
-            color: '#fb923c',
+            color: CHI_WAVE,
             scale: 0.42,
             beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
             pierce: true,
@@ -1579,7 +1580,7 @@ function Scene({
             damage: 28 * mult,
             knockback: 13,
             life: 0.72,
-            color: '#fb923c',
+            color: CHI_WAVE,
             scale: 0.62,
             beeChance: heroStats.hasBeesEverywhere ? 0.45 : 0,
             pierce: true,
@@ -2329,8 +2330,8 @@ function Scene({
 
       if (projMesh) {
         if (p.active) {
-          // Fire shots are drawn as flames instead (fireFx.ts), tomahawks as spinning tomahawks (tomahawkShots.tsx), and the Rogue's blades and bolts as daggers and bolts (rogueShots.tsx).
-          const ps = isFireShot(p) || isTomahawkShot(p) || isRogueShot(p) ? 0 : p.scale;
+          // Fire shots are drawn as flames instead (fireFx.ts), tomahawks as spinning tomahawks (tomahawkShots.tsx), and the Rogue's blades and bolts as daggers and bolts (rogueShots.tsx), and chi rings as three trailing rings (chiRingShots.tsx).
+          const ps = isFireShot(p) || isTomahawkShot(p) || isRogueShot(p) || isChiRingShot(p) ? 0 : p.scale;
           _dummyObj.position.set(p.x, p.y, p.z);
           _dummyObj.scale.set(ps, ps, ps);
           _dummyObj.rotation.set(0, Math.atan2(p.vx, p.vz), 0);
@@ -2696,6 +2697,7 @@ function Scene({
       <EnemyArrows />
       <TomahawkShots shots={simRef.current.projectiles} />
       <RogueShots shots={simRef.current.projectiles} />
+      <ChiRingShots shots={simRef.current.projectiles} />
       <ChestFx />
       <IntroFx />
 
