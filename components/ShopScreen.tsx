@@ -183,11 +183,12 @@ export function ShopScreen({
 
                     {/* Shop Items List */}
                     <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-2">
+                        {/* Gear: the hero's own class pieces, one per slot */}
                         {shopTab === 'armor' &&
-                            ARMOR_LIST.map((a) => {
+                            ARMOR_LIST.filter((a) => a.classId === loadout.classId).map((a) => {
                                 const owned = loadout.ownedArmor.includes(a.id);
                                 const canAfford = loadout.gold >= a.cost;
-                                const ItemIcon = ARMOR_ICONS[a.id] ?? FallbackIcon;
+                                const ItemIcon = ARMOR_ICONS[a.slot] ?? FallbackIcon;
                                 return (
                                     <div
                                         key={a.id}
@@ -197,6 +198,7 @@ export function ShopScreen({
                                         </Medallion>
                                         <div className="min-w-0 flex-1">
                                             <div className="text-xs sm:text-sm font-bold text-amber-200 truncate">
+                                                <span className="mr-1.5 text-[10px] uppercase tracking-wider text-stone-400">{a.slot}</span>
                                                 {a.name}
                                             </div>
                                             <div className="text-[11px] text-stone-300 leading-snug">

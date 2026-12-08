@@ -1,8 +1,8 @@
 /**
  * Shared hero rig: one body plan for every hero class, built from simple
  * shapes the same way as the crowd rigs (parts baked into one mesh per bone
- * and material), with class-specific heads and outfits and the four gear
- * pieces, each drawn its own way per class (heroGear.ts).
+ * and material), with class-specific heads and outfits and each class's
+ * own four gear pieces (heroGear.ts).
  *
  * `<HeroModel />` is a drop-in for `HeroCharacter3D` (same props, same
  * animations, same weapon placement). Classes that haven't been rebuilt from
@@ -30,6 +30,7 @@ import {monkParts} from './heroMonk';
 import {paladinParts} from './heroPaladin';
 import {applyRival, rivalAccent, rivalFor} from './heroRivals';
 import {rogueParts} from './heroRogue';
+import {gearSlots} from './classGear';
 import {addGear} from './heroGear';
 import {HeroWeapon, MOUNTS} from './heroWeapons';
 import {wizardParts} from './heroWizard';
@@ -89,12 +90,7 @@ function RiggedHero({classId, leftWeapon, rightWeapon, ownedArmor, animRef, isMo
   const armorKey = [...ownedArmor].sort().join(',');
   const materials = useMemo(createMaterials, []);
   const baked = useMemo(() => {
-    const armor: Armor = {
-      jeans: ownedArmor.includes('dad_jeans'),
-      crown: ownedArmor.includes('tinfoil_crown'),
-      sandals: ownedArmor.includes('socks_sandals'),
-      robe: ownedArmor.includes('arch_bathrobe'),
-    };
+    const armor: Armor = gearSlots(classId, ownedArmor);
     const parts = applyRival(look, addGear(classId, armor, PART_BUILDERS[classId]!(armor)));
     const out = {} as Record<HeroBone, BakedMesh[]>;
     for (const bone of Object.keys(PIVOTS) as HeroBone[]) {

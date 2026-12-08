@@ -1,0 +1,451 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is part 5 of 5 for batch 63 (class gear). It switches the armory over: the Gear tab now lists only the current hero's own four pieces (head, body, legs, feet), and their bonuses and perks apply in the fight.
+
+**1. `types.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+  | 'chi_ring';
+
+export type ArmorId =
+  | 'dad_jeans'
+  | 'tinfoil_crown'
+  | 'socks_sandals'
+  | 'arch_bathrobe';
+
+export type UpgradeId = 'bees_everywhere' | 'hyper_wrath' | 'squire_upgrade';
+```
+
+and replace it with:
+
+```
+  | 'chi_ring';
+
+/** Class gear: four pieces per hero, listed in classGear.ts. */
+export type ArmorId = import('./classGear').GearId;
+
+export type UpgradeId = 'bees_everywhere' | 'hyper_wrath' | 'squire_upgrade';
+```
+
+2) Find this exact block:
+
+```
+}
+
+export interface ArmorDef {
+  id: ArmorId;
+  name: string;
+  cost: number;
+  hpBonus: number;
+  defenseBonus: number;
+  speedBonus: number;
+  damageBonus: number;
+  specialRechargeBonus: number;
+  desc: string;
+}
+
+export interface UpgradeDef {
+```
+
+and replace it with:
+
+```
+}
+
+export type ArmorDef = import('./classGear').GearDef;
+
+export interface UpgradeDef {
+```
+
+**2. `constants.ts`** (2 edits):
+
+1) Find this exact block:
+
+```
+import {
+  type ArmorDef,
+  type ArmorId,
+  type HeroClassDef,
+  type HeroClassId,
+```
+
+and replace it with:
+
+```
+import {
+  type HeroClassDef,
+  type HeroClassId,
+```
+
+2) Find this exact block:
+
+```
+
+// ============================================================================
+// Gear (drawn on the hero, with its own look for each class: heroGear*.ts)
+// ============================================================================
+
+export const ARMORS: Record<ArmorId, ArmorDef> = {
+  dad_jeans: {
+    id: 'dad_jeans',
+    name: 'Dad Jeans of Fortitude',
+    cost: 115,
+    hpBonus: 55,
+    defenseBonus: 0.12,
+    speedBonus: 0,
+    damageBonus: 0,
+    specialRechargeBonus: 0,
+    desc: 'Stonewashed denim & brass belt! +55 Max HP & +12% armor.',
+  },
+  tinfoil_crown: {
+    id: 'tinfoil_crown',
+    name: 'Tin Foil Crown of Focus',
+    cost: 135,
+    hpBonus: 15,
+    defenseBonus: 0.05,
+    speedBonus: 0,
+    damageBonus: 0.12,
+    specialRechargeBonus: 0.28,
+    desc: 'Blocks dragon mind-rays! +28% faster special & +12% dmg.',
+  },
+  socks_sandals: {
+    id: 'socks_sandals',
+    name: 'Socks & Sandals of Speed',
+    cost: 95,
+    hpBonus: 15,
+    defenseBonus: 0,
+    speedBonus: 0.12,
+    damageBonus: 0.06,
+    specialRechargeBonus: 0.1,
+    desc: 'Peak dad footwear! +12% move speed & stylish white socks.',
+  },
+  arch_bathrobe: {
+    id: 'arch_bathrobe',
+    name: 'Cozy Bathrobe of Doom',
+    cost: 180,
+    hpBonus: 35,
+    defenseBonus: 0.1,
+    speedBonus: 0,
+    damageBonus: 0.22,
+    specialRechargeBonus: 0.15,
+    desc: 'Fluffy arcane comfort! +22% ALL damage & gentle HP regen.',
+  },
+};
+
+export const ARMOR_LIST: readonly ArmorDef[] = [
+  ARMORS.dad_jeans,
+  ARMORS.tinfoil_crown,
+  ARMORS.socks_sandals,
+  ARMORS.arch_bathrobe,
+];
+
+// ============================================================================
+```
+
+and replace it with:
+
+```
+
+// ============================================================================
+// Gear: four pieces per class (classGear.ts), drawn on the hero by heroGear.ts
+// ============================================================================
+
+export {GEAR as ARMORS, GEAR_LIST as ARMOR_LIST} from './classGear';
+
+// ============================================================================
+```
+
+**3. `Game.tsx`** (5 edits):
+
+1) Find this exact block:
+
+```
+}
+
+/** Computes aggregate hero stats from class + silly armor + upgrades. */
+function computeHeroStats(loadout: HeroLoadout) {
+  const cls = HERO_CLASSES[loadout.classId];
+```
+
+and replace it with:
+
+```
+}
+
+/** Computes aggregate hero stats from class + class gear + upgrades. */
+function computeHeroStats(loadout: HeroLoadout) {
+  const cls = HERO_CLASSES[loadout.classId];
+```
+
+2) Find this exact block:
+
+```
+  let specialRecharge = 1.0;
+  let hpRegen = 0;
+
+  for (const armorId of loadout.ownedArmor) {
+    const a = ARMORS[armorId];
+    if (!a) continue;
+    maxHp += a.hpBonus;
+    defense += a.defenseBonus;
+```
+
+and replace it with:
+
+```
+  let specialRecharge = 1.0;
+  let hpRegen = 0;
+  let critChance = cls.critChance;
+  let attackSpeedMult = cls.attackSpeedMult;
+  let extraBeeChance = loadout.classId === 'wizard' ? 0.25 : 0;
+  let magnetBonus = 0;
+
+  for (const armorId of loadout.ownedArmor) {
+    const a = ARMORS[armorId];
+    // Only the hero's own class gear counts (and shows).
+    if (!a || a.classId !== loadout.classId) continue;
+    maxHp += a.hpBonus;
+    defense += a.defenseBonus;
+```
+
+3) Find this exact block:
+
+```
+    damageMult += a.damageBonus;
+    specialRecharge += a.specialRechargeBonus;
+    if (armorId === 'arch_bathrobe') hpRegen += 1.6;
+  }
+
+```
+
+and replace it with:
+
+```
+    damageMult += a.damageBonus;
+    specialRecharge += a.specialRechargeBonus;
+    hpRegen += a.regen ?? 0;
+    extraBeeChance += a.beeChance ?? 0;
+    critChance += a.critBonus ?? 0;
+    attackSpeedMult *= 1 + (a.attackSpeedBonus ?? 0);
+    magnetBonus += a.magnetBonus ?? 0;
+  }
+
+```
+
+4) Find this exact block:
+
+```
+    speed: getConfig('playerMoveSpeed') * speedMult,
+    damageMult,
+    critChance: cls.critChance,
+    attackSpeedMult: cls.attackSpeedMult,
+    specialCooldown:
+      (getConfig('specialCooldownSec') / specialRecharge) *
+```
+
+and replace it with:
+
+```
+    speed: getConfig('playerMoveSpeed') * speedMult,
+    damageMult,
+    critChance,
+    attackSpeedMult,
+    specialCooldown:
+      (getConfig('specialCooldownSec') / specialRecharge) *
+```
+
+5) Find this exact block:
+
+```
+    hasBeesEverywhere,
+    hasSquireUpgrade,
+    extraBeeChance:
+      (loadout.classId === 'wizard' ? 0.25 : 0) +
+      (loadout.ownedArmor.includes('tinfoil_crown') ? 0.2 : 0),
+    magnetBonus: 0,
+    xpMult: 1,
+  }, loadout.shopLevels);
+```
+
+and replace it with:
+
+```
+    hasBeesEverywhere,
+    hasSquireUpgrade,
+    extraBeeChance,
+    magnetBonus,
+    xpMult: 1,
+  }, loadout.shopLevels);
+```
+
+**4. `components/ShopScreen.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+                    {/* Shop Items List */}
+                    <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-2">
+                        {shopTab === 'armor' &&
+                            ARMOR_LIST.map((a) => {
+                                const owned = loadout.ownedArmor.includes(a.id);
+                                const canAfford = loadout.gold >= a.cost;
+                                const ItemIcon = ARMOR_ICONS[a.id] ?? FallbackIcon;
+                                return (
+                                    <div
+```
+
+and replace it with:
+
+```
+                    {/* Shop Items List */}
+                    <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-2">
+                        {/* Gear: the hero's own class pieces, one per slot */}
+                        {shopTab === 'armor' &&
+                            ARMOR_LIST.filter((a) => a.classId === loadout.classId).map((a) => {
+                                const owned = loadout.ownedArmor.includes(a.id);
+                                const canAfford = loadout.gold >= a.cost;
+                                const ItemIcon = ARMOR_ICONS[a.slot] ?? FallbackIcon;
+                                return (
+                                    <div
+```
+
+2) Find this exact block:
+
+```
+                                        <div className="min-w-0 flex-1">
+                                            <div className="text-xs sm:text-sm font-bold text-amber-200 truncate">
+                                                {a.name}
+                                            </div>
+```
+
+and replace it with:
+
+```
+                                        <div className="min-w-0 flex-1">
+                                            <div className="text-xs sm:text-sm font-bold text-amber-200 truncate">
+                                                <span className="mr-1.5 text-[10px] uppercase tracking-wider text-stone-400">{a.slot}</span>
+                                                {a.name}
+                                            </div>
+```
+
+**5. `components/fantasyIcons.tsx`** (2 edits):
+
+1) Find this exact block:
+
+```
+import {
+  Axe,
+  Bath,
+  Bird,
+  BowArrow,
+```
+
+and replace it with:
+
+```
+import {
+  Axe,
+  Bird,
+  BowArrow,
+```
+
+2) Find this exact block:
+
+```
+
+
+export const ARMOR_ICONS: Record<string, LucideIcon> = {
+  dad_jeans: Shield,
+  tinfoil_crown: Crown,
+  socks_sandals: Footprints,
+  arch_bathrobe: Bath,
+};
+
+```
+
+and replace it with:
+
+```
+
+
+/** Class gear icons by slot (classGear.ts). */
+export const ARMOR_ICONS: Record<string, LucideIcon> = {
+  head: Crown,
+  body: ShieldPlus,
+  legs: Shield,
+  feet: Footprints,
+};
+
+```
+
+**6. `components/ArenaModels.tsx`** (3 edits):
+
+1) Find this exact block:
+
+```
+import * as THREE from 'three';
+import {HERO_CLASSES, WEAPONS} from '../constants';
+import {type ArmorId, type HeroClassId, type WeaponId} from '../types';
+
+```
+
+and replace it with:
+
+```
+import * as THREE from 'three';
+import {HERO_CLASSES, WEAPONS} from '../constants';
+import {gearSlots} from '../classGear';
+import {type ArmorId, type HeroClassId, type WeaponId} from '../types';
+
+```
+
+2) Find this exact block:
+
+```
+/**
+ * Articulated 3D Hero Character supporting all 6 classes, dual-hand live weapons,
+ * visible silly armor (Dad Jeans, Tin Foil Crown, Socks & Sandals, Cozy Bathrobe),
+ * and ref-driven left/right attack animations. Authored facing -Z, feet at Y = 0.
+ */
+```
+
+and replace it with:
+
+```
+/**
+ * Articulated 3D Hero Character supporting all 6 classes, dual-hand live weapons,
+ * simple stand-ins for the class gear (legs, head, feet and body slots),
+ * and ref-driven left/right attack animations. Authored facing -Z, feet at Y = 0.
+ */
+```
+
+3) Find this exact block:
+
+```
+}) {
+  const def = HERO_CLASSES[classId];
+  const hasDadJeans = ownedArmor.includes('dad_jeans');
+  const hasTinfoil = ownedArmor.includes('tinfoil_crown');
+  const hasSocksSandals = ownedArmor.includes('socks_sandals');
+  const hasBathrobe = ownedArmor.includes('arch_bathrobe');
+
+  const rootRef = useRef<THREE.Group>(null);
+```
+
+and replace it with:
+
+```
+}) {
+  const def = HERO_CLASSES[classId];
+  const gear = gearSlots(classId, ownedArmor);
+  const hasDadJeans = gear.legs;
+  const hasTinfoil = gear.head;
+  const hasSocksSandals = gear.feet;
+  const hasBathrobe = gear.body;
+
+  const rootRef = useRef<THREE.Group>(null);
+```
+
+That's the full change.

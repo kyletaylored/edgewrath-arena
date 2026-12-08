@@ -49,9 +49,17 @@ if (stage > 1) {
   // Start a run, jump to the shop after the previous stage, then take NEXT into the stage we want.
   await click('/START/i'); await sleep(1500);
   await setAppState(['status', 'level', 'score'], {status: 'LEVEL_COMPLETE', level: stage - 1});
-  // GEAR=auto gives the armor a player could plausibly have bought by now: one more piece per stage.
+  // GEAR=auto gives the class gear a player could plausibly have bought by now: one more piece per stage (classGear.ts).
   if (process.env.GEAR === 'auto') {
-    const ownedArmor = ['dad_jeans', 'socks_sandals', 'tinfoil_crown', 'arch_bathrobe'].slice(0, Math.min(4, stage - 1));
+    const SETS = {
+      barbarian: ['barb_hotrod_boots', 'barb_stomp_kilt', 'barb_rage_bucket', 'barb_champ_singlet'],
+      wizard: ['wiz_comet_slippers', 'wiz_galaxy_tails', 'wiz_planet_hat', 'wiz_puffer_robe'],
+      bard: ['bard_disco_platforms', 'bard_bell_bottoms', 'bard_glam_mohawk', 'bard_sequin_jacket'],
+      paladin: ['pal_winged_sabatons', 'pal_parade_skirt', 'pal_halo_crown', 'pal_parade_cape'],
+      rogue: ['rogue_sneaky_sneakers', 'rogue_cargo_pants', 'rogue_frog_hood', 'rogue_bush_cloak'],
+      monk: ['monk_cloud_sandals', 'monk_pumpkin_pants', 'monk_sunrise_band', 'monk_tangerine_gi'],
+    };
+    const ownedArmor = SETS[(process.env.CLASS ?? 'wizard').toLowerCase()].slice(0, Math.min(4, stage - 1));
     st0.gear = ownedArmor;
     await setAppState(['classId', 'ownedArmor'], {ownedArmor});
   }

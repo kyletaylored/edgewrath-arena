@@ -1,14 +1,15 @@
 /**
- * The four gear pieces on the hero rig, each with its own look per class:
- * the Tin Foil Crown (heroGearHead.ts), the Dad Jeans and the Socks & Sandals
- * (heroGearLegs.ts) and the Cozy Bathrobe (heroGearRobe.ts). Each class file
- * hides or recolours what the gear covers; this adds the gear's own pieces.
+ * Class gear on the hero rig: each class has its own head, body, legs and feet
+ * piece (classGear.ts), drawn in heroGearHats.ts, heroGearBodies.ts,
+ * heroGearPants.ts and heroGearBoots.ts. Each class file hides or recolours
+ * what the gear covers; this adds the gear's own pieces.
  */
 
 import {type Armor, type HeroBone, type HeroParts} from './heroParts';
-import {CROWNS} from './heroGearHead';
-import {jeansParts, sandalParts} from './heroGearLegs';
-import {robeGear} from './heroGearRobe';
+import {bodyGear} from './heroGearBodies';
+import {bootParts} from './heroGearBoots';
+import {HATS} from './heroGearHats';
+import {pantsGear} from './heroGearPants';
 import {type HeroClassId} from './types';
 
 function merge(parts: HeroParts, add: Partial<HeroParts>) {
@@ -18,9 +19,9 @@ function merge(parts: HeroParts, add: Partial<HeroParts>) {
 /** The class parts with the worn gear added. */
 export function addGear(classId: HeroClassId, a: Armor, parts: HeroParts): HeroParts {
   const out = {...parts};
-  if (a.crown) merge(out, {torso: CROWNS[classId]()});
-  if (a.robe) merge(out, robeGear(classId));
-  if (a.jeans) merge(out, jeansParts(classId));
-  if (a.sandals) merge(out, {leftShin: sandalParts(classId, -0.15), rightShin: sandalParts(classId, 0.15)});
+  if (a.head) merge(out, {torso: HATS[classId]()});
+  if (a.body) merge(out, bodyGear(classId));
+  if (a.legs) merge(out, pantsGear(classId));
+  if (a.feet) merge(out, {leftShin: bootParts(classId, -0.15), rightShin: bootParts(classId, 0.15)});
   return out;
 }

@@ -1,6 +1,4 @@
 import {
-  type ArmorDef,
-  type ArmorId,
   type HeroClassDef,
   type HeroClassId,
   type StageDef,
@@ -796,62 +794,10 @@ export const SHOP_WEAPON_IDS: readonly WeaponId[] = [
 ];
 
 // ============================================================================
-// Gear (drawn on the hero, with its own look for each class: heroGear*.ts)
+// Gear: four pieces per class (classGear.ts), drawn on the hero by heroGear.ts
 // ============================================================================
 
-export const ARMORS: Record<ArmorId, ArmorDef> = {
-  dad_jeans: {
-    id: 'dad_jeans',
-    name: 'Dad Jeans of Fortitude',
-    cost: 115,
-    hpBonus: 55,
-    defenseBonus: 0.12,
-    speedBonus: 0,
-    damageBonus: 0,
-    specialRechargeBonus: 0,
-    desc: 'Stonewashed denim & brass belt! +55 Max HP & +12% armor.',
-  },
-  tinfoil_crown: {
-    id: 'tinfoil_crown',
-    name: 'Tin Foil Crown of Focus',
-    cost: 135,
-    hpBonus: 15,
-    defenseBonus: 0.05,
-    speedBonus: 0,
-    damageBonus: 0.12,
-    specialRechargeBonus: 0.28,
-    desc: 'Blocks dragon mind-rays! +28% faster special & +12% dmg.',
-  },
-  socks_sandals: {
-    id: 'socks_sandals',
-    name: 'Socks & Sandals of Speed',
-    cost: 95,
-    hpBonus: 15,
-    defenseBonus: 0,
-    speedBonus: 0.12,
-    damageBonus: 0.06,
-    specialRechargeBonus: 0.1,
-    desc: 'Peak dad footwear! +12% move speed & stylish white socks.',
-  },
-  arch_bathrobe: {
-    id: 'arch_bathrobe',
-    name: 'Cozy Bathrobe of Doom',
-    cost: 180,
-    hpBonus: 35,
-    defenseBonus: 0.1,
-    speedBonus: 0,
-    damageBonus: 0.22,
-    specialRechargeBonus: 0.15,
-    desc: 'Fluffy arcane comfort! +22% ALL damage & gentle HP regen.',
-  },
-};
-
-export const ARMOR_LIST: readonly ArmorDef[] = [
-  ARMORS.dad_jeans,
-  ARMORS.tinfoil_crown,
-  ARMORS.socks_sandals,
-  ARMORS.arch_bathrobe,
-];
+export {GEAR as ARMORS, GEAR_LIST as ARMOR_LIST} from './classGear';
 
 // ============================================================================
 // Bonus Move Upgrades

@@ -6,22 +6,22 @@
 
 import {box, capsule, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
-import {ROBE} from './heroGearRobe';
 import {headParts, simpleFace} from './heroShared';
 
 export function bardParts(a: Armor): HeroParts {
   const skin = '#f3c6a5';
   const skinDark = '#e0a988';
-  const doublet = a.robe ? ROBE : '#be185d';
+  // The Sequin Showstopper Jacket brightens the doublet and gilds the belt (heroGearBodies.ts adds the sequins).
+  const doublet = a.body ? '#db2777' : '#be185d';
   const pink = '#f472b6';
-  // The Dad Jeans are light-wash bell-bottoms here (heroGearLegs.ts adds the flares and patches).
-  const pants = a.jeans ? '#5b8fd0' : '#312e81';
+  // Fuchsia bell-bottoms (heroGearPants.ts adds the flares and stars).
+  const pants = a.legs ? '#a21caf' : '#312e81';
   const hat = '#a3134f';
 
   const root: Part[] = [{geo: cyl(0.29, 0.27, 0.16, 16), color: pants, pos: [0, 0.78, 0]}];
   const torso: Part[] = [
     {geo: capsule(0.3, 0.34), color: doublet, pos: [0, 1.1, 0], scale: [1.08, 1, 0.92]},
-    {geo: torus(0.3, 0.045), color: a.robe ? '#fbd5e3' : '#9d174d', pos: [0, 0.9, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.92, 1]},
+    {geo: torus(0.3, 0.045), color: a.body ? '#fbbf24' : '#9d174d', pos: [0, 0.9, 0], rot: [HALF_PI, 0, 0], scale: [1.08, 0.92, 1]},
     // Stand collar and the pink line down the front.
     {geo: cyl(0.16, 0.18, 0.1, 16), color: '#d9468f', pos: [0, 1.47, 0]},
     {geo: box(0.035, 0.42, 0.02), color: pink, pos: [0, 1.17, -0.276]},
@@ -31,8 +31,8 @@ export function bardParts(a: Armor): HeroParts {
     {geo: torus(0.045, 0.011, Math.PI * 0.8), color: '#7a3b2a', pos: [0, 1.63, -0.255], rot: [0, 0, Math.PI * 1.1]},
   ];
 
-  // The Tin Foil Crown swaps the cap for a foil jester band (heroGearHead.ts).
-  if (!a.crown) {
+  // The Glam Rock Mohawk replaces the cap (heroGearHats.ts).
+  if (!a.head) {
     // A small cap tipped to one side, with two pink feathers off the back.
     const tip: [number, number, number] = [-0.08, 0, 0.13];
     torso.push(

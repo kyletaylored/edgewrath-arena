@@ -7,7 +7,6 @@
 
 import {box, capsule, cone, cyl, HALF_PI, type Part, sphere, torus} from './crowdShapes';
 import {type Armor, heroLeg, type HeroParts} from './heroParts';
-import {FLUFF, ROBE} from './heroGearRobe';
 import {headParts} from './heroShared';
 
 export function rogueParts(a: Armor): HeroParts {
@@ -15,14 +14,14 @@ export function rogueParts(a: Armor): HeroParts {
   const skinDark = '#c18d66';
   const green = '#12694a';
   const greenDark = '#0d5a3e';
-  const tunic = a.robe ? ROBE : green;
+  // The Leafy Bush Cloak brightens the tunic and cowl (heroGearBodies.ts adds the leaves).
+  const tunic = a.body ? '#16a34a' : green;
   const mint = '#34d399';
   const brown = '#7c4a2a';
-  // Dark-wash skinny jeans (heroGearLegs.ts adds the rips and the studded belt).
-  const pants = a.jeans ? '#2c4f80' : '#0f172a';
-  // The Cozy Bathrobe turns the hood and cowl pink and fluffy.
-  const hood = a.robe ? ROBE : green;
-  const hoodRim = a.robe ? FLUFF : greenDark;
+  // Olive cargo pants (heroGearPants.ts adds the pockets).
+  const pants = a.legs ? '#4d7c0f' : '#0f172a';
+  const hood = a.body ? '#15803d' : green;
+  const hoodRim = a.body ? '#14532d' : greenDark;
 
   const root: Part[] = [
     {geo: cyl(0.27, 0.27, 0.16, 16), color: pants, pos: [0, 0.76, 0]},
@@ -54,9 +53,9 @@ export function rogueParts(a: Armor): HeroParts {
   ];
 
   // Cowl on the shoulders; the hood over it (a shell behind the face, a rim round it and a point at the back)
-  // turns to foil with the Tin Foil Crown (heroGearHead.ts).
+  // gives way to the Frog Prince Hood (heroGearHats.ts).
   torso.push({geo: sphere(0.36, 18, 12), color: hood, pos: [0, 1.45, 0.02], scale: [1.1, 0.42, 1]});
-  if (!a.crown) {
+  if (!a.head) {
     torso.push(
       {geo: sphere(0.33, 20, 14), color: hood, pos: [0, 1.78, 0.09]},
       {geo: torus(0.25, 0.065), color: hoodRim, pos: [0, 1.77, -0.19], scale: [0.95, 1.1, 1]},

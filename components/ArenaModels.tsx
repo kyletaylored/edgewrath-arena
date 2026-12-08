@@ -2,6 +2,7 @@ import {useFrame} from '@react-three/fiber';
 import React, {useRef} from 'react';
 import * as THREE from 'three';
 import {HERO_CLASSES, WEAPONS} from '../constants';
+import {gearSlots} from '../classGear';
 import {type ArmorId, type HeroClassId, type WeaponId} from '../types';
 
 /** Renders any of the 10 dual-hand weapons oriented forward along -Z. */
@@ -238,7 +239,7 @@ export function WeaponMesh3D({
 
 /**
  * Articulated 3D Hero Character supporting all 6 classes, dual-hand live weapons,
- * visible silly armor (Dad Jeans, Tin Foil Crown, Socks & Sandals, Cozy Bathrobe),
+ * simple stand-ins for the class gear (legs, head, feet and body slots),
  * and ref-driven left/right attack animations. Authored facing -Z, feet at Y = 0.
  */
 export function HeroCharacter3D({
@@ -263,10 +264,11 @@ export function HeroCharacter3D({
   isMoving: boolean;
 }) {
   const def = HERO_CLASSES[classId];
-  const hasDadJeans = ownedArmor.includes('dad_jeans');
-  const hasTinfoil = ownedArmor.includes('tinfoil_crown');
-  const hasSocksSandals = ownedArmor.includes('socks_sandals');
-  const hasBathrobe = ownedArmor.includes('arch_bathrobe');
+  const gear = gearSlots(classId, ownedArmor);
+  const hasDadJeans = gear.legs;
+  const hasTinfoil = gear.head;
+  const hasSocksSandals = gear.feet;
+  const hasBathrobe = gear.body;
 
   const rootRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
