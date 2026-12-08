@@ -641,6 +641,8 @@ function Scene({
     specialCd: 0,
     invulnTimer: 0.6,
     hitCount: 0,
+    // Seconds until the Bard's combo heal can fire again.
+    healCd: 0,
     shakeTime: 0,
     shakeAmp: 0,
     waveIndex: 0,
@@ -1162,8 +1164,9 @@ function Scene({
         sim.wrath = Math.min(1, sim.wrath + (loadout.classId === 'barbarian' ? 0.14 : 0.08));
         heroAnimRef.current.wrath = sim.wrath;
         sim.hitCount += 1;
-        // Bard passive: every 4th hit heals +4 HP
-        if (loadout.classId === 'bard' && sim.hitCount % 4 === 0) {
+        // Bard passive: every 4th hit heals +4 HP, at most once a second, so piercing chords through a crowd can't heal non-stop.
+        if (loadout.classId === 'bard' && sim.hitCount % 4 === 0 && sim.healCd <= 0) {
+          sim.healCd = 1.0;
           sim.hp = Math.min(sim.maxHp, sim.hp + 4);
           if (allyRef.current.active && allyRef.current.hp > 0) {
             allyRef.current.hp = Math.min(
@@ -1475,7 +1478,7 @@ function Scene({
         spawnBees(px, pz, 4, 8 * mult);
       } else if (cls === 'bard') {
         gameAudio.playPowerupChime();
-        sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(24 * mult));
+        sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(16 * mult));
         if (allyRef.current.active && allyRef.current.hp > 0) {
           allyRef.current.hp = Math.min(
             allyRef.current.maxHp,
@@ -1489,8 +1492,8 @@ function Scene({
           const dx = e.x - px;
           const dz = e.z - pz;
           if (Math.hypot(dx, dz) <= 7.2 + e.radius) {
-            damageEnemy(e, 30 * mult, dx, dz, 9, true);
-            e.stunTimer = 1.1;
+            damageEnemy(e, 30 * mult, dx, dz, 6, true);
+            e.stunTimer = 0.7;
           }
         }
       } else if (cls === 'paladin') {
@@ -1817,6 +1820,7 @@ function Scene({
     sim.rightCd = Math.max(0, sim.rightCd - dt);
     sim.specialCd = Math.max(0, sim.specialCd - dt);
     sim.invulnTimer = Math.max(0, sim.invulnTimer - dt);
+    sim.healCd = Math.max(0, sim.healCd - dt);
     sim.wrath = Math.max(0, sim.wrath - dt * 0.035);
     heroAnimRef.current.wrath = sim.wrath;
     heroAnimRef.current.leftSwing = Math.max(0, heroAnimRef.current.leftSwing - dt * 4.2);

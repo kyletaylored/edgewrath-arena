@@ -1,0 +1,204 @@
+This is a precise code update. Apply exactly the changes below and nothing else: don't refactor, rename, reformat or "improve" anything beyond what is listed, keep the existing formatting, don't run a formatter, and don't touch any other file. Whole-file contents must match the code below character for character. Each "find" block appears exactly once in its file; match it ignoring indentation if the spacing differs. When you're done, list each file you changed.
+
+This is batch 68, one part. It tones the Bard down so he can no longer win a stage standing in one spot: his Shredder Lute chords pass through one foe instead of two, his tambourine notes and his chords push foes back less, his combo heal fires at most once a second, and his Sonic Encore heals 16 instead of 24 and stuns for a shorter time. The game changes as soon as it is applied.
+
+**1. `Game.tsx`** (5 edits):
+
+1) Find this exact block:
+
+```
+    invulnTimer: 0.6,
+    hitCount: 0,
+    shakeTime: 0,
+    shakeAmp: 0,
+```
+
+and replace it with:
+
+```
+    invulnTimer: 0.6,
+    hitCount: 0,
+    // Seconds until the Bard's combo heal can fire again.
+    healCd: 0,
+    shakeTime: 0,
+    shakeAmp: 0,
+```
+
+2) Find this exact block:
+
+```
+        heroAnimRef.current.wrath = sim.wrath;
+        sim.hitCount += 1;
+        // Bard passive: every 4th hit heals +4 HP
+        if (loadout.classId === 'bard' && sim.hitCount % 4 === 0) {
+          sim.hp = Math.min(sim.maxHp, sim.hp + 4);
+          if (allyRef.current.active && allyRef.current.hp > 0) {
+```
+
+and replace it with:
+
+```
+        heroAnimRef.current.wrath = sim.wrath;
+        sim.hitCount += 1;
+        // Bard passive: every 4th hit heals +4 HP, at most once a second, so piercing chords through a crowd can't heal non-stop.
+        if (loadout.classId === 'bard' && sim.hitCount % 4 === 0 && sim.healCd <= 0) {
+          sim.healCd = 1.0;
+          sim.hp = Math.min(sim.maxHp, sim.hp + 4);
+          if (allyRef.current.active && allyRef.current.hp > 0) {
+```
+
+3) Find this exact block:
+
+```
+      } else if (cls === 'bard') {
+        gameAudio.playPowerupChime();
+        sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(24 * mult));
+        if (allyRef.current.active && allyRef.current.hp > 0) {
+          allyRef.current.hp = Math.min(
+```
+
+and replace it with:
+
+```
+      } else if (cls === 'bard') {
+        gameAudio.playPowerupChime();
+        sim.hp = Math.min(sim.maxHp, sim.hp + Math.round(16 * mult));
+        if (allyRef.current.active && allyRef.current.hp > 0) {
+          allyRef.current.hp = Math.min(
+```
+
+4) Find this exact block:
+
+```
+          const dz = e.z - pz;
+          if (Math.hypot(dx, dz) <= 7.2 + e.radius) {
+            damageEnemy(e, 30 * mult, dx, dz, 9, true);
+            e.stunTimer = 1.1;
+          }
+        }
+```
+
+and replace it with:
+
+```
+          const dz = e.z - pz;
+          if (Math.hypot(dx, dz) <= 7.2 + e.radius) {
+            damageEnemy(e, 30 * mult, dx, dz, 6, true);
+            e.stunTimer = 0.7;
+          }
+        }
+```
+
+5) Find this exact block:
+
+```
+    sim.specialCd = Math.max(0, sim.specialCd - dt);
+    sim.invulnTimer = Math.max(0, sim.invulnTimer - dt);
+    sim.wrath = Math.max(0, sim.wrath - dt * 0.035);
+    heroAnimRef.current.wrath = sim.wrath;
+```
+
+and replace it with:
+
+```
+    sim.specialCd = Math.max(0, sim.specialCd - dt);
+    sim.invulnTimer = Math.max(0, sim.invulnTimer - dt);
+    sim.healCd = Math.max(0, sim.healCd - dt);
+    sim.wrath = Math.max(0, sim.wrath - dt * 0.035);
+    heroAnimRef.current.wrath = sim.wrath;
+```
+
+**2. `constants.ts`** (3 edits):
+
+1) Find this exact block:
+
+```
+    passiveDesc: 'Combos heal you & your AI ally while boosting tempo.',
+    specialName: 'Sonic Encore',
+    specialDesc: 'Blasts a golden chord ring that stuns foes & heals +28 HP.',
+    baseHp: 140,
+    speedMult: 1.08,
+```
+
+and replace it with:
+
+```
+    passiveDesc: 'Combos heal you & your AI ally while boosting tempo.',
+    specialName: 'Sonic Encore',
+    specialDesc: 'Blasts a golden chord ring that stuns foes & heals +16 HP.',
+    baseHp: 140,
+    speedMult: 1.08,
+```
+
+2) Find this exact block:
+
+```
+    range: 14,
+    projectileSpeed: 15,
+    knockback: 3.6,
+    color: '#d97706',
+    accentColor: '#f472b6',
+```
+
+and replace it with:
+
+```
+    range: 14,
+    projectileSpeed: 15,
+    knockback: 2.4,
+    color: '#d97706',
+    accentColor: '#f472b6',
+```
+
+3) Find this exact block:
+
+```
+    shortName: 'Tambourine',
+    kind: 'magic',
+    damage: 6,
+    cooldown: 0.62,
+    range: 12,
+    projectileSpeed: 17,
+    knockback: 2.2,
+    color: '#f472b6',
+    accentColor: '#fde68a',
+```
+
+and replace it with:
+
+```
+    shortName: 'Tambourine',
+    kind: 'magic',
+    damage: 5,
+    cooldown: 0.62,
+    range: 12,
+    projectileSpeed: 17,
+    knockback: 1.4,
+    color: '#f472b6',
+    accentColor: '#fde68a',
+```
+
+**3. `weaponShots.ts`** (1 edit):
+
+1) Find this exact block:
+
+```
+  flintlock: {scale: 0.24, sound: 'pop', shake: 0},
+  dragon_handcannon: {radius: 0.62, scale: 0.48, explosive: true, sound: 'gun', shake: 0.12},
+  battle_lute: {radius: 0.72, scale: 0.52, pierce: true},
+  sun_mace: {sound: 'punch'},
+  // A jab, not a sweep: only what is in front of the fist, so the Monk can't hold a spot by punching all round.
+```
+
+and replace it with:
+
+```
+  flintlock: {scale: 0.24, sound: 'pop', shake: 0},
+  dragon_handcannon: {radius: 0.62, scale: 0.48, explosive: true, sound: 'gun', shake: 0.12},
+  // Wide chords that pass through one foe, not two, so the Bard can't hold a spot by sweeping the whole crowd.
+  battle_lute: {radius: 0.72, scale: 0.52, pierce: true, pierceFoes: 1},
+  sun_mace: {sound: 'punch'},
+  // A jab, not a sweep: only what is in front of the fist, so the Monk can't hold a spot by punching all round.
+```
+
+That's the full change.

@@ -37,7 +37,8 @@ const STYLES: Partial<Record<WeaponId, Partial<ShotStyle>>> = {
   // Auto-fire weapons don't shake the camera, and the pistol pops instead of booming, since it fires constantly.
   flintlock: {scale: 0.24, sound: 'pop', shake: 0},
   dragon_handcannon: {radius: 0.62, scale: 0.48, explosive: true, sound: 'gun', shake: 0.12},
-  battle_lute: {radius: 0.72, scale: 0.52, pierce: true},
+  // Wide chords that pass through one foe, not two, so the Bard can't hold a spot by sweeping the whole crowd.
+  battle_lute: {radius: 0.72, scale: 0.52, pierce: true, pierceFoes: 1},
   sun_mace: {sound: 'punch'},
   // A jab, not a sweep: only what is in front of the fist, so the Monk can't hold a spot by punching all round.
   chi_glove: {sound: 'punch', arc: 0.42},
